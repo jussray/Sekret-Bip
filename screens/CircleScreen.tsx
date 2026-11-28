@@ -209,13 +209,8 @@ function PublicFeed({ onOptimisticInsert }: {
     void syncCircleReaction(postId, 'public', key);
   };
 
-  const handleBlock  = () => Alert.alert('Blocked', 'This account has been blocked.');
-  const handleReport = (postId: number) =>
-    Alert.alert('Report Bip', 'Why are you reporting this?', [
-      { text: 'Harmful content', onPress: () => Alert.alert('Report sent 💜', "Thanks for letting us know. We'll review this.") },
-      { text: 'Spam',           onPress: () => Alert.alert('Report sent 💜', "Thanks for letting us know. We'll review this.") },
-      { text: 'Cancel', style: 'cancel' },
-    ]);
+  const handleBlock = () => Alert.alert('Block unavailable', 'This view cannot block accounts.');
+  const handleReport = () => Alert.alert('Reporting unavailable here', 'Open the current Circle feed to report a post.');
 
   return (
     <FlatList
@@ -247,7 +242,7 @@ function PublicFeed({ onOptimisticInsert }: {
             <PostMenu
               isOwnPost={false}
               onBlock={handleBlock}
-              onReport={() => handleReport(item.id)}
+              onReport={handleReport}
             />
           </View>
           <Text style={styles.postText}>{item.text}</Text>
@@ -298,13 +293,8 @@ function FriendsFeed({ myUserId }: { myUserId: string }) {
     setCommentText('');
   };
 
-  const handleBlock  = () => Alert.alert('Blocked', 'This account has been blocked.');
-  const handleReport = (postId: number) =>
-    Alert.alert('Report Bip', 'Why are you reporting this?', [
-      { text: 'Harmful content', onPress: () => Alert.alert('Report sent 💜', "Thanks for letting us know. We'll review this.") },
-      { text: 'Spam',           onPress: () => Alert.alert('Report sent 💜', "Thanks for letting us know. We'll review this.") },
-      { text: 'Cancel', style: 'cancel' },
-    ]);
+  const handleBlock = () => Alert.alert('Block unavailable', 'This view cannot block accounts.');
+  const handleReport = () => Alert.alert('Reporting unavailable here', 'Open the current Circle feed to report a post.');
 
   return (
     <FlatList
@@ -326,7 +316,7 @@ function FriendsFeed({ myUserId }: { myUserId: string }) {
             <PostMenu
               isOwnPost={item.user_id === myUserId}
               onBlock={handleBlock}
-              onReport={() => handleReport(item.id)}
+              onReport={handleReport}
             />
           </View>
           <Text style={styles.postText}>{item.text}</Text>
@@ -406,13 +396,8 @@ function CrewFeed({ myUserId }: { myUserId: string }) {
     setCommentText('');
   };
 
-  const handleBlock  = () => Alert.alert('Blocked', 'This account has been blocked.');
-  const handleReport = (postId: number) =>
-    Alert.alert('Report Bip', 'Why are you reporting this?', [
-      { text: 'Harmful content', onPress: () => Alert.alert('Report sent 💜', "Thanks for letting us know. We'll review this.") },
-      { text: 'Spam',           onPress: () => Alert.alert('Report sent 💜', "Thanks for letting us know. We'll review this.") },
-      { text: 'Cancel', style: 'cancel' },
-    ]);
+  const handleBlock = () => Alert.alert('Block unavailable', 'This view cannot block accounts.');
+  const handleReport = () => Alert.alert('Reporting unavailable here', 'Open the current Circle feed to report a post.');
 
   return (
     <FlatList
@@ -434,7 +419,7 @@ function CrewFeed({ myUserId }: { myUserId: string }) {
             <PostMenu
               isOwnPost={item.user_id === myUserId}
               onBlock={handleBlock}
-              onReport={() => handleReport(item.id)}
+              onReport={handleReport}
             />
           </View>
           <Text style={styles.postText}>{item.text}</Text>
@@ -514,13 +499,8 @@ function ParentFeed({ myUserId }: { myUserId: string }) {
     setCommentText('');
   };
 
-  const handleBlock  = () => Alert.alert('Blocked', 'This account has been blocked.');
-  const handleReport = (postId: number) =>
-    Alert.alert('Report Bip', 'Why are you reporting this?', [
-      { text: 'Harmful content', onPress: () => Alert.alert('Report sent 💜', "Thanks for letting us know. We'll review this.") },
-      { text: 'Spam',           onPress: () => Alert.alert('Report sent 💜', "Thanks for letting us know. We'll review this.") },
-      { text: 'Cancel', style: 'cancel' },
-    ]);
+  const handleBlock = () => Alert.alert('Block unavailable', 'This view cannot block accounts.');
+  const handleReport = () => Alert.alert('Reporting unavailable here', 'Open the current Circle feed to report a post.');
 
   return (
     <FlatList
@@ -544,7 +524,7 @@ function ParentFeed({ myUserId }: { myUserId: string }) {
             <PostMenu
               isOwnPost={item.user_id === myUserId}
               onBlock={handleBlock}
-              onReport={() => handleReport(item.id)}
+              onReport={handleReport}
             />
           </View>
           <Text style={styles.postText}>{item.text}</Text>
