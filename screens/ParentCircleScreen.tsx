@@ -201,7 +201,9 @@ export function ParentCircleScreen({
               setReportedIds(prev => new Set(prev).add(key));
               Alert.alert('Report submitted', 'This post is now hidden from your feed.');
             } catch {
+              console.warn('SEKRET_CIRCLE_REPORT_SUBMISSION_FAILED');
               Alert.alert('Report not sent', 'Please try again.');
+              return undefined;
             } finally {
               pendingReports.current.delete(key);
             }
