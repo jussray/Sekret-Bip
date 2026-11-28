@@ -43,6 +43,7 @@ const FEED_TABS: { key: FeedTab; label: string }[] = [
 
 type ParentCircleScreenProps = {
   parentCirclePosts: ParentCirclePost[];
+  reportablePostIds?: ReadonlySet<string>;
   parentCirclePostText: string;
   setParentCirclePostText: (text: string) => void;
   saveParentCirclePost: (extra?: Partial<ParentCirclePost>) => void;
@@ -153,6 +154,7 @@ const postSticker = (id: string | number): string => {
 
 export function ParentCircleScreen({
   parentCirclePosts,
+  reportablePostIds,
   parentCirclePostText,
   setParentCirclePostText,
   saveParentCirclePost,
@@ -171,20 +173,40 @@ export function ParentCircleScreen({
   const [selectedQuietReply, setSelectedQuietReply] = useState('');
   const [feedTab, setFeedTab] = useState<FeedTab>('foryou');
   const [reportedIds, setReportedIds] = useState<Set<string>>(new Set());
+  const pendingReports = useRef(new Set<string>());
 
   function handleReport(postId: string | number) {
+    const numericId = Number(postId);
+    if (!reportablePostIds?.has(String(postId)) || !Number.isSafeInteger(numericId) || numericId <= 0) {
+      Alert.alert('Report unavailable', 'This post is not confirmed by the server. Refresh the feed and try again.');
+      return;
+    }
     Alert.alert(
       'Report this post?',
-      "We'll take a look. It'll stop showing up in your feed right away.",
+      'If the report is submitted successfully, the post will be hidden from this feed.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
           text: 'Report',
           style: 'destructive',
-          onPress: () => {
-            setReportedIds(prev => new Set(prev).add(String(postId)));
-            const numericId = Number(postId);
-            if (Number.isFinite(numericId)) void reportPost(numericId, 'parent');
+          onPress: async () => {
+            const key = String(postId);
+            if (pendingReports.current.has(key)) return;
+            pendingReports.current.add(key);
+            try {
+              if (!(await reportPost(numericId, 'parent'))) {
+                Alert.alert('Report not sent', 'Please try again.');
+                return;
+              }
+              setReportedIds(prev => new Set(prev).add(key));
+              Alert.alert('Report submitted', 'This post is now hidden from your feed.');
+            } catch {
+              console.warn('SEKRET_CIRCLE_REPORT_SUBMISSION_FAILED');
+              Alert.alert('Report not sent', 'Please try again.');
+              return undefined;
+            } finally {
+              pendingReports.current.delete(key);
+            }
           },
         },
       ],
