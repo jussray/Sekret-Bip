@@ -261,8 +261,8 @@ export async function checkForFlaggedItems(
     }
 
     return null;
-  } catch (e) {
-    if (__DEV__) console.warn('[safety] checkForFlaggedItems failed:', e);
+  } catch {
+    if (__DEV__) console.warn('SAFETY_FLAGGED_ITEMS_CHECK_FAILED');
     return null;
   }
 }
