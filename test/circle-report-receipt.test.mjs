@@ -10,6 +10,7 @@ assert.ok(handler, 'screen report handler must exist');
 function harness({ ids = ['1'], result = true, rejects = false } = {}) {
   const alerts = [];
   const calls = [];
+  const warnings = [];
   let hidden = new Set();
   let actions;
   const pendingReports = { current: new Set() };
@@ -21,10 +22,11 @@ function harness({ ids = ['1'], result = true, rejects = false } = {}) {
       pendingReports,
       reportPost: async (...args) => { calls.push(args); if (rejects) throw new Error('synthetic'); return result; },
       setReportedIds: update => { hidden = update(hidden); },
+      console: { warn: (...args) => warnings.push(args) },
       Set,
     },
   );
-  return { handleReport, alerts, calls, hidden: () => [...hidden], confirm: () => actions.find(action => action.text === 'Report').onPress() };
+  return { handleReport, alerts, calls, warnings, hidden: () => [...hidden], confirm: () => actions.find(action => action.text === 'Report').onPress() };
 }
 
 test('parent report hides confirmed server post only after accepted submission', async () => {
@@ -46,6 +48,10 @@ test('false or rejected report keeps post visible and permits retry', async () =
     assert.equal(h.alerts.at(-1), 'Report not sent');
     await h.confirm();
     assert.equal(h.calls.length, 2);
+    assert.deepEqual(h.warnings, options.rejects ? [
+      ['SEKRET_CIRCLE_REPORT_SUBMISSION_FAILED'],
+      ['SEKRET_CIRCLE_REPORT_SUBMISSION_FAILED'],
+    ] : []);
   }
 });
 
