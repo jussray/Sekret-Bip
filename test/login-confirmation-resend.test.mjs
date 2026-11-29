@@ -38,10 +38,19 @@ test('login exposes recovery without weakening authoritative email confirmation'
   assert.match(login, /accessibilityLabel="Resend confirmation email"/);
   assert.match(login, /sb\.auth\.resend\(\{/);
   assert.match(login, /type: 'signup'/);
-  assert.match(login, /buildEmailConfirmationRedirectUrl\(preferredSide \?\? 'teen'\)/);
+  assert.match(login, /buildEmailConfirmationRedirectUrl\(preferredSide\)/);
+  assert.doesNotMatch(login, /buildEmailConfirmationRedirectUrl\(preferredSide \?\? /);
   assert.match(login, /await fetchPostAuthBootstrap\(preferredSide\)/);
   assert.match(bootstrap, /if \(!authoritativeAuth\.user\.email_confirmed_at\)/);
   const resend = login.slice(login.indexOf('async function handleResendConfirmation'), login.indexOf('async function handleSignIn'));
   assert.doesNotMatch(resend, /router\.|signUp\(|setSession\(/);
   assert.match(resend, /Request accepted\. If your account still needs confirmation/);
+});
+
+test('a malformed or missing provider result never becomes accepted', async () => {
+  let now = 1000;
+  const gate = createConfirmationResend(() => now);
+  assert.equal(await gate.request('teen@example.invalid', async () => undefined), 'failed');
+  now += 60_000;
+  assert.equal(await gate.request('teen@example.invalid', async () => ({})), 'failed');
 });

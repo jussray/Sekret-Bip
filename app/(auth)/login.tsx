@@ -195,7 +195,7 @@ export default function LoginScreen() {
       const result = await resend.request(email, (recipient) => sb.auth.resend({
         type: 'signup',
         email: recipient,
-        options: { emailRedirectTo: buildEmailConfirmationRedirectUrl(preferredSide ?? 'teen') },
+        options: { emailRedirectTo: buildEmailConfirmationRedirectUrl(preferredSide) },
       }));
       if (result === 'invalid') setResendFeedback('Enter a valid email address first.');
       else if (result === 'throttled') setResendFeedback('Please wait before requesting another confirmation link.');
@@ -211,6 +211,7 @@ export default function LoginScreen() {
   async function handleSignIn() {
     if (resendBusyRef.current) return;
     setError('');
+    setResendFeedback('');
     const e = email.trim();
     const p = password;
     if (!e || !p) {
@@ -257,7 +258,7 @@ export default function LoginScreen() {
           <Text style={s.heart}>♡</Text>
         </View>
 
-        <Text style={s.tagline}>sign in to continue</Text>
+        <Text style={s.tagline}>{preferredSide === 'parent' ? 'Welcome back to Parent Space.' : 'Your space is waiting.'}</Text>
 
         {passwordReset ? (
           <View style={s.successBanner}>

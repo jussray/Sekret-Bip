@@ -12,7 +12,7 @@ export function createConfirmationResend(now = Date.now) {
       nextAllowedAt = now() + 60_000;
       try {
         const result = await send(email);
-        return result?.error ? 'failed' : 'accepted';
+        return result?.error === null ? 'accepted' : 'failed';
       } catch {
         return 'failed';
       } finally {
