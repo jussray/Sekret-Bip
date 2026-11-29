@@ -56,3 +56,35 @@ test('public signup stays retryable when no Auth request reaches the server', as
   expect(signupAttempts).toBe(2);
   expect(passwordProbeAttempts).toBe(1);
 });
+
+test('unconfirmed login can request another link without granting access', async ({ page }) => {
+  let requests = 0;
+  await page.route('**/auth/v1/**', async (route) => {
+    const url = new URL(route.request().url());
+    const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'POST, GET, OPTIONS' };
+    if (route.request().method() === 'OPTIONS') {
+      await route.fulfill({ status: 204, headers });
+      return;
+    }
+    if (url.pathname.endsWith('/resend')) {
+      requests++;
+      const payload = route.request().postDataJSON();
+      expect(payload.type).toBe('signup');
+      expect(payload.email).toBe('pending@example.invalid');
+      expect(url.searchParams.get('redirect_to')).toContain('side=parent');
+      await route.fulfill({ status: 200, headers, json: {} });
+      return;
+    }
+    await route.fulfill({ status: 400, headers, json: { code: 'email_not_confirmed', msg: 'Email not confirmed' } });
+  });
+  await page.goto('/login?side=parent');
+  await page.getByPlaceholder('Email address').fill('pending@example.invalid');
+  await page.getByPlaceholder('Password').fill('SyntheticOnly-123!');
+  await page.getByRole('button', { name: 'Log in' }).click();
+  await expect(page.getByRole('alert')).toContainText(/email not confirmed/i);
+  await page.getByRole('button', { name: 'Resend confirmation email' }).click();
+  await expect(page.getByText(/Request accepted\. If your account still needs confirmation/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Resend confirmation email' })).toBeDisabled();
+  await expect(page).toHaveURL(/\/login(?:\?|$)/);
+  expect(requests).toBe(1);
+});
