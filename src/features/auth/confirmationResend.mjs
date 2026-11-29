@@ -14,6 +14,8 @@ export function createConfirmationResend(now = Date.now) {
         const result = await send(email);
         return result?.error === null ? 'accepted' : 'failed';
       } catch {
+        // Fixed event code; never log recipient or provider details.
+        console.warn('LOGIN_CONFIRMATION_RESEND_FAILED');
         return 'failed';
       } finally {
         inFlight = false;
