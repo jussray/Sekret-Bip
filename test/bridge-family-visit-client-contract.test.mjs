@@ -98,3 +98,12 @@ test('Family Visit failure logging is static and never serializes exception or c
   assert.doesNotMatch(worker, /console\.error\([^\n]*(?:errorName|error\.message|OPENAI_API_KEY|apiKey|Authorization)/);
   assert.doesNotMatch(worker, /console\.warn\([^\n]*(?:OPENAI_API_KEY|apiKey|Authorization)/);
 });
+
+test('parent layout professional redirect requires canonical post-auth consent and onboarding', () => {
+  assert.match(parentLayout, /const bootstrap = await fetchPostAuthBootstrap\('parent'\)/);
+  assert.match(parentLayout, /bootstrap\.accountSide === 'parent' && bootstrap\.requiredConsentsComplete/);
+  assert.match(parentLayout, /bootstrap\.profile\?\.onboardingComplete && bootstrap\.professionalBridgeAvailable/);
+  assert.match(parentLayout, /bootstrap\.nextRoute === '\/bridge-family-visit'/);
+  assert.match(bootstrap, /authoritativeAuth\.user\.email_confirmed_at/);
+  assert.match(bootstrap, /void ensureWelcomeEmail\(\)/);
+});

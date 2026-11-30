@@ -4,6 +4,7 @@ import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'rea
 import { SideSafeBackButton } from '@/components/SideSafeBackButton';
 import { isFounderPreviewEnabled } from '@/constants/founderPreview';
 import { fetchProfessionalBridgeCapability } from '@/services/bridgeFamilyVisitService';
+import { fetchPostAuthBootstrap } from '@/services/auth/postAuthBootstrap';
 import { getDevSplitViewSideOverride } from '@/utils/devSplitViewSide';
 import {
   resolveParentEntryState,
@@ -35,25 +36,25 @@ function ParentTabs() {
         <Tabs.Screen name="circle" options={{ title: 'Circle', tabBarIcon: () => <TabIcon emoji="🤝" /> }} />
         <Tabs.Screen name="more" options={{ title: 'More', tabBarIcon: () => <TabIcon emoji="•••" /> }} />
 
-        <Tabs.Screen name="dashboard" options={{ href: null }} />
-        <Tabs.Screen name="circle/[id]" options={{ href: null }} />
-        <Tabs.Screen name="circle/weather" options={{ href: null }} />
-        <Tabs.Screen name="circle/feed" options={{ href: null }} />
-        <Tabs.Screen name="bip-jr" options={{ href: null }} />
-        <Tabs.Screen name="teen-verification" options={{ href: null }} />
+        <Tabs.Screen name="dashboard" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
+        <Tabs.Screen name="circle/[id]" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
+        <Tabs.Screen name="circle/weather" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
+        <Tabs.Screen name="circle/feed" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
+        <Tabs.Screen name="bip-jr" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
+        <Tabs.Screen name="teen-verification" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
         <Tabs.Screen name="calm" options={{ href: null }} />
-        <Tabs.Screen name="voicebip" options={{ href: null }} />
-        <Tabs.Screen name="settings" options={{ href: null }} />
-        <Tabs.Screen name="profile" options={{ href: null }} />
-        <Tabs.Screen name="s2tell" options={{ href: null }} />
-        <Tabs.Screen name="repair" options={{ href: null }} />
-        <Tabs.Screen name="voicereflect" options={{ href: null }} />
-        <Tabs.Screen name="period-calendar" options={{ href: null }} />
-        <Tabs.Screen name="sekret" options={{ href: null }} />
-        <Tabs.Screen name="growth" options={{ href: null }} />
-        <Tabs.Screen name="resources" options={{ href: null }} />
-        <Tabs.Screen name="approvals" options={{ href: null }} />
-        <Tabs.Screen name="bip-jr-study" options={{ href: null }} />
+        <Tabs.Screen name="voicebip" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
+        <Tabs.Screen name="settings" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
+        <Tabs.Screen name="profile" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
+        <Tabs.Screen name="s2tell" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
+        <Tabs.Screen name="repair" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
+        <Tabs.Screen name="voicereflect" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
+        <Tabs.Screen name="period-calendar" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
+        <Tabs.Screen name="sekret" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
+        <Tabs.Screen name="growth" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
+        <Tabs.Screen name="resources" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
+        <Tabs.Screen name="approvals" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
+        <Tabs.Screen name="bip-jr-study" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
       </Tabs>
       <SideSafeBackButton side="parent" />
     </View>
@@ -62,7 +63,7 @@ function ParentTabs() {
 
 export default function ParentLayout() {
   const [entryState, setEntryState] = useState<ParentEntryState | null>(null);
-  const [professionalBridgeAvailable, setProfessionalBridgeAvailable] = useState<boolean | null>(null);
+  const [professionalBridgeAvailable, setProfessionalBridgeAvailable] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const founderPreview = isFounderPreviewEnabled();
@@ -78,32 +79,36 @@ export default function ParentLayout() {
 
     let active = true;
     setEntryState(null);
-    setProfessionalBridgeAvailable(null);
+    setProfessionalBridgeAvailable(false);
     setError(null);
 
     async function resolveAdultEntry() {
-      const capability = await fetchProfessionalBridgeCapability();
-      if (!active) return;
-
-      if (capability.ok && capability.value?.verificationStatus === 'verified') {
-        setProfessionalBridgeAvailable(true);
-        return;
+      try {
+        const capability = await fetchProfessionalBridgeCapability();
+        if (!active) return;
+        if (capability.ok && capability.value?.verificationStatus === 'verified') {
+          const bootstrap = await fetchPostAuthBootstrap('parent');
+          if (!active) return;
+          if (bootstrap.accountSide === 'parent' && bootstrap.requiredConsentsComplete &&
+              bootstrap.profile?.onboardingComplete && bootstrap.professionalBridgeAvailable &&
+              bootstrap.nextRoute === '/bridge-family-visit') {
+            setProfessionalBridgeAvailable(true);
+            return;
+          }
+        }
+      } catch {
+        // An unavailable professional capability cannot grant professional access.
       }
-
-      // Missing professional tables/capability is ordinary for normal parents
-      // and for pre-migration releases. It must never block Parent Side.
-      setProfessionalBridgeAvailable(false);
+      if (!active) return;
       try {
         const state = await resolveParentEntryState();
         if (active) setEntryState(state);
       } catch (cause) {
-        if (active) {
-          setError(cause instanceof Error ? cause.message : 'Unable to verify Parent Side access.');
-        }
+        if (active) setError(cause instanceof Error ? cause.message : 'Unable to verify Parent Side access.');
       }
     }
-
     void resolveAdultEntry();
+
     return () => {
       active = false;
     };
@@ -137,7 +142,7 @@ export default function ParentLayout() {
     );
   }
 
-  if (professionalBridgeAvailable === null || !entryState) {
+  if (!entryState) {
     return (
       <View style={styles.guardRoot}>
         <ActivityIndicator color="#a7f3d0" />
