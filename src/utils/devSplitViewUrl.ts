@@ -13,7 +13,9 @@ export type SplitViewSide = 'teen' | 'parent';
 function parseSameOriginPath(candidate: string): URL | null {
   try {
     const parsed = new URL(candidate, PREVIEW_ORIGIN);
-    return parsed.origin === PREVIEW_ORIGIN ? parsed : null;
+    // URL normalization can turn '/.//host' into a protocol-relative pathname.
+    // Reject the serialized navigation form as well as the original input.
+    return parsed.origin === PREVIEW_ORIGIN && !parsed.pathname.startsWith('//') ? parsed : null;
   } catch {
     return null;
   }
