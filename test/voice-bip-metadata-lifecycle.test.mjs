@@ -97,8 +97,8 @@ function playbackHarness(createAsync) {
     replyPlaybackAttemptRef: attempt,
     setReplyPlaybackFailed: (value) => { state.failed = value; },
     clearTalkPulses: () => { state.pulses = 0; },
-    scheduleTalkPulses: () => { state.pulses += 1; },
-    replyVoiceMeta: null,
+    scheduleTalkPulses: (timing) => { state.pulses += 1; state.timing = timing; },
+    replyVoiceMeta: { timing: { characterStartTimesSeconds: [0, 0.2] } },
   });
   return { play, ref, attempt, state };
 }
@@ -172,4 +172,30 @@ test('a delayed older decode cannot replace the latest sound or survive invalida
   await play;
   assert.equal(pending.ref.current, null);
   assert.equal(pendingSound.unloaded, 1);
+});
+
+
+test('talk pulses wait for loaded playback and cannot be scheduled by a superseded sound', async () => {
+  let finishOld;
+  let startedOld;
+  const started = new Promise(resolve => { startedOld = resolve; });
+  const oldSound = syntheticSound();
+  oldSound.playAsync = () => { startedOld(); return new Promise(resolve => { finishOld = resolve; }); };
+  const newSound = syntheticSound();
+  let calls = 0;
+  const h = playbackHarness(async () => ({ sound: ++calls === 1 ? oldSound : newSound }));
+  const old = h.play();
+  await started;
+  assert.equal(h.state.pulses, 0);
+  await h.play();
+  assert.equal(h.ref.current, newSound);
+  assert.equal(h.state.pulses, 1);
+  assert.deepEqual(h.state.timing.characterStartTimesSeconds, [0, 0.2]);
+  finishOld({ isLoaded: true });
+  await old;
+  assert.equal(h.ref.current, newSound);
+  assert.equal(h.state.pulses, 1);
+  assert.equal(oldSound.unloaded, 1);
+  newSound.finish();
+  assert.equal(h.state.pulses, 0);
 });
