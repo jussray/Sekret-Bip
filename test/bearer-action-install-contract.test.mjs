@@ -22,3 +22,11 @@ test('Bearer fails on findings and preserves SARIF evidence', () => {
   assert.match(workflow, /name: bearer-sarif-/);
   assert.match(workflow, /- name: Upload SARIF file\n\s+if: always\(\)/);
 });
+
+test('Bearer retries only absent-SARIF scanner startup errors and never masks findings', () => {
+  assert.match(scan, /for attempt in 1 2 3/);
+  assert.match(scan, /if \[ -s results\.sarif \]; then/);
+  assert.match(scan, /exit "\$scan_exit"/);
+  assert.match(scan, /BEARER_SCAN_NO_SARIF_FAIL_CLOSED/);
+  assert.doesNotMatch(scan, /--exit-code\s+0\b/);
+});

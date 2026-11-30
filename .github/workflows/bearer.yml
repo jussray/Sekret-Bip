@@ -65,7 +65,24 @@ jobs:
           BEARER_API_KEY: ${{ secrets.BEARER_TOKEN }}
         run: |
           set -euo pipefail
-          bearer scan . --format sarif --output results.sarif --hide-progress-bar
+          # Retry only scans that failed before producing SARIF.
+          # Security findings with a report must remain failing.
+          for attempt in 1 2 3; do
+            if bearer scan . --format sarif --output results.sarif --hide-progress-bar; then
+              test -s results.sarif
+              exit 0
+            else
+              scan_exit=$?
+            fi
+            if [ -s results.sarif ]; then
+              exit "$scan_exit"
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              sleep $((attempt * 5))
+            fi
+          done
+          echo 'BEARER_SCAN_NO_SARIF_FAIL_CLOSED' >&2
+          exit 1
       # Preserve the exact scanner output so merge-gate failures can be inspected
       # without weakening GitHub Advanced Security or rerunning against a different head.
       - name: Preserve Bearer SARIF evidence
