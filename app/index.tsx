@@ -48,7 +48,7 @@ export default function Index() {
   const buildSide = useMemo(getBuildSide, []);
   const previewSide = useMemo(getDevSplitViewSideOverride, []);
   const effectiveSide: AccountSide = accountProfile?.accountSide ?? buildSide ?? userSide ?? 'teen';
-  const publicWelcomeSide: AccountSide = previewSide ?? buildSide ?? userSide ?? 'teen';
+  const publicWelcomeSide: AccountSide = previewSide ?? buildSide ?? 'teen';
   const publicEntrySide: AccountSide = selectedEntrySide ?? previewSide ?? buildSide ?? userSide ?? 'teen';
   // A restored permanent web session should resume its private, server-
   // checked onboarding/role route without requiring another public Enter tap.
@@ -204,6 +204,15 @@ export default function Index() {
       const compliance = await checkCompliance();
       if (compliance.status === 'needs_age_gate') {
         router.replace('/(auth)/age-gate');
+        return;
+      }
+      if (compliance.status === 'needs_consent') {
+        // Versioned terms/privacy re-acceptance must happen before a restored
+        // session can enter private onboarding, parent, or teen routes.
+        // Keep the existing public auth consent screen as the destination.
+        const dob = encodeURIComponent(compliance.dob);
+        const accountType = encodeURIComponent(compliance.accountType);
+        router.replace(`/(auth)/consent?dob=${dob}&accountType=${accountType}&reConsent=true` as never);
         return;
       }
 

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { router } from 'expo-router';
 import { useAppContext } from '@/context/AppContext';
 import { navigateTo } from '@/utils/navigation';
@@ -16,28 +16,34 @@ export default function ParentCircleRoute() {
     reactToParentPost,
   } = useAppContext();
 
-  const mergeCloudPosts = useCallback(async () => {
-    const cloud = await loadParentCircleFeed();
-    if (!cloud.length) return;
-
-    setParentCirclePosts((local: ParentCirclePost[]) => {
-      const cloudIds = new Set(cloud.map(post => String(post.id)));
-      const localOnly = local.filter(post => !cloudIds.has(String(post.id)));
-      return [...cloud, ...localOnly];
-    });
-  }, [setParentCirclePosts]);
+  const [reportablePostIds, setReportablePostIds] = useState<ReadonlySet<string>>(new Set());
 
   useEffect(() => {
-    void mergeCloudPosts();
-  }, [mergeCloudPosts]);
+    let active = true;
+    setReportablePostIds(new Set());
+    void loadParentCircleFeed().then(cloud => {
+      if (!active) return;
+      const cloudIds = new Set(cloud.map(post => String(post.id)));
+      setReportablePostIds(cloudIds);
+      if (!cloud.length) return;
+      setParentCirclePosts((local: ParentCirclePost[]) => {
+        const localOnly = local.filter(post => !cloudIds.has(String(post.id)));
+        return [...cloud, ...localOnly];
+      });
+    }).catch(() => {
+      if (active) setReportablePostIds(new Set());
+    });
+    return () => { active = false; };
+  }, [setParentCirclePosts]);
 
   return (
     <ParentCircleScreen
       parentCirclePosts={parentCirclePosts}
+      reportablePostIds={reportablePostIds}
       parentCirclePostText={parentCirclePostText}
       setParentCirclePostText={setParentCirclePostText}
       saveParentCirclePost={saveParentCirclePost}
-      reactToParentPost={(id: string | number, type: string) => reactToParentPost(Number(id), type)}
+      reactToParentPost={(id: string | number, type: string) => reactToParentPost(id, type)}
       setScreen={navigateTo}
       BottomNav={null}
       onPostPress={id => router.push(`/(parent)/circle/${id}` as never)}
