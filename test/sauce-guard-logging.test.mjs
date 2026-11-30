@@ -113,8 +113,8 @@ test('rejects structured console object dumps and computed dynamic log calls', (
 
 test('runtime UI error paths emit fixed event codes without raw private details', () => {
   for (const [file, expected, leaked] of [
-    ['app/index.tsx', 'BIP_FOUNDER_LOOKUP_FAILED', /console\.warn\('Founder-status lookup failed during front-door routing',\s*error\)/],
-    ['app/(teen)/calm/breathe.tsx', 'BIP_BREATHING_REMINDER_FAILED', /console\.warn\('Failed to schedule breathing reminder',\s*error\)/],
+    ['app/index.tsx', 'FRONT_DOOR_FOUNDER_LOOKUP_FAILED', /console\.warn\('Founder-status lookup failed during front-door routing',\s*error\)/],
+    ['app/(teen)/calm/breathe.tsx', 'BREATHE_REMINDER_SCHEDULE_FAILED', /console\.warn\('Failed to schedule breathing reminder',\s*error\)/],
     ['components/SafeAsset.tsx', 'BIP_ASSET_LOAD_FAILED', /console\.warn\(`\[SafeAsset\]/],
   ]) {
     const source = read(file);

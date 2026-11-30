@@ -47,7 +47,6 @@ import { AmbientWeatherOverlay } from '../../../components/AmbientWeatherOverlay
 import { useAppContext } from '@/context/AppContext';
 import { IMAGES } from '@/constants/theme';
 import { TEEN_ROUTES } from '@/teen/routes';
-import { updateSekretMemory } from '../../../services/sekretMemory';
 import { uploadImageToSupabase } from '../../../services/imageUpload';
 import {
   fetchSekretVoice,
@@ -463,11 +462,7 @@ export default function TeenPagesRoute() {
 
     setTimeout(() => flatListRef.current?.scrollToEnd({ animated: true }), 80);
 
-    updateSekretMemory({
-      selectedSekret: isAiTab(activeTab) ? activeTab : 'raylene',
-      mood,
-      journalEntries: [{ id: String(id), text, mood, date: new Date().toISOString() }],
-    }).catch(() => null);
+    // Saving a page does not authorize a separate persistent companion-memory copy.
 
     // Upload photo to Supabase Storage in background; patch entry with remote URL when done.
     if (savedMediaUri && mediaType === 'photo') {
@@ -928,6 +923,32 @@ export default function TeenPagesRoute() {
       {/* Keep the approved five companion portraits visible before the journal cards. */}
       {renderAvatarStrip()}
 
+      <View style={s.talkSection}>
+        <Text style={s.talkTitle}>Talk to an AI companion</Text>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.talkRail}>
+          {COMPANIONS.filter(c => c.id !== 'me').map(c => {
+            const unlocked = totalPoints >= COMPANION_UNLOCK_PTS[c.id];
+            const label = c.name;
+            return (
+              <TouchableOpacity
+                key={c.id}
+                style={[s.talkChip, { borderColor: `${c.accent}66` }, !unlocked && s.tabLocked]}
+                disabled={!unlocked}
+                accessibilityRole="button"
+                accessibilityLabel={unlocked ? `Start a separate AI chat with ${label}` : `${label} unlocks at ${COMPANION_UNLOCK_PTS[c.id]} points`}
+                onPress={() => router.push({
+                  pathname: '/(teen)/companion-chat' as any,
+                  params: { companion: c.id, surface: 'pages' },
+                })}
+              >
+                <Text style={[s.talkChipText, { color: c.accent }]}>{unlocked ? label : `🔒 ${label}`}</Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+        <Text style={s.talkPrivacy}>Separate chat. Your page and unsent draft stay here.</Text>
+      </View>
+
       <View style={s.dearCard}>
         <Text style={s.dearHeart}>♡</Text>
         <Text style={s.dearTitle}>Dear me…</Text>
@@ -1229,6 +1250,12 @@ const s = StyleSheet.create({
   tabName: { color: '#fff6ff', fontSize: 11, fontWeight: '800', marginTop: 1 },
   tabLocked: { opacity: 0.55 },
   tabLockBadge: { color: '#c2b2cd', fontSize: 8, fontWeight: '800', marginTop: 3 },
+  talkSection: { paddingHorizontal: 14, paddingBottom: 10 },
+  talkTitle: { color: '#f0eaf4', fontSize: 13, fontWeight: '800', marginBottom: 7 },
+  talkRail: { gap: 8, paddingBottom: 6 },
+  talkChip: { borderRadius: 999, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 8 },
+  talkChipText: { fontSize: 12, fontWeight: '700' },
+  talkPrivacy: { color: '#aaa0b6', fontSize: 10, marginTop: 1 },
   tabRailViewport: { flexGrow: 0, flexShrink: 0, height: 146, maxHeight: 146 },
   tabArtwork: {
     width: 62, height: 82, alignItems: 'center', justifyContent: 'center',

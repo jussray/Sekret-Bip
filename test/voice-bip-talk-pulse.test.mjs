@@ -40,7 +40,7 @@ test('scheduleTalkPulses is called with the current reply metadata once this sou
   const source = read('screens/VoiceBipScreen.tsx');
   assert.match(
     source,
-    /replySoundRef\.current = sound;\s*\n\s*scheduleTalkPulses\(replyVoiceMeta\?\.timing\)/,
+    /const status = await sound\.playAsync\(\)\.catch\(\(\) => null\);\s*if \(!status \|\| !status\.isLoaded\) \{[\s\S]*?return;\s*\}\s*if \(replySoundRef\.current === sound\) scheduleTalkPulses\(replyVoiceMeta\?\.timing\);/,
   );
 });
 
@@ -60,12 +60,20 @@ test('talk pulses are cleared on natural finish, on being superseded, on new rec
   // A fresh recording clears any pulses left over from the previous reply.
   assert.match(
     source,
-    /setReplyVoiceMeta\(null\);\s*\n\s*talkTimersRef\.current\.forEach\(clearTimeout\);\s*\n\s*talkTimersRef\.current = \[\];\s*\n\s*talkAnim\.setValue\(1\);/,
+    /const startRecording = async \(\) => \{[\s\S]*?setReplyVoiceMeta\(null\);\s*setReplyPlaybackFailed\(false\);\s*invalidateReplyPlayback\(\);/,
+  );
+  assert.match(
+    source,
+    /const invalidateReplyPlayback = \(\) => \{\s*replyPlaybackAttemptRef\.current \+= 1;[\s\S]*?replySoundRef\.current = null;\s*clearTalkPulses\(\);\s*prior\?\.unloadAsync/,
+  );
+  assert.match(
+    source,
+    /const clearTalkPulses = \(\) => \{\s*talkTimersRef\.current\.forEach\(clearTimeout\);\s*talkTimersRef\.current = \[\];\s*talkAnim\.stopAnimation\(\);\s*talkAnim\.setValue\(1\);/,
   );
   // Unmount.
   assert.match(
     source,
-    /replySoundRef\.current\?\.unloadAsync\(\)\.catch\(\(\) => null\);\s*\n\s*talkTimersRef\.current\.forEach\(clearTimeout\);/,
+    /replySoundRef\.current\?\.unloadAsync\(\)\.catch\(\(\) => null\);\s*replySoundRef\.current = null;\s*replyPlaybackAttemptRef\.current \+= 1;\s*talkTimersRef\.current\.forEach\(clearTimeout\);\s*\};\s*\}, \[\]\);/,
   );
 });
 

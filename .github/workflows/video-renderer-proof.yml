@@ -4,6 +4,8 @@ on:
   push:
     paths:
       - 'scripts/render-video-master.mjs'
+      - 'scripts/verify-production-admission.mjs'
+      - 'test/video-production-admission.test.mjs'
       - 'scripts/verify-video-master.mjs'
       - 'scripts/verify-video-playback.mjs'
       - 'test/video-render-master.test.mjs'
@@ -14,6 +16,8 @@ on:
   pull_request:
     paths:
       - 'scripts/render-video-master.mjs'
+      - 'scripts/verify-production-admission.mjs'
+      - 'test/video-production-admission.test.mjs'
       - 'scripts/verify-video-master.mjs'
       - 'scripts/verify-video-playback.mjs'
       - 'test/video-render-master.test.mjs'
@@ -60,7 +64,7 @@ jobs:
           ffmpeg -version | head -1
           ffprobe -version | head -1
       - name: Focused renderer tests
-        run: node --test test/video-render-master.test.mjs
+        run: node --test test/video-render-master.test.mjs test/video-production-admission.test.mjs
       - name: Render through the public CLI
         shell: bash
         run: |
