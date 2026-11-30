@@ -330,7 +330,7 @@ function CompanionChatSession({ companionKey, surface }: { companionKey: string;
         );
       }
     } catch {
-      console.warn('Companion reply unavailable; delivery not confirmed');
+      console.warn('COMPANION_REPLY_DELIVERY_UNCONFIRMED');
       const errMsg: ChatMsg = {
         id:   String(Date.now() + 1),
         from: 'companion',

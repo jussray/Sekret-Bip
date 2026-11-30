@@ -68,7 +68,7 @@ test('temporary Pages conversation does not read or write stored personal contex
 });
 
 test('companion failure remains auditable and never reports a saved message incorrectly', () => {
-  assert.match(chat, /console\.warn\('Companion reply unavailable; delivery not confirmed'\)/);
+  assert.match(chat, /console\.warn\('COMPANION_REPLY_DELIVERY_UNCONFIRMED'\)/);
   assert.doesNotMatch(chat, /message was saved/);
 });
 
