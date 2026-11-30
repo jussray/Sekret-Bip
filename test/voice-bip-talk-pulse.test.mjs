@@ -73,7 +73,7 @@ test('talk pulses are cleared on natural finish, on being superseded, on new rec
   // Unmount.
   assert.match(
     source,
-    /replySoundRef\.current\?\.unloadAsync\(\)\.catch\(\(\) => null\);\s*\n\s*talkTimersRef\.current\.forEach\(clearTimeout\);/,
+    /replySoundRef\.current\?\.unloadAsync\(\)\.catch\(\(\) => null\);\s*replySoundRef\.current = null;\s*replyPlaybackAttemptRef\.current \+= 1;\s*talkTimersRef\.current\.forEach\(clearTimeout\);\s*\};\s*\}, \[\]\);/,
   );
 });
 
