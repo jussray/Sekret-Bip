@@ -708,8 +708,8 @@ export function Bippin2Screen({
                   <Text style={styles.sleepBig}>😴</Text>
                   <Text style={styles.sleepTime}>{sleepHours}</Text>
                   <Text style={styles.cardBodySmall}>last night</Text>
-                  <TouchableOpacity onPress={() => {}}>
-                    <Text style={[styles.linkText, { color: idAccent }]}>track sleep 💤</Text>
+                  <TouchableOpacity onPress={() => setScreen('calm')}>
+                    <Text style={[styles.linkText, { color: idAccent }]}>wind down 💤</Text>
                   </TouchableOpacity>
                 </View>
 
