@@ -57,7 +57,7 @@ RULES = {
 GENERIC = re.compile(r"(?i)\b([A-Za-z0-9_]*(?:secret|token|api[_-]?key|password|passwd|private[_-]?key)[A-Za-z0-9_]*)\s*[:=]\s*['\"]([^'\"\s]{20,})['\"]")
 PLACEHOLDER = re.compile(r"(?i)example|placeholder|dummy|fake|redact|xxxx|your[_-]|changeme|<[^>]*>|\$\{|process\.env|env\.|secrets\.|test|mock|sample|0000|1234|abcd|stub|fixture|not[-_]a")
 SENSITIVE_PATH = re.compile(r"(?i)(?:^|/)(?:\.env(?:\.[^/]*)?|\.dev\.vars(?:\.[^/]*)?|id_[rd]sa|id_ed25519|[^/]*\.pem|[^/]*\.p12|[^/]*\.pfx|[^/]*\.keystore|credentials\.json|service[-_]account[^/]*\.json|\.netrc)$")
-LOCAL_HOSTS = {"localhost", "127.0.0.1", "0.0.0.0", "::1", "host.docker.internal", "db", "postgres", "mysql", "redis", "mongo"}
+LOCAL_HOSTS = {"localhost", "127.0.0.1", "0.0.0.0", "::1", "host.docker.internal", "db", "postgres", "mysql", "redis", "mongo"}  # DevSkim: ignore DS162092 — explicit loopback/local development hosts
 # Prefixes whose values are bundled into client code by the framework, i.e. public by construction.
 PUBLIC_ENV_KEY = re.compile(r"^(?:EXPO_PUBLIC_|NEXT_PUBLIC_|VITE_|PUBLIC_|REACT_APP_|NUXT_PUBLIC_|GATSBY_)")
 SAFE_SUFFIX = re.compile(r"(?i)\.(?:example|sample|template|dist|defaults?)$")
@@ -282,7 +282,7 @@ def self_test():
             fh.write("STRIPE_SECRET_KEY=your_key_here\n")
         with open(os.path.join(tmp, "safe.js"), "w") as fh:
             fh.write('const apiToken = "placeholder-token-value-here";\nconst x = process.env.SECRET_TOKEN;\n'
-                     "const local = 'postgresql://postgres:postgres@127.0.0.1:54322/postgres';\n")
+                     "const local = 'postgresql://postgres:postgres@127.0.0.1:54322/postgres';\n")  # DevSkim: ignore DS162092 — self-test local DB fixture
         os.makedirs(os.path.join(tmp, "app"))
         with open(os.path.join(tmp, "app", ".env.production"), "w") as fh:
             fh.write("EXPO_PUBLIC_SUPABASE_URL=https://example.invalid\nEXPO_PUBLIC_PUBLISHABLE_KEY=" + alnum(30) + "\n")
