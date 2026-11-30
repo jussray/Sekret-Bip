@@ -168,8 +168,8 @@ function reportFallbackUsage(input: {
     historyTurnCount: input.history?.length ?? 0,
     reason: input.reason,
     fallback: input.fallback,
-  }).catch((error) => {
-    console.warn('[sekretApi] fallback telemetry failed:', error instanceof Error ? error.message : error);
+  }).catch(() => {
+    console.warn('SEKRET_API_FALLBACK_TELEMETRY_FAILED');
   });
 }
 
@@ -245,7 +245,6 @@ export async function fetchSekretBrainReply(input: {
     suggestedComfortTool: typeof data.suggestedComfortTool === 'string' ? data.suggestedComfortTool : null,
     replySource: normalizeReplySource(data.replySource),
     traceId: data.traceId ?? result.meta.traceId,
-    questionBudget: typeof data.questionBudget === 'number' ? data.questionBudget : undefined,
   };
 }
 

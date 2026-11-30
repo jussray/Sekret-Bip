@@ -69,15 +69,11 @@ test('welcome delivery uses a cancellable 4-second platform timeout', () => {
 test('the standard timeout signal aborts without evaluating text', async () => {
   assert.equal(typeof AbortSignal.timeout, 'function');
   const signal = AbortSignal.timeout(10);
-  // AbortSignal.timeout()'s internal timer does not keep the event loop
-  // referenced on its own, so without another referenced timer pending the
-  // runner can see the loop as drained and cancel this test before the
-  // abort fires. This interval keeps the loop alive until it does.
-  const keepAlive = setInterval(() => {}, 5);
+  const keepAlive = setTimeout(() => {}, 1000);
   try {
     await new Promise((resolve) => signal.addEventListener('abort', resolve, { once: true }));
   } finally {
-    clearInterval(keepAlive);
+    clearTimeout(keepAlive);
   }
   assert.equal(signal.aborted, true);
 });

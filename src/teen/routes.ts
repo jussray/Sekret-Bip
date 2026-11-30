@@ -18,13 +18,12 @@ export const TEEN_ROUTES = {
   periodCalendar:  '/(teen)/period-calendar',
   discover:        '/(teen)/discover',
   profile:         '/(teen)/profile',
+  scrapbookCheckIn:'/(teen)/scrapbook-check-in',
   // Canonical companion chat screen. Always pass { companion: PersonalityId } param.
   // The old /(teen)/chat hub and /(teen)/chat/[personalityId] are retired.
   companionChat:   '/(teen)/companion-chat',
   userRoom:        '/(teen)/user-room',
   bippin2:         '/(teen)/bippin2',
-  manhood:         '/(teen)/bippin2/manhood',
-  womanhood:       '/(teen)/bippin2/womanhood',
   growth:          '/(teen)/growth',
   mindReset:       '/(teen)/mind-body-reset?mode=mindReset',
   bodyReset:       '/(teen)/mind-body-reset?mode=bodyReset',
