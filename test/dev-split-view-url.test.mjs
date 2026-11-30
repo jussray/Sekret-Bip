@@ -36,6 +36,7 @@ test('external and script-like destinations are replaced with a safe internal fa
     'javascript:alert(1)',
     '//another.example',
     '///another.example',
+    '/.//example.org',
     '/\\another.example',
     'https:%2f%2fanother.example',
     '/dashboard\n<script>',
