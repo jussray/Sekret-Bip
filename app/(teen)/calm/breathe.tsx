@@ -17,7 +17,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { emitEvent } from '../../../src/features/activity/events';
 
 // ── Breathing patterns ────────────────────────────────────────────────────────
@@ -78,9 +78,11 @@ const PHASE_COLORS: Record<BreathPhase, string> = {
 
 // ── Component ─────────────────────────────────────────────────────────────────
 export default function BreatheScreen() {
-  const [patternKey, setPatternKey]   = useState<string>('box');
+  const { preset } = useLocalSearchParams<{ preset?: string }>();
+  const initialPattern = preset === 'belly' ? 'belly' : 'box';
+  const [patternKey, setPatternKey]   = useState<string>(initialPattern);
   const [stepIdx,    setStepIdx]      = useState(0);
-  const [counter,    setCounter]      = useState(4);
+  const [counter,    setCounter]      = useState(PATTERNS[initialPattern].steps[0].count);
   const [running,    setRunning]      = useState(false);
   const [reminderSet, setReminderSet] = useState(false);
   const [showNudge,   setShowNudge]   = useState(false);
