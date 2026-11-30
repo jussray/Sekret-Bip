@@ -78,9 +78,9 @@ async function persistEvent(userId: string, event: ActivityEvent): Promise<void>
       occurred_at: event.occurredAt,
       meta: event.meta ?? {},
     });
-    if (error && __DEV__) console.warn('[events] persist failed:', error.message);
-  } catch (error) {
-    if (__DEV__) console.warn('[events] persist threw:', error);
+    if (error && __DEV__) console.warn('ACTIVITY_EVENT_PERSIST_FAILED');
+  } catch {
+    if (__DEV__) console.warn('ACTIVITY_EVENT_PERSIST_EXCEPTION');
   }
 }
 
