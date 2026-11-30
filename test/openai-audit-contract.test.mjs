@@ -9,6 +9,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import vm from 'node:vm';
+import ts from 'typescript';
 
 function read(path) {
   return fs.readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
@@ -55,8 +57,31 @@ test('persistAuditEvent no-ops silently when Supabase env vars are unset', () =>
 test('persistAuditEvent never lets a Supabase failure escape', () => {
   const fnStart = persist.indexOf('export async function persistAuditEvent');
   const fnBody = persist.slice(fnStart);
-  assert.match(fnBody, /catch \(error\) \{/, 'persistAuditEvent must catch its own errors');
+  assert.match(fnBody, /try \{[\s\S]*?await post\([\s\S]*?\} catch \{\s*console\.error\('AUDIT_EVENT_PERSIST_FAILED'\);\s*\}/, 'persistAuditEvent catches failures without logging raw errors');
   assert.doesNotMatch(fnBody, /\bthrow error\b/, 'persistAuditEvent must not rethrow into the caller');
+});
+
+test('audit persistence resolves safely on transport, HTTP, and malformed-response failures', async () => {
+  const code = ts.transpileModule(persist, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const scenarios = [
+    async () => { throw new Error('synthetic-private-detail'); },
+    async () => ({ ok: false, status: 503, text: async () => 'synthetic-private-detail' }),
+    async () => ({ ok: true, text: async () => 'not-json' }),
+  ];
+  for (const fetchImpl of scenarios) {
+    const logs = [];
+    const exports = {};
+    vm.runInNewContext(code, {
+      exports, fetch: fetchImpl,
+      console: { error: (...args) => logs.push(args) },
+    });
+    await assert.doesNotReject(() => exports.persistAuditEvent({
+      fingerprint: 'synthetic_event', route: '/test', status: 200,
+    }, { SUPABASE_URL: 'https://example.invalid', SUPABASE_SECRET_KEY: 'synthetic-key' }));
+    assert.deepEqual(logs, [['AUDIT_EVENT_PERSIST_FAILED']]);
+  }
 });
 
 test('persist-event metadata field names match what controlRoomAnalytics.ts reads', () => {
