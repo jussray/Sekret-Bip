@@ -43,6 +43,19 @@ function checkKey(run) {
   return `${app}\u0000${clean(run?.name)}`;
 }
 
+export function githubActionsJobId(detailsUrl) {
+  const value = clean(detailsUrl);
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    if (url.hostname !== 'github.com') return null;
+    const match = url.pathname.match(/^\/[^/]+\/[^/]+\/actions\/runs\/\d+\/job\/(\d+)\/?$/u);
+    return match?.[1] ?? null;
+  } catch {
+    return null;
+  }
+}
+
 function supabaseProjectRef(detailsUrl) {
   const value = clean(detailsUrl);
   if (!value) return null;
@@ -110,13 +123,30 @@ export function mapCheckState(run) {
   return 'unknown';
 }
 
-export function selectLatestChecks(checkRuns, expectedSha, observerCheckName = '') {
+function loadManifestExcludedChecks() {
+  try {
+    const manifestPath = path.resolve(
+      path.dirname(fileURLToPath(import.meta.url)),
+      '../.control-room/test-ledger.manifest.json',
+    );
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+    const excluded = Array.isArray(manifest?.source?.excludedChecks)
+      ? manifest.source.excludedChecks
+      : [];
+    return new Set(excluded.map((entry) => clean(entry?.checkName)).filter(Boolean));
+  } catch {
+    return new Set();
+  }
+}
+
+export function selectLatestChecks(checkRuns, expectedSha, observerCheckName = '', excludedCheckNames = new Set()) {
   const exactSha = normalizeSha(expectedSha);
   const selected = new Map();
 
   for (const run of Array.isArray(checkRuns) ? checkRuns : []) {
     if (!run || normalizeSha(run.head_sha) !== exactSha) continue;
     if (observerCheckName && clean(run.name) === observerCheckName) continue;
+    if (excludedCheckNames.size > 0 && excludedCheckNames.has(clean(run.name))) continue;
     if (!clean(run.name)) continue;
 
     const key = checkKey(run);
@@ -349,6 +379,44 @@ export async function githubJson(url, token, options = {}) {
   throw new Error('GitHub check lookup exhausted retries without a response.');
 }
 
+export async function reconcileGithubActionsCheckRuns(checkRuns, {repository, token, fetchJob = null} = {}) {
+  const [owner, repo] = clean(repository).split('/');
+  if (!owner || !repo || !token) return Array.isArray(checkRuns) ? checkRuns : [];
+
+  const lookup = fetchJob ?? (async (jobId) => {
+    const url = new URL(`https://api.github.com/repos/${owner}/${repo}/actions/jobs/${jobId}`);
+    return githubJson(url, token);
+  });
+
+  return Promise.all((Array.isArray(checkRuns) ? checkRuns : []).map(async (run) => {
+    const app = clean(run?.app?.slug) || clean(run?.app?.name);
+    const status = clean(run?.status);
+    if (app !== 'github-actions' || !['queued', 'requested', 'waiting', 'in_progress', 'pending'].includes(status)) {
+      return run;
+    }
+
+    const jobId = githubActionsJobId(run?.details_url || run?.html_url);
+    if (!jobId) return run;
+
+    try {
+      const job = await lookup(jobId);
+      if (clean(job?.status) !== 'completed') return run;
+      const conclusion = clean(job?.conclusion);
+      if (!conclusion) return run;
+      return {
+        ...run,
+        status: 'completed',
+        conclusion,
+        completed_at: clean(job?.completed_at) || run?.completed_at || null,
+        _reconciledFromActionsJob: true,
+      };
+    } catch {
+      console.warn('CONTROL_ROOM_LEDGER_RECONCILIATION_UNAVAILABLE');
+      return run;
+    }
+  }));
+}
+
 async function fetchAllCheckRuns({repository, sha, token}) {
   const [owner, repo] = clean(repository).split('/');
   if (!owner || !repo) throw new Error('GITHUB_REPOSITORY must use owner/repo format.');
@@ -401,10 +469,13 @@ export async function observeExactHeadChecks(env = process.env) {
   let previousFingerprint = '';
   let checks = [];
   let observerState = 'observing';
+  const excludedCheckNames = loadManifestExcludedChecks();
 
   while (Date.now() - startedAt < timeoutMs) {
     const runs = await fetchAllCheckRuns({repository, sha, token});
-    checks = selectLatestChecks(runs, sha, observerCheckName);
+    // Reconcile real provider job status, then apply the canonical exclusion list.
+    const reconciledRuns = await reconcileGithubActionsCheckRuns(runs, {repository, token});
+    checks = selectLatestChecks(reconciledRuns, sha, observerCheckName, excludedCheckNames);
     writeLedger(outputPath, buildTestLedger({runtimeState, repository, sha, branch, runId, checks}));
 
     const fingerprint = JSON.stringify(checks.map((check) => [
