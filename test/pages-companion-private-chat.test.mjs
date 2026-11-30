@@ -64,10 +64,21 @@ test('temporary Pages conversation does not read or write stored personal contex
   assert.match(builder, /ctx\.ephemeral\s*\? \[DEFAULT_TEEN_RELATIONSHIP_PROFILE,/);
   assert.match(builder, /if \(!ctx\.ephemeral\) await saveTeenRelationshipProfile\(relationship\)/);
   assert.match(builder, /const memory: Record<string, unknown> = ctx\.ephemeral \? \{\} : \{/);
-  assert.match(chat, /if \(isTemporaryPagesChat\) return;\s*AsyncStorage\.getItem\('teen_profile_data'\)/);
+  assert.match(chat, /if \(isTemporaryPagesChat\) return;\s*let active = true;\s*AsyncStorage\.getItem\('teen_profile_data'\)/);
 });
 
 test('companion failure remains auditable and never reports a saved message incorrectly', () => {
   assert.match(chat, /console\.warn\('Companion reply unavailable; delivery not confirmed'\)/);
   assert.doesNotMatch(chat, /message was saved/);
+});
+
+
+test('temporary chat exits before cloud history lookup and cannot sync a cloud session', () => {
+  assert.match(chat, /if \(isTemporaryPagesChat\) \{\s*setMsgs\(\[welcome\]\);\s*return;\s*\}\s*\(async \(\) => \{\s*const saved = await loadHistory/);
+  assert.match(chat, /if \(!isTemporaryPagesChat\) \{\s*sessionCountRef\.current \+= 1;\s*syncOracleSession\(/);
+  assert.equal((chat.match(/\bsyncOracleSession\(/g) || []).length, 1);
+  assert.match(chat, /<CompanionChatSession key=\{JSON\.stringify\(\[companionKey, surface\]\)\}/);
+  assert.match(chat, /mood: isTemporaryPagesChat \? undefined/);
+  assert.match(chat, /teenGender: isTemporaryPagesChat \? null/);
+  assert.match(chat, /Sent messages are processed to generate AI replies/);
 });
