@@ -215,7 +215,7 @@ export default function BreatheScreen() {
       Alert.alert('Reminder set 💜', 'You\'ll get a gentle nudge every hour to breathe.');
     } catch (error) {
       setReminderSet(false);
-      console.warn('Failed to schedule breathing reminder', error);
+      console.warn('BIP_BREATHING_REMINDER_FAILED');
       Alert.alert(
         'Reminder not set',
         'We could not schedule the reminder. Check notification settings and try again.'

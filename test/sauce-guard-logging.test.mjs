@@ -110,3 +110,15 @@ test('rejects structured console object dumps and computed dynamic log calls', (
     assert.equal(auditAddedDiff(diff, { [file]: source }).length, 0, source);
   }
 });
+
+test('runtime UI error paths emit fixed event codes without raw private details', () => {
+  for (const [file, expected, leaked] of [
+    ['app/index.tsx', 'BIP_FOUNDER_LOOKUP_FAILED', /console\.warn\('Founder-status lookup failed during front-door routing',\s*error\)/],
+    ['app/(teen)/calm/breathe.tsx', 'BIP_BREATHING_REMINDER_FAILED', /console\.warn\('Failed to schedule breathing reminder',\s*error\)/],
+    ['components/SafeAsset.tsx', 'BIP_ASSET_LOAD_FAILED', /console\.warn\(`\[SafeAsset\]/],
+  ]) {
+    const source = read(file);
+    assert.ok(source.includes(`console.warn('${expected}')`), `${file}: fixed event`);
+    assert.doesNotMatch(source, leaked, `${file}: no raw source details in log`);
+  }
+});
