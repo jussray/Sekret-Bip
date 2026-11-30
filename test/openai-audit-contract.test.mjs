@@ -55,8 +55,8 @@ test('persistAuditEvent no-ops silently when Supabase env vars are unset', () =>
 test('persistAuditEvent never lets a Supabase failure escape', () => {
   const fnStart = persist.indexOf('export async function persistAuditEvent');
   const fnBody = persist.slice(fnStart);
-  assert.match(fnBody, /catch \(error\) \{/, 'persistAuditEvent must catch its own errors');
-  assert.doesNotMatch(fnBody, /\bthrow error\b/, 'persistAuditEvent must not rethrow into the caller');
+  assert.match(fnBody, /catch\s*\{\s*console\.error\('AUDIT_EVENT_PERSIST_FAILED'\);\s*\}/, 'persistAuditEvent must catch failures and log only a fixed redacted marker');
+  assert.doesNotMatch(fnBody, /\bthrow\b/, 'persistAuditEvent must not rethrow into the caller');
 });
 
 test('persist-event metadata field names match what controlRoomAnalytics.ts reads', () => {
