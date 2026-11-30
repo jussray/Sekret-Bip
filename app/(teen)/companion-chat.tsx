@@ -10,8 +10,8 @@
 //     params: { companion: selectedSekret, surface: ‘journal’ },
 //   });
 //
-// History is keyed per companion + surface so conversations never bleed:
-//   sekret:chat:history:{companionKey}:{surface}
+// Existing chat history uses a legacy companion/surface cache.
+// Pages-launched chats do not read or write that cache or cloud session history.
 //
 // Safety integration (Phase 3):
 //   - Pre-flight: checkTextBeforePost before every send
@@ -65,6 +65,8 @@ import {
   SEKRET_PROFILES,
   type Character,
 } from '../../constants/theme';
+import { syncOracleSession, loadOracleSession } from '../../src/utils/sync';
+import { useAppContext } from '@/context/AppContext';
 
 // ── Types ────────────────────────────────────────────────────────────────────────
 
@@ -111,37 +113,45 @@ async function persistHistory(key: string, msgs: ChatMsg[]): Promise<void> {
 // ── Route ──────────────────────────────────────────────────────────────────────────
 
 export default function CompanionChatScreen() {
+  const params = useLocalSearchParams<{ companion?: string; surface?: string }>();
+  const companionKey = typeof params.companion === 'string' ? params.companion : 'raylene';
+  const surface = (typeof params.surface === 'string' ? params.surface : 'journal') as CompanionSurface;
+  return <CompanionChatSession key={JSON.stringify([companionKey, surface])} companionKey={companionKey} surface={surface} />;
+}
+
+function CompanionChatSession({ companionKey, surface }: { companionKey: string; surface: CompanionSurface }) {
   const router = useRouter();
-
-  const params = useLocalSearchParams<{
-    companion?: string;
-    surface?: string;
-  }>();
-
-  const companionKey = params.companion ?? 'raylene';
-  const surface = (params.surface ?? 'journal') as CompanionSurface;
+  const { mood } = useAppContext();
 
   // Resolve profile — fall back to 'raylene' for legacy keys
   const profileKey = companionKey in SEKRET_PROFILES ? companionKey : 'soft';
-  const profile    = SEKRET_PROFILES[profileKey];
+  const companionId = toCompanionId(companionKey);
+  const profile = companionId === 'sekret'
+    ? { ...COMPANION_PROFILES.sekret, name: 'Ja', greeting: "I'm Ja, an AI companion. What would you like to discuss?" }
+    : SEKRET_PROFILES[profileKey];
   const charKey: Character = normalizeCharacterKey(profileKey);
-  const companionId = toCompanionId(profileKey);
 
   // Accent colour from COMPANION_PROFILES so ChatBubble can tint correctly.
   const accentColor = COMPANION_PROFILES[companionId]?.accentColor ?? '#a78bfa';
 
   // Room background, time-of-day aware
   const roomPhase = useMemo(() => getRoomPhase(), []);
-  const bgSource  = useMemo(() => getRoomBg(charKey, roomPhase), [charKey, roomPhase]);
+  const bgSource  = useMemo(() => companionId === 'sekret' ? undefined : getRoomBg(charKey, roomPhase), [companionId, charKey, roomPhase]);
 
   // Companion portrait for header
-  const portrait = AVATARS[charKey]?.neutral ?? AVATARS[charKey]?.fullbody ?? null;
+  const portrait = companionId === 'sekret' ? null : (AVATARS[charKey]?.neutral ?? AVATARS[charKey]?.fullbody ?? null);
 
   // Per-companion + per-surface history key
   const storageKey = useMemo(
     () => buildHistoryKey(profileKey, surface),
     [profileKey, surface],
   );
+
+  const isTemporaryPagesChat = surface === 'pages';
+
+  async function persistConversation(next: ChatMsg[]): Promise<void> {
+    if (!isTemporaryPagesChat) await persistHistory(storageKey, next);
+  }
 
   // ── State ──────────────────────────────────────────────────────────────────────
   const [msgs, setMsgs]                           = useState<ChatMsg[]>([]);
@@ -158,11 +168,14 @@ export default function CompanionChatScreen() {
    */
   const [questionBudget, setQuestionBudget] = useState<number | null>(null);
   const listRef = useRef<FlatList<ChatMsg>>(null);
+  const sessionCountRef = useRef(0);
 
   // Load teen gender from profile so companions can tailor their responses
   useEffect(() => {
+    if (isTemporaryPagesChat) return;
+    let active = true;
     AsyncStorage.getItem('teen_profile_data').then(raw => {
-      if (!raw) return;
+      if (!active || !raw) return;
       try {
         const data = JSON.parse(raw) as { gender?: string };
         if (data.gender === 'girl' || data.gender === 'boy' || data.gender === 'other') {
@@ -170,7 +183,8 @@ export default function CompanionChatScreen() {
         }
       } catch { /* ignore */ }
     });
-  }, []);
+    return () => { active = false; };
+  }, [isTemporaryPagesChat]);
 
   // App Store requirement + Trust-08: disclose AI status once, ever, on first
   // companion message. Best-effort — never blocks chat if the check fails.
@@ -200,23 +214,43 @@ export default function CompanionChatScreen() {
     };
   }, []);
 
-  // Load history on mount; show companion greeting if empty
+  // Temporary Pages sessions never restore local or cloud conversation history.
   useEffect(() => {
-    loadHistory(storageKey).then((saved) => {
-      if (saved.length === 0) {
-        const welcome: ChatMsg = {
-          id:   'welcome',
-          from: 'companion',
-          text: profile.greeting,
-          time: nowTime(),
-        };
-        setMsgs([welcome]);
-        persistHistory(storageKey, [welcome]);
-      } else {
+    let mounted = true;
+    const welcome: ChatMsg = {
+      id: 'welcome',
+      from: 'companion',
+      text: profile.greeting,
+      time: nowTime(),
+    };
+    if (isTemporaryPagesChat) {
+      setMsgs([welcome]);
+      return;
+    }
+    (async () => {
+      const saved = await loadHistory(storageKey);
+      if (!mounted) return;
+      if (saved.length > 0) {
         setMsgs(saved);
+        loadOracleSession(profileKey).then(cloud => {
+          if (mounted && cloud) sessionCountRef.current = cloud.sessionCount;
+        });
+        return;
       }
-    });
-  }, [storageKey]);
+      const cloud = await loadOracleSession(profileKey);
+      if (!mounted) return;
+      if (cloud?.memory?.recentMessages) {
+        const restored = cloud.memory.recentMessages as ChatMsg[];
+        sessionCountRef.current = cloud.sessionCount;
+        setMsgs(restored);
+        await persistHistory(storageKey, restored);
+        return;
+      }
+      setMsgs([welcome]);
+      void persistHistory(storageKey, [welcome]);
+    })();
+    return () => { mounted = false; };
+  }, [isTemporaryPagesChat, storageKey, profile.greeting, profileKey]);
 
   // ── Send ──────────────────────────────────────────────────────────────────────────
   const handleSend = async (text: string) => {
@@ -238,14 +272,15 @@ export default function CompanionChatScreen() {
     const withUser = [...msgs, userMsg];
     setMsgs(withUser);
     setLoading(true);
-    await persistHistory(storageKey, withUser);
+    await persistConversation(withUser);
 
     try {
       const result = await sendCompanionMessage({
         companionId,
         surface,
+        mood: isTemporaryPagesChat ? undefined : mood ?? undefined,
         text: userMsg.text,
-        teenGender,
+        teenGender: isTemporaryPagesChat ? null : teenGender,
         history: msgs.map((m) => ({
           role: m.from === 'user' ? ('user' as const) : ('assistant' as const),
           content: m.text,
@@ -267,7 +302,7 @@ export default function CompanionChatScreen() {
 
       const final = [...withUser, companionMsg];
       setMsgs(final);
-      await persistHistory(storageKey, final);
+      await persistConversation(final);
 
       // Update question budget from backend.
       if (typeof result.questionBudget === 'number') {
@@ -284,16 +319,27 @@ export default function CompanionChatScreen() {
       if (result.suggestedComfortTool && !preflight) {
         setComfortNudge(result.suggestedComfortTool);
       }
+
+      // Only established non-Pages surfaces retain the legacy cloud session sync.
+      if (!isTemporaryPagesChat) {
+        sessionCountRef.current += 1;
+        syncOracleSession(
+          profileKey,
+          { recentMessages: final.slice(-20), surface },
+          sessionCountRef.current,
+        );
+      }
     } catch {
+      console.warn('COMPANION_REPLY_DELIVERY_UNCONFIRMED');
       const errMsg: ChatMsg = {
         id:   String(Date.now() + 1),
         from: 'companion',
-        text: `${profile.name} is still here — the connection was shaky but your message was saved 💜`,
+        text: `${profile.name} couldn't connect right now. Your message is visible here; you can try again.`,
         time: nowTime(),
       };
       const final = [...withUser, errMsg];
       setMsgs(final);
-      await persistHistory(storageKey, final);
+      await persistConversation(final);
     } finally {
       setLoading(false);
       setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 80);
@@ -316,6 +362,13 @@ export default function CompanionChatScreen() {
           portrait={portrait}
           onBack={() => router.back()}
         />
+        {isTemporaryPagesChat ? (
+          <View style={s.privacyNote}>
+            <Text style={s.privacyNoteText}>
+              This Pages chat isn't added to local chat history or cloud session history. Your page and draft aren't attached. Sent messages are processed to generate AI replies.
+            </Text>
+          </View>
+        ) : null}
 
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
@@ -416,6 +469,8 @@ const s = StyleSheet.create({
   root:    { flex: 1 },
   safe:    { flex: 1 },
   flex:    { flex: 1 },
+  privacyNote: { marginHorizontal: 16, marginVertical: 6, padding: 10, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.07)' },
+  privacyNoteText: { color: '#e2dbee', fontSize: 12, lineHeight: 18 },
   msgList: { paddingHorizontal: 16, paddingVertical: 12, paddingBottom: 8 },
 
   fallbackRow: {

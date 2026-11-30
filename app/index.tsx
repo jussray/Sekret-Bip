@@ -48,7 +48,7 @@ export default function Index() {
   const buildSide = useMemo(getBuildSide, []);
   const previewSide = useMemo(getDevSplitViewSideOverride, []);
   const effectiveSide: AccountSide = accountProfile?.accountSide ?? buildSide ?? userSide ?? 'teen';
-  const publicWelcomeSide: AccountSide = previewSide ?? buildSide ?? userSide ?? 'teen';
+  const publicWelcomeSide: AccountSide = previewSide ?? buildSide ?? 'teen';
   const publicEntrySide: AccountSide = selectedEntrySide ?? previewSide ?? buildSide ?? userSide ?? 'teen';
   // A restored permanent web session should resume its private, server-
   // checked onboarding/role route without requiring another public Enter tap.
@@ -236,11 +236,11 @@ export default function Index() {
           router.replace('/(dev)/control-room' as never);
           return;
         }
-      } catch (error) {
+      } catch {
         // Founder-status lookup is a routing convenience only; any failure
         // (including a signed-in account with no app_profiles row yet)
         // falls through to the ordinary teen/parent front door below.
-        console.warn('Founder-status lookup failed during front-door routing', error);
+        console.warn('FRONT_DOOR_FOUNDER_LOOKUP_FAILED');
       }
       if (!active) return;
 

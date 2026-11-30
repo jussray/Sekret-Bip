@@ -19,9 +19,18 @@ function TabIcon({ emoji }: { emoji: string }) {
   return <Text style={{ fontSize: 20 }}>{emoji}</Text>;
 }
 
-function TeenTabs({ selectedSekret, quietActive }: { selectedSekret: string; quietActive: boolean }) {
+function TeenTabs({
+  selectedSekret,
+  quietActive,
+  immersive,
+}: {
+  selectedSekret: string;
+  quietActive: boolean;
+  immersive: boolean;
+}) {
   const companionId = toCompanionId(selectedSekret ?? 'raylene');
   const { experience, clear } = useSafetyCheck(companionId, true);
+  const hideGlobalChrome = quietActive || immersive;
 
   return (
     <View style={{ flex: 1 }}>
@@ -29,7 +38,7 @@ function TeenTabs({ selectedSekret, quietActive }: { selectedSekret: string; qui
       <Tabs
         screenOptions={{
           headerShown: false,
-          tabBarStyle: quietActive
+          tabBarStyle: hideGlobalChrome
             ? { display: 'none' }
             : { backgroundColor: '#111827', borderTopWidth: 0, height: 68, paddingBottom: 10 },
           tabBarActiveTintColor: '#fff',
@@ -40,48 +49,49 @@ function TeenTabs({ selectedSekret, quietActive }: { selectedSekret: string; qui
         <Tabs.Screen name="room" options={{ title: 'Room', tabBarIcon: () => <TabIcon emoji="🏠" /> }} />
         <Tabs.Screen name="pages" options={{ title: 'Pages', tabBarIcon: () => <TabIcon emoji="📖" /> }} />
         <Tabs.Screen name="calm" options={{ title: 'Calm', tabBarIcon: () => <TabIcon emoji="🌙" /> }} />
-        <Tabs.Screen name="calm/breathe" options={{ href: null }} />
+        <Tabs.Screen name="calm/breathe" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
         <Tabs.Screen name="circle" options={{ title: 'Circle', tabBarIcon: () => <TabIcon emoji="🌐" /> }} />
         <Tabs.Screen name="circle/feed" options={{ href: null }} />
         <Tabs.Screen name="circle/feed-v2" options={{ href: null }} />
         <Tabs.Screen name="more" options={{ title: 'More', tabBarIcon: () => <TabIcon emoji="•••" /> }} />
-        <Tabs.Screen name="user-room" options={{ href: null }} />
-        <Tabs.Screen name="sekret" options={{ href: null }} />
-        <Tabs.Screen name="voicebip" options={{ href: null }} />
-        <Tabs.Screen name="cloud" options={{ href: null }} />
-        <Tabs.Screen name="cloudThoughts" options={{ href: null }} />
-        <Tabs.Screen name="comfort" options={{ href: null }} />
-        <Tabs.Screen name="crew" options={{ href: null }} />
-        <Tabs.Screen name="settings" options={{ href: null }} />
-        <Tabs.Screen name="points" options={{ href: null }} />
-        <Tabs.Screen name="chores" options={{ href: null }} />
-        <Tabs.Screen name="history" options={{ href: null }} />
-        <Tabs.Screen name="continuity" options={{ href: null }} />
-        <Tabs.Screen name="bridge" options={{ href: null }} />
-        <Tabs.Screen name="s2tell" options={{ href: null }} />
-        <Tabs.Screen name="period-calendar" options={{ href: null }} />
-        <Tabs.Screen name="discover" options={{ href: null }} />
-        <Tabs.Screen name="profile" options={{ href: null }} />
+        <Tabs.Screen name="user-room" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
+        <Tabs.Screen name="sekret" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
+        <Tabs.Screen name="voicebip" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
+        <Tabs.Screen name="cloud" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
+        <Tabs.Screen name="cloudThoughts" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
+        <Tabs.Screen name="comfort" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
+        <Tabs.Screen name="crew" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
+        <Tabs.Screen name="settings" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
+        <Tabs.Screen name="points" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
+        <Tabs.Screen name="chores" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
+        <Tabs.Screen name="history" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
+        <Tabs.Screen name="continuity" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
+        <Tabs.Screen name="bridge" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
+        <Tabs.Screen name="s2tell" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
+        <Tabs.Screen name="period-calendar" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
+        <Tabs.Screen name="discover" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
+        <Tabs.Screen name="profile" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
+        <Tabs.Screen name="scrapbook-check-in" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
         <Tabs.Screen name="chat/index" options={{ href: null }} />
         <Tabs.Screen name="chat/[personalityId]" options={{ href: null }} />
-        <Tabs.Screen name="bippin2" options={{ href: null }} />
-        <Tabs.Screen name="bippin2/womanhood" options={{ href: null }} />
-        <Tabs.Screen name="bippin2/manhood" options={{ href: null }} />
-        <Tabs.Screen name="growth" options={{ href: null }} />
-        <Tabs.Screen name="mind-body-reset" options={{ href: null }} />
+        <Tabs.Screen name="bippin2" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
+        <Tabs.Screen name="bippin2/womanhood" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
+        <Tabs.Screen name="bippin2/manhood" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
+        <Tabs.Screen name="growth" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
+        <Tabs.Screen name="mind-body-reset" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
         <Tabs.Screen name="body-workout" options={{ href: null }} />
-        <Tabs.Screen name="companion-chat" options={{ href: null }} />
-        <Tabs.Screen name="pages/[id]" options={{ href: null }} />
-        <Tabs.Screen name="pages/history" options={{ href: null }} />
-        <Tabs.Screen name="pages/new" options={{ href: null }} />
+        <Tabs.Screen name="companion-chat" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
+        <Tabs.Screen name="pages/[id]" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
+        <Tabs.Screen name="pages/history" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
+        <Tabs.Screen name="pages/new" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
         <Tabs.Screen name="circle/[id]" options={{ href: null }} />
         <Tabs.Screen name="circle/weather" options={{ href: null }} />
-        <Tabs.Screen name="resources" options={{ href: null }} />
+        <Tabs.Screen name="resources" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
         <Tabs.Screen name="quiet" options={{ href: null }} />
-        <Tabs.Screen name="meaning" options={{ href: null }} />
+        <Tabs.Screen name="meaning" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
       </Tabs>
-      {!quietActive && <SideSafeBackButton side="teen" />}
-      {!quietActive && <GlobalMoodButton />}
+      {!hideGlobalChrome && <SideSafeBackButton side="teen" />}
+      {!hideGlobalChrome && <GlobalMoodButton />}
       {/* Trust-03/#414: persistent, always-accessible crisis support across every
           teen-facing surface — including Quiet Bip, where other floating controls
           are intentionally hidden but safety access must not be. */}
@@ -108,6 +118,7 @@ export default function TeenLayout() {
   const { companion } = useGlobalSearchParams<{ companion?: string | string[] }>();
   const { sleepActive, sleepLoaded } = useSleepGuard();
   const quietRouteAllowed = isQuietRouteAllowed({ pathname, companion });
+  const immersiveScrapbook = pathname.includes('scrapbook-check-in');
 
   useEffect(() => {
     if (devSideOverride != null) {
@@ -150,8 +161,12 @@ export default function TeenLayout() {
   }, [isTeenActive]);
 
   // Split View and exact-head browser proof can land on the teen copy of a
-  // duplicate web URL first. Honor the explicit side before Founder Preview
-  // renders so /(teen) and /(parent) remain deterministic in development.
+  // duplicate web URL first. Honor the explicit side even outside Founder
+  // Preview (mirrors the parent layout's symmetric check) so /(teen) and
+  // /(parent) remain deterministic in development, pathname included —
+  // without this, a parent-side pane that resolves into this route group
+  // falls through to the generic `/(parent)/room` redirect below and loses
+  // whatever path it was actually trying to reach.
   if (devSideOverride === 'parent') {
     return <Redirect href={`/(parent)${pathname}` as never} />;
   }
@@ -161,7 +176,13 @@ export default function TeenLayout() {
   if (founderPreview || devSideOverride === 'teen') {
     if (!sleepLoaded) return <TeenLoadingSurface />;
     if (sleepActive && !quietRouteAllowed) return <Redirect href="/(teen)/quiet" />;
-    return <TeenTabs selectedSekret={selectedSekret ?? 'raylene'} quietActive={sleepActive} />;
+    return (
+      <TeenTabs
+        selectedSekret={selectedSekret ?? 'raylene'}
+        quietActive={sleepActive}
+        immersive={immersiveScrapbook}
+      />
+    );
   }
 
   if (isLoading || !profileChecked || !sleepLoaded) return <TeenLoadingSurface />;
@@ -169,5 +190,11 @@ export default function TeenLayout() {
   if (effectiveUserSide !== 'teen') return <Redirect href="/" />;
   if (!profileComplete) return <Redirect href="/(onboarding)/welcome" />;
   if (sleepActive && !quietRouteAllowed) return <Redirect href="/(teen)/quiet" />;
-  return <TeenTabs selectedSekret={selectedSekret ?? 'raylene'} quietActive={sleepActive} />;
+  return (
+    <TeenTabs
+      selectedSekret={selectedSekret ?? 'raylene'}
+      quietActive={sleepActive}
+      immersive={immersiveScrapbook}
+    />
+  );
 }
