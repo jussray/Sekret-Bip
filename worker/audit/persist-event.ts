@@ -118,7 +118,9 @@ export async function persistAuditEvent(event: WorkerTelemetryEvent, env: AuditP
         p_metadata: metadata,
       });
     }
-  } catch {
+  } catch (error) {
+    // Keep the failure private; never leak Supabase response or request data.
+    void error;
     console.error('AUDIT_EVENT_PERSIST_FAILED');
   }
 }
