@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { hydrateAccountProfile, type AccountProfile, type AccountSide } from '@/features/identity/accountProfile';
+import { fetchProfessionalBridgeCapability } from '@/services/bridgeFamilyVisitService';
 import { getCurrentFounderProfileForRouting, isFounderProfile } from '@/services/founderAudit';
 import { ensureWelcomeEmail } from '@/services/auth/welcomeEmail';
 import { getSupabase } from '@/utils/supabase';
@@ -13,6 +14,7 @@ export interface PostAuthBootstrapResult {
   profile: AccountProfile | null;
   accountSide: AccountSide;
   requiredConsentsComplete: boolean;
+  professionalBridgeAvailable: boolean;
   nextRoute: string;
 }
 
@@ -30,11 +32,13 @@ function routeForBootstrap(
   side: AccountSide,
   profile: AccountProfile | null,
   requiredConsentsComplete: boolean,
+  professionalBridgeAvailable: boolean,
 ): string {
   if (!requiredConsentsComplete) return `/(onboarding)/consent?side=${side}`;
   if (!profile?.onboardingComplete) {
     return side === 'parent' ? '/(onboarding)/parent-setup' : '/(onboarding)/name';
   }
+  if (side === 'parent' && professionalBridgeAvailable) return '/bridge-family-visit';
   return '/';
 }
 
@@ -48,6 +52,20 @@ async function hydrateAccountProfileForRouting(
     // must not be presented as bad credentials or bypass consent. Returning null
     // keeps routing fail-closed through the required onboarding path.
     return null;
+  }
+}
+
+async function resolveProfessionalBridgeAvailability(
+  accountSide: AccountSide,
+  profile: AccountProfile | null,
+  requiredConsentsComplete: boolean,
+): Promise<boolean> {
+  if (accountSide !== 'parent' || !profile?.onboardingComplete || !requiredConsentsComplete) return false;
+  try {
+    const capability = await fetchProfessionalBridgeCapability();
+    return capability.ok && capability.value?.verificationStatus === 'verified';
+  } catch {
+    return false;
   }
 }
 
@@ -99,6 +117,7 @@ export async function fetchPostAuthBootstrap(
       profile: prehydratedProfile ?? null,
       accountSide,
       requiredConsentsComplete: false,
+      professionalBridgeAvailable: false,
       nextRoute: '/(dev)/control-room',
     };
   }
@@ -120,12 +139,14 @@ export async function fetchPostAuthBootstrap(
   await AsyncStorage.setItem(ONBOARDING_SIDE_KEY, accountSide);
   await consentService.load(user.id);
   const requiredConsentsComplete = consentService.hasCompletedOnboarding();
+  const professionalBridgeAvailable = await resolveProfessionalBridgeAvailability(accountSide, profile, requiredConsentsComplete);
 
   return {
     userId: user.id,
     profile,
     accountSide,
     requiredConsentsComplete,
-    nextRoute: routeForBootstrap(accountSide, profile, requiredConsentsComplete),
+    professionalBridgeAvailable,
+    nextRoute: routeForBootstrap(accountSide, profile, requiredConsentsComplete, professionalBridgeAvailable),
   };
 }

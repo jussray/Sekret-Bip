@@ -3,6 +3,8 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SideSafeBackButton } from '@/components/SideSafeBackButton';
 import { isFounderPreviewEnabled } from '@/constants/founderPreview';
+import { fetchProfessionalBridgeCapability } from '@/services/bridgeFamilyVisitService';
+import { fetchPostAuthBootstrap } from '@/services/auth/postAuthBootstrap';
 import { getDevSplitViewSideOverride } from '@/utils/devSplitViewSide';
 import {
   resolveParentEntryState,
@@ -61,6 +63,7 @@ function ParentTabs() {
 
 export default function ParentLayout() {
   const [entryState, setEntryState] = useState<ParentEntryState | null>(null);
+  const [professionalBridgeAvailable, setProfessionalBridgeAvailable] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const founderPreview = isFounderPreviewEnabled();
@@ -76,17 +79,35 @@ export default function ParentLayout() {
 
     let active = true;
     setEntryState(null);
+    setProfessionalBridgeAvailable(false);
     setError(null);
 
-    void resolveParentEntryState()
-      .then(state => {
-        if (active) setEntryState(state);
-      })
-      .catch(cause => {
-        if (active) {
-          setError(cause instanceof Error ? cause.message : 'Unable to verify Parent Side access.');
+    async function resolveAdultEntry() {
+      try {
+        const capability = await fetchProfessionalBridgeCapability();
+        if (!active) return;
+        if (capability.ok && capability.value?.verificationStatus === 'verified') {
+          const bootstrap = await fetchPostAuthBootstrap('parent');
+          if (!active) return;
+          if (bootstrap.accountSide === 'parent' && bootstrap.requiredConsentsComplete &&
+              bootstrap.profile?.onboardingComplete && bootstrap.professionalBridgeAvailable &&
+              bootstrap.nextRoute === '/bridge-family-visit') {
+            setProfessionalBridgeAvailable(true);
+            return;
+          }
         }
-      });
+      } catch {
+        // An unavailable professional capability cannot grant professional access.
+      }
+      if (!active) return;
+      try {
+        const state = await resolveParentEntryState();
+        if (active) setEntryState(state);
+      } catch (cause) {
+        if (active) setError(cause instanceof Error ? cause.message : 'Unable to verify Parent Side access.');
+      }
+    }
+    void resolveAdultEntry();
 
     return () => {
       active = false;
@@ -104,6 +125,10 @@ export default function ParentLayout() {
   // Screen-level RLS, linkage, consent, account, and safety requirements still
   // apply to actual reads and writes.
   if (founderPreview) return <ParentTabs />;
+
+  if (professionalBridgeAvailable === true) {
+    return <Redirect href={'/bridge-family-visit' as never} />;
+  }
 
   if (error) {
     return (
