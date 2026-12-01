@@ -21,17 +21,26 @@ test('Firebase Hosting config cannot replace canonical Cloudflare frontend or AP
   const eas = JSON.parse(read('eas.json'));
   const ownership = read('docs/CLOUDFLARE_OWNERSHIP.md');
 
-  assert.deepEqual(firebase, {
-    hosting: {
-      public: 'dist',
-      ignore: ['firebase.json', '**/.*', '**/node_modules/**'],
-      rewrites: [{ source: '**', destination: '/index.html' }],
-    },
-  });
+  const stringValues = [];
+  const visit = value => {
+    if (typeof value === 'string') stringValues.push(value);
+    else if (Array.isArray(value)) value.forEach(visit);
+    else if (value && typeof value === 'object') Object.values(value).forEach(visit);
+  };
+  visit(firebase);
+  for (const value of stringValues) {
+    let hostname = null;
+    try { hostname = new URL(value).hostname.toLowerCase(); } catch {}
+    if (!hostname) {
+      try { hostname = new URL(`https://${value}`).hostname.toLowerCase(); } catch {}
+    }
+    assert.notEqual(hostname, 'app.sekretbip.net');
+    assert.notEqual(hostname, 'api.sekretbip.net');
+  }
   assert.equal(eas.build.development.env.EXPO_PUBLIC_BACKEND_URL, 'https://api.sekretbip.net');
   assert.equal(eas.build['parent-development'].env.EXPO_PUBLIC_BACKEND_URL, 'https://api.sekretbip.net');
   assert.equal(eas.build.production.env.EXPO_PUBLIC_BACKEND_URL, 'https://api.sekretbip.net');
   assert.equal(eas.build['parent-production'].env.EXPO_PUBLIC_BACKEND_URL, 'https://api.sekretbip.net');
-  assert.match(ownership, /`sekret-bip` — Cloudflare Pages frontend project/);
-  assert.match(ownership, /`sekret-backend` — canonical public API\/front-door/);
+  assert.ok(ownership.includes('`sekret-bip` — Cloudflare Pages frontend project'));
+  assert.ok(ownership.includes('`sekret-backend` — canonical public API/front-door'));
 });

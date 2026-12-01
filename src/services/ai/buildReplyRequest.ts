@@ -17,6 +17,10 @@ import {
   normalizeOracleProfile,
 } from '../../../services/oracleDiscovery';
 import {
+  buildWellbeingContext,
+  loadWellbeingState,
+} from '../../../services/wellbeingState';
+import {
   getConversationPhase,
   buildConversationPhaseInstruction,
   isArrivalMessage,
@@ -76,6 +80,7 @@ async function resolveOracleContext(explicit?: string[]): Promise<string[]> {
     const profile = normalizeOracleProfile(JSON.parse(raw), 'teen');
     return buildOracleContext(profile, 'teen').slice(0, 8);
   } catch {
+    console.warn('ORACLE_CONTEXT_UNAVAILABLE');
     return [];
   }
 }
@@ -88,11 +93,12 @@ export async function buildReplyRequest(ctx: ReplyRequestContext): Promise<Built
   const history = ctx.history ?? [];
   const historyLength = history.length;
 
-  const [currentRelationship, oracleContext] = ctx.ephemeral
-    ? [DEFAULT_TEEN_RELATIONSHIP_PROFILE, [] as string[]] as const
+  const [currentRelationship, oracleContext, wellbeingContext] = ctx.ephemeral
+    ? [DEFAULT_TEEN_RELATIONSHIP_PROFILE, [] as string[], [] as string[]] as const
     : await Promise.all([
       loadTeenRelationshipProfile(),
       resolveOracleContext(ctx.oracleContext),
+      loadWellbeingState().then(state => buildWellbeingContext(state)),
     ]);
   const relationship = learnTeenRelationshipStyle(ctx.text, currentRelationship);
   if (!ctx.ephemeral) await saveTeenRelationshipProfile(relationship);
@@ -108,9 +114,15 @@ export async function buildReplyRequest(ctx: ReplyRequestContext): Promise<Built
   const isArrival = isArrivalMessage(ctx.text, historyLength);
 
   const memory: Record<string, unknown> = ctx.ephemeral ? {} : {
+    ...(ctx.extraMemory ?? {}),
     relationshipStyle: relationshipProfileToOracleNote(relationship),
     ...(oracleContext.length > 0 ? { oracleContext } : {}),
-    ...(ctx.extraMemory ?? {}),
+    ...(wellbeingContext.length > 0 ? {
+      wellbeingContext: {
+        policy: 'Tentative, user-controlled observations only. Never diagnose, label, score, or treat these as clinical facts.',
+        observations: wellbeingContext,
+      },
+    } : {}),
   };
 
   return {

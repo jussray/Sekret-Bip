@@ -7,7 +7,6 @@
  * Import via: import { loadState, saveState } from '@/utils';
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { clearAllStudyProgress } from '@/bipJr/study/progressStore';
 
 const STORAGE_KEYS = {
   theme: 'theme', mood: 'mood', userSide: 'userSide',
@@ -97,6 +96,16 @@ const PRIVATE_ACCOUNT_KEYS = [
   STORAGE_KEYS.bipEnergyAdjustmentSeen,
   STORAGE_KEYS.bridgeResponsePreference,
   STORAGE_KEYS.savedContinuation,
+  // Account-scoped companion and relationship state.
+  'sekret_companion_memory',
+  'sekret_wellbeing_dismissed_v1',
+  'oracle_relationship_profile_teen',
+  // Private expression and account-specific UI state written outside loadState.
+  's2tell_saved',
+  's2tell_history',
+  'sleepWindow',
+  'parentOwnCycleDays',
+  'parentOwnCycleStart',
   'sekretbip_first_visit_done',
   'parent_bridge_pending',
   'sekret_self_discovery_profile',
@@ -128,7 +137,7 @@ export const loadState = async (): Promise<Record<string, any>> => {
     });
     return state;
   } catch {
-    console.error('SEKRET_STORAGE_LOAD_STATE_FAILED');
+    console.error('APP_STATE_LOAD_FAILED');
     return {};
   }
 };
@@ -141,15 +150,13 @@ export const saveState = async (stateUpdates: Record<string, any>): Promise<void
     ]);
     await AsyncStorage.multiSet(pairs);
   } catch {
-    console.error('SEKRET_STORAGE_SAVE_STATE_FAILED');
+    console.error('APP_STATE_SAVE_FAILED');
   }
 };
 
 export async function clearPrivateAccountCache(): Promise<void> {
-  try {
-    await AsyncStorage.multiRemove([...PRIVATE_ACCOUNT_KEYS]);
-    await clearAllStudyProgress();
-  } catch {
-    console.error('SEKRET_STORAGE_CLEAR_PRIVATE_ACCOUNT_CACHE_FAILED');
-  }
+  // Sign-out is a privacy boundary. If removal fails, propagate the failure so
+  // callers cannot report a secure account transition while old private state
+  // remains readable on a shared device.
+  await AsyncStorage.multiRemove([...PRIVATE_ACCOUNT_KEYS]);
 }
