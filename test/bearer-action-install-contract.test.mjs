@@ -18,6 +18,7 @@ test('Bearer CLI release is pinned and cryptographically checked before use', ()
 
 test('Bearer blocks every new PR finding while retaining full repository inventory', () => {
   assert.match(scan, /GITHUB_EVENT_NAME/);
+  assert.match(scan, /BEARER_DIFF_BASE_BRANCH:\s*\$\{\{ github\.base_ref \}\}/);
   assert.match(scan, /scan_mode='--diff'/);
   assert.match(scan, /bearer scan \. \$scan_mode --format sarif --output results\.sarif/);
   const prGate = scan.match(/else\n\s+bearer scan \. \$scan_mode[\s\S]*?fi/)?.[0] ?? '';

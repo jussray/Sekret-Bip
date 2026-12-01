@@ -64,6 +64,9 @@ jobs:
         env:
           BEARER_API_KEY: ${{ secrets.BEARER_TOKEN }}
           GITHUB_EVENT_NAME: ${{ github.event_name }}
+          # Bearer cannot infer the PR base from an exact-head detached checkout.
+          # Bind differential scans to GitHub's trusted PR target explicitly.
+          BEARER_DIFF_BASE_BRANCH: ${{ github.base_ref }}
         run: |
           set -euo pipefail
           # PRs are a no-new-findings gate: legacy repository debt remains
