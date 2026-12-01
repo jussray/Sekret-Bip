@@ -19,8 +19,8 @@
 - Table: `public.analytics_events`
 - Events:
   - `signup_attempted`: Emitted when visitor submits /login signup form (side: 'teen' | 'parent', age_band).
-  - `teen_age_selected`: Emitted when visitor selects age band on /welcome ('under-13' | '13-15' | '16-17' | '18+').
-- Attributes: `user_id` (nullable), `event_name`, `payload` (jsonb), `created_at`.
+  - `teen_age_selected`: Emitted when visitor selects age band on /welcome ('under-13' | '13-15' | '16-17' | '18-19' | 'parent').
+- Attributes: enumerated `event_name` and closed-schema `payload`; server-generated `created_at`. The reserved `user_id` column must be null for client inserts. No account lookup, identifying payload, or client raw-event reads. Raw event access is server-side only. Counts are advisory, not proof of a verified identity or conversion.
 
 ---
 

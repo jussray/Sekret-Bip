@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { normalizeFunnelPayload } from '../src/utils/telemetryPayload.js';
 
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 
@@ -49,12 +50,36 @@ test('front door web welcome screen integrates doorway helper link', async () =>
 test('web-gateway migration provisions public.analytics_events insert access', async () => {
   const sql = await read('supabase/migrations/20261125204810_web_gateway_telemetry_and_family_links.sql');
   assert.match(sql, /create table if not exists public\.analytics_events/);
-  assert.match(sql, /grant insert on public\.analytics_events to anon, authenticated/);
-  assert.match(sql, /grant select on public\.analytics_events to authenticated/);
+  assert.match(sql, /enable row level security/);
+  assert.match(sql, /user_id is null/);
+  assert.match(sql, /grant insert \(event_name, payload\) on public\.analytics_events to anon, authenticated/);
+  assert.match(sql, /revoke all on public\.analytics_events from public, anon, authenticated/);
+  assert.match(sql, /grant select on public\.analytics_events to service_role/);
+  assert.doesNotMatch(sql, /with check \(true\)|grant select on public\.analytics_events to authenticated/);
 });
 
-test('auth lookup exceptions fail closed without an anonymous telemetry downgrade', async () => {
+test('telemetry never looks up or writes account identifiers and rejects invalid inputs before insert', async () => {
   const source = await read('src/utils/telemetry.ts');
-  assert.doesNotMatch(source, /catch\s*\{\s*resolvedUserId\s*=\s*null\s*;/);
+  assert.doesNotMatch(source, /getUser\(|user_id:|userId/);
+  assert.match(source, /if \(!approved\) return false/);
+  assert.match(source, /payload: approved/);
   assert.match(source, /catch\s*\{\s*return false;\s*\}/);
+});
+
+test('approved funnel events retain only enumerated values', () => {
+  for (const side of ['teen', 'parent']) {
+    assert.deepEqual(normalizeFunnelPayload('signup_attempted', {side, age_band: null}), {side, age_band: null});
+  }
+  for (const age_band of ['under-13', '13-15', '16-17', '18-19', 'parent']) {
+    assert.deepEqual(normalizeFunnelPayload('teen_age_selected', {age_band}), {age_band});
+  }
+});
+
+test('unknown, malformed, or extra data is rejected', () => {
+  for (const [name, payload] of [
+    ['unknown', {}], ['signup_attempted', {side: 'other', age_band: null}],
+    ['signup_attempted', {side: 'teen'}], ['signup_attempted', {side: 'teen', age_band: null, extra: 'value'}],
+    ['teen_age_selected', {age_band: '18+'}], ['teen_age_selected', {age_band: '13-15', extra: 'value'}],
+    ['teen_age_selected', {age_band: ['13-15']}], ['teen_age_selected', null], ['teen_age_selected', []],
+  ]) assert.equal(normalizeFunnelPayload(name, payload), null);
 });

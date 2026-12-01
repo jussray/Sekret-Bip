@@ -6,7 +6,7 @@
   "acceptanceCriteria": [
     "Web family gateway supports clear segmentation between Teen and Bip Jr. + Family onboarding paths.",
     "Parent linking contract preserves mutual consent and 8-character invite code verification via public.parent_links.",
-    "Anonymous and authenticated telemetry insertion is enabled for signup_attempted and teen_age_selected funnel tracking.",
+    "Anonymous and authenticated clients may insert only unlinked, enumerated signup_attempted and teen_age_selected events; arbitrary payloads, account identifiers and client raw-event reads are rejected.",
     "Public Teen front door uses the exact founder-selected Family artwork with five accessible companion previews; private Discover reuses its portrait crops without bypassing age/auth or companion unlock restrictions."
   ],
   "contractPaths": [
@@ -36,6 +36,7 @@
   ],
   "telemetryPaths": [
     "src/utils/telemetry.ts",
+    "src/utils/telemetryPayload.js",
     "supabase/migrations/20261125204810_web_gateway_telemetry_and_family_links.sql"
   ],
   "rollout": {
