@@ -123,9 +123,11 @@ test('runtime UI error paths emit fixed event codes without raw private details'
   }
 });
 
- test('email routing operational events omit deployment identifiers', () => {
+test('email routing operational events use fixed stdout codes without deployment identifiers', () => {
   const source = read('scripts/reconcile-cloudflare-email-routing.mjs');
   for (const event of ['ROUTE_CREATED', 'ROUTE_OK', 'ROUTE_REPAIRED', 'EMAIL_ROUTING_DNS_OK', 'EMAIL_ROUTING_DNS_ENABLED', 'EMAIL_ROUTING_RECONCILED']) {
-    assert.match(source, new RegExp("console\\.log\\(\\s*'" + event + "'\\s*,?\\s*\\)"));
+    assert.match(source, new RegExp("process\\.stdout\\.write\\(\\s*'" + event + "\\\\n'\\s*\\)"));
   }
+  assert.doesNotMatch(source, /ROUTE_(?:CREATED|OK|REPAIRED)[^'\n]*\$\{/);
+  assert.doesNotMatch(source, /EMAIL_ROUTING_RECONCILED[^'\n]*\$\{/);
 });
