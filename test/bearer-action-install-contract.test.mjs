@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 
 const workflow = readFileSync(new URL('../.github/workflows/bearer.yml', import.meta.url), 'utf8');
 const scan = workflow.match(/      - name: Run Report\n[\s\S]*?(?=\n      - name:|$)/)?.[0] ?? '';
+const normalize = workflow.match(/      - name: Normalize empty Bearer SARIF for GitHub\n[\s\S]*?(?=\n      - name:|$)/)?.[0] ?? '';
 const inventory = workflow.match(/      - name: Run full Bearer inventory\n[\s\S]*?(?=\n      - name:|$)/)?.[0] ?? '';
 
 test('Bearer CLI release is pinned and cryptographically checked before use', () => {
@@ -28,6 +29,14 @@ test('Bearer blocks every new PR finding while retaining full repository invento
   assert.match(workflow, /name: bearer-full-inventory-/);
   assert.match(workflow, /if-no-files-found:\s*error/);
   assert.match(workflow, /- name: Upload SARIF file\n\s+if: always\(\)/);
+});
+
+test('Bearer normalizes only null empty-result SARIF and preserves real finding arrays', () => {
+  assert.match(normalize, /if \[ ! -s results\.sarif \]; then/);
+  assert.match(normalize, /run\.results === null/);
+  assert.match(normalize, /run\.results = \[\]/);
+  assert.match(normalize, /run\.results !== undefined && !Array\.isArray\(run\.results\)/);
+  assert.match(normalize, /BEARER_SARIF_RESULTS_INVALID/);
 });
 
 test('Bearer retries only absent-SARIF startup errors and keeps PR findings fail-closed', () => {

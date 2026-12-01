@@ -96,6 +96,26 @@ jobs:
           done
           echo 'BEARER_SCAN_NO_SARIF_FAIL_CLOSED' >&2
           exit 1
+      - name: Normalize empty Bearer SARIF for GitHub
+        if: always()
+        run: |
+          set -euo pipefail
+          if [ ! -s results.sarif ]; then
+            exit 0
+          fi
+          node - <<'NODE'
+          const fs = require('node:fs');
+          const path = 'results.sarif';
+          const sarif = JSON.parse(fs.readFileSync(path, 'utf8'));
+          if (!Array.isArray(sarif.runs)) throw new Error('BEARER_SARIF_RUNS_INVALID');
+          for (const run of sarif.runs) {
+            if (run.results === null) run.results = [];
+            else if (run.results !== undefined && !Array.isArray(run.results)) {
+              throw new Error('BEARER_SARIF_RESULTS_INVALID');
+            }
+          }
+          fs.writeFileSync(path, JSON.stringify(sarif));
+          NODE
       - name: Run full Bearer inventory
         if: always()
         env:
