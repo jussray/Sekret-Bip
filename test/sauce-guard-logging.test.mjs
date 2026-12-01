@@ -131,3 +131,11 @@ test('email routing operational events use fixed stdout codes without deployment
   assert.doesNotMatch(source, /ROUTE_(?:CREATED|OK|REPAIRED)[^'\n]*\$\{/);
   assert.doesNotMatch(source, /EMAIL_ROUTING_RECONCILED[^'\n]*\$\{/);
 });
+
+test('safety scan logs fixed event codes without alert severity or provider details', () => {
+  const source = read('supabase/functions/safety-scan/index.ts');
+  assert.match(source, /console\.log\('SAFETY_SCAN_PARENT_NOTIFY_QUEUED'\)/);
+  assert.match(source, /console\.error\('SAFETY_SCAN_ALERT_INSERT_FAILED'\)/);
+  assert.doesNotMatch(source, /console\.log\(\`\[safety-scan\][^\`]*\$\{severity\}/);
+  assert.doesNotMatch(source, /console\.error\('\[safety-scan\] public-source alert insert failed'\)/);
+});
