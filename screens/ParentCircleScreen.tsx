@@ -43,20 +43,14 @@ const FEED_TABS: { key: FeedTab; label: string }[] = [
 
 type ParentCircleScreenProps = {
   parentCirclePosts: ParentCirclePost[];
+  reportablePostIds?: ReadonlySet<string>;
   parentCirclePostText: string;
   setParentCirclePostText: (text: string) => void;
-  // A falsy resolved/returned value means the post was NOT saved (e.g. the
-  // backend rejected it) - the composer keeps the draft text instead of
-  // clearing it, so failure is never shown as success.
-  saveParentCirclePost: (extra?: Partial<ParentCirclePost>) => void | boolean | Promise<void | boolean>;
+  saveParentCirclePost: (extra?: Partial<ParentCirclePost>) => void;
   reactToParentPost: (id: string | number, type: string) => void;
   setScreen: (screen: string) => void;
   BottomNav: React.ReactNode;
   onPostPress?: (id: string | number) => void;
-  // When provided, a real quiet-reply/report backend exists (Parent Community
-  // RPCs) and these take priority over the screen's own local-only fallbacks.
-  onReplySubmit?: (postId: string, body: string) => void;
-  onReportPost?: (id: string | number) => void;
 };
 
 const PARENT_REACTIONS = [
@@ -160,6 +154,7 @@ const postSticker = (id: string | number): string => {
 
 export function ParentCircleScreen({
   parentCirclePosts,
+  reportablePostIds,
   parentCirclePostText,
   setParentCirclePostText,
   saveParentCirclePost,
@@ -167,8 +162,6 @@ export function ParentCircleScreen({
   setScreen,
   BottomNav,
   onPostPress,
-  onReplySubmit,
-  onReportPost,
 }: ParentCircleScreenProps) {
   const [selectedType, setSelectedType] = useState(PARENT_POST_TYPES[0].id);
   const [selectedTag, setSelectedTag]   = useState('');
@@ -180,24 +173,40 @@ export function ParentCircleScreen({
   const [selectedQuietReply, setSelectedQuietReply] = useState('');
   const [feedTab, setFeedTab] = useState<FeedTab>('foryou');
   const [reportedIds, setReportedIds] = useState<Set<string>>(new Set());
+  const pendingReports = useRef(new Set<string>());
 
   function handleReport(postId: string | number) {
+    const numericId = Number(postId);
+    if (!reportablePostIds?.has(String(postId)) || !Number.isSafeInteger(numericId) || numericId <= 0) {
+      Alert.alert('Report unavailable', 'This post is not confirmed by the server. Refresh the feed and try again.');
+      return;
+    }
     Alert.alert(
       'Report this post?',
-      "We'll take a look. It'll stop showing up in your feed right away.",
+      'If the report is submitted successfully, the post will be hidden from this feed.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
           text: 'Report',
           style: 'destructive',
-          onPress: () => {
-            setReportedIds(prev => new Set(prev).add(String(postId)));
-            if (onReportPost) {
-              onReportPost(postId);
-              return;
+          onPress: async () => {
+            const key = String(postId);
+            if (pendingReports.current.has(key)) return;
+            pendingReports.current.add(key);
+            try {
+              if (!(await reportPost(numericId, 'parent'))) {
+                Alert.alert('Report not sent', 'Please try again.');
+                return;
+              }
+              setReportedIds(prev => new Set(prev).add(key));
+              Alert.alert('Report submitted', 'This post is now hidden from your feed.');
+            } catch {
+              console.warn('SEKRET_CIRCLE_REPORT_SUBMISSION_FAILED');
+              Alert.alert('Report not sent', 'Please try again.');
+              return undefined;
+            } finally {
+              pendingReports.current.delete(key);
             }
-            const numericId = Number(postId);
-            if (Number.isFinite(numericId)) void reportPost(numericId, 'parent');
           },
         },
       ],
@@ -250,16 +259,15 @@ export function ParentCircleScreen({
       return;
     }
     setIsSubmitting(true);
-    const result = await saveParentCirclePost({
+    saveParentCirclePost({
       text:      parentCirclePostText,
       circleTag: selectedTag || undefined,
     });
-    setIsSubmitting(false);
-    if (result === false) return; // failed - keep the draft so they can retry
     setParentCirclePostText('');
     setSelectedTag('');
     setCrisisFlag(false);
     setConfirmedPost(false);
+    setIsSubmitting(false);
     await triggerHaptic(Haptics.ImpactFeedbackStyle.Medium);
   };
 
@@ -530,14 +538,7 @@ export function ParentCircleScreen({
               />
               <TouchableOpacity
                 style={styles.sendBtn}
-                onPress={() => {
-                  const body = selectedQuietReply.trim();
-                  if (body && activeReplyPostId && onReplySubmit) {
-                    onReplySubmit(activeReplyPostId, body);
-                  }
-                  setSelectedQuietReply('');
-                  setActiveReplyPostId(null);
-                }}
+                onPress={() => { setSelectedQuietReply(''); setActiveReplyPostId(null); }}
               >
                 <Text style={styles.sendBtnText}>send quietly</Text>
               </TouchableOpacity>
