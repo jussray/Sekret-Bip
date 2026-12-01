@@ -146,7 +146,7 @@ test('Cloudflare email routing emits only fixed plan status, never destination d
   } finally {
     process.stdout.write = originalWrite;
   }
-  assert.equal(output, 'CLOUDFLARE_EMAIL_ROUTING_PLAN\n');
+  assert.equal(output, 'CLOUDFLARE_EMAIL_ROUTING_PLAN');
   assert.equal(output.includes('private.founder@example.com'), false);
   assert.equal(output.includes('p***@example.com'), false);
 });

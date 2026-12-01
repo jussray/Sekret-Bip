@@ -76,7 +76,7 @@ async function verifyToken(config) {
       const payload = await cfRequest(config, path);
       const status = payload?.result?.status;
       if (status === 'active') {
-        process.stdout.write('CLOUDFLARE_API_TOKEN_ACTIVE\n');
+        process.stdout.write('CLOUDFLARE_API_TOKEN_ACTIVE');
         return payload.result;
       }
       attempts.push(`${path}: status=${status || 'unknown'}`);
@@ -92,7 +92,7 @@ async function verifyToken(config) {
     );
     const zone = payload?.result?.find((candidate) => candidate?.name === config.zoneName);
     if (zone?.id) {
-      process.stdout.write('CLOUDFLARE_API_TOKEN_ACTIVE\n');
+      process.stdout.write('CLOUDFLARE_API_TOKEN_ACTIVE');
       return { id: null, status: 'active' };
     }
     attempts.push(`zone-access: ${config.zoneName} was not returned`);
@@ -144,7 +144,7 @@ async function routingDns(config) {
 async function ensureRoutingDns(config) {
   const current = await routingDns(config);
   if (current?.enabled === true && current?.status === 'ready') {
-    process.stdout.write('EMAIL_ROUTING_DNS_OK\n');
+    process.stdout.write('EMAIL_ROUTING_DNS_OK');
     return current;
   }
 
@@ -156,7 +156,7 @@ async function ensureRoutingDns(config) {
   if (enabled?.result?.enabled !== true) {
     throw new Error('EMAIL_ROUTING_DNS_NOT_READY');
   }
-  process.stdout.write('EMAIL_ROUTING_DNS_ENABLED\n');
+  process.stdout.write('EMAIL_ROUTING_DNS_ENABLED');
   return enabled?.result || null;
 }
 
@@ -180,14 +180,14 @@ async function ensureVerifiedDestination(config) {
       body: { email: config.destinationEmail },
     });
     destination = created?.result;
-    process.stdout.write('DESTINATION_CREATED\n');
+    process.stdout.write('DESTINATION_CREATED');
   }
 
   if (!destination?.verified) {
     throw new Error('DESTINATION_VERIFICATION_REQUIRED');
   }
 
-  process.stdout.write('DESTINATION_VERIFIED\n');
+  process.stdout.write('DESTINATION_VERIFIED');
   return destination;
 }
 
@@ -253,7 +253,7 @@ function assertCatchAllSafe(catchAll) {
   if (catchAll?.enabled === true) {
     throw new Error('CATCH_ALL_ENABLED: disable the Email Routing catch-all so unknown Se\'kret Bip aliases are rejected.');
   }
-  process.stdout.write('CATCH_ALL_SAFE\n');
+  process.stdout.write('CATCH_ALL_SAFE');
 }
 
 export function buildSafeEmailRoutingReceipt({
@@ -293,7 +293,7 @@ async function writeEvidence(args) {
   await mkdir('artifacts', { recursive: true });
   const evidence = buildSafeEmailRoutingReceipt(args);
   await writeFile(EVIDENCE_PATH, `${JSON.stringify(evidence, null, 2)}\n`, 'utf8');
-  process.stdout.write('CLOUDFLARE_EMAIL_ROUTING_EVIDENCE_WRITTEN\n');
+  process.stdout.write('CLOUDFLARE_EMAIL_ROUTING_EVIDENCE_WRITTEN');
 }
 
 async function ensureWorkerRules(config) {
@@ -313,12 +313,12 @@ async function ensureWorkerRules(config) {
         body: desired,
       });
       rules.push(created?.result);
-      process.stdout.write('ROUTE_CREATED\n');
+      process.stdout.write('ROUTE_CREATED');
       continue;
     }
 
     if (ruleMatchesDesired(existing, desired)) {
-      process.stdout.write('ROUTE_OK\n');
+      process.stdout.write('ROUTE_OK');
       continue;
     }
 
@@ -332,7 +332,7 @@ async function ensureWorkerRules(config) {
       { method: 'PUT', body: desired },
     );
     rules = rules.map((rule) => (rule?.id === existing.id ? repaired?.result : rule));
-    process.stdout.write('ROUTE_REPAIRED\n');
+    process.stdout.write('ROUTE_REPAIRED');
   }
 
   const finalRules = await listRules(config);
@@ -398,16 +398,15 @@ export async function reconcileCloudflareEmailRouting(config = configFromEnv()) 
     catchAll: finalCatchAll,
   });
 
-  process.stdout.write('EMAIL_ROUTING_RECONCILED\n');
+  process.stdout.write('EMAIL_ROUTING_RECONCILED');
 }
 
 export async function main(argv = process.argv.slice(2), env = process.env) {
   const config = configFromEnv(env);
   const apply = argv.includes('--apply');
 
-  process.stdout.write(apply
-    ? 'CLOUDFLARE_EMAIL_ROUTING_APPLY\n'
-    : 'CLOUDFLARE_EMAIL_ROUTING_PLAN\n');
+  if (apply) process.stdout.write('CLOUDFLARE_EMAIL_ROUTING_APPLY');
+  else process.stdout.write('CLOUDFLARE_EMAIL_ROUTING_PLAN');
 
   if (!apply) return;
   await reconcileCloudflareEmailRouting(config);
@@ -416,7 +415,7 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
 const invokedDirectly = process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url;
 if (invokedDirectly) {
   main().catch(() => {
-    process.stderr.write('CLOUDFLARE_EMAIL_ROUTING_RECONCILIATION_FAILED\n');
+    process.stderr.write('CLOUDFLARE_EMAIL_ROUTING_RECONCILIATION_FAILED');
     process.exitCode = 1;
   });
 }
