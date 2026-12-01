@@ -93,7 +93,7 @@ jobs:
             sleep "$((attempt * 5))"
           done
           test "$installed" -eq 1
-          printf '%s  %s\n' '14659e7148ad17b77e69e5c36b27be572110519c76c796da1b53c07c3590f593' "$archive" | sha256sum --check --status
+          printf '%s  %s\n' '14659e7148ad17b77e69e5c36b27be572110519c76c796da1b53c07c3590f593' "$archive" | sha256sum --check --status  # DevSkim: ignore DS173237 — official public Supabase CLI v2.113.0 SHA-256 checksum, not a credential
           mkdir -p "$RUNNER_TEMP/supabase-cli"
           tar --no-same-owner -xzf "$archive" -C "$RUNNER_TEMP/supabase-cli" supabase
           test -x "$RUNNER_TEMP/supabase-cli/supabase"
