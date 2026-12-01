@@ -65,7 +65,7 @@ export function useVoiceBipIntelligence({
       // fire-and-forget failure. Do not include transcript text or provider
       // payloads in the error path.
       void memoryPersistence.catch(() => {
-        console.error('Voice Bip memory persistence failed');
+        console.error('VOICE_BIP_MEMORY_PERSIST_FAILED');
       });
     }
 

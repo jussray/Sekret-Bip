@@ -47,16 +47,17 @@ test('voice memory persistence cannot silently report success', () => {
   assert.match(voice, /loadSekretMemory/);
   assert.match(voice, /VOICE_BIP_MEMORY_PERSIST_VERIFY_FAILED/);
   assert.doesNotMatch(voice, /\.catch\(\(\) => undefined\)/);
+  assert.match(voice, /console\.error\('VOICE_BIP_MEMORY_PERSIST_FAILED'\)/);
 });
 
-test('optional Oracle fallback is visible without exposing stored profile content', () => {
-  assert.match(builder, /Oracle context unavailable; continuing without optional context\./);
-  assert.match(builder, /console\.warn\('Oracle context unavailable; continuing without optional context\.'\)/);
+test('optional Oracle fallback is visible as a fixed event without exposing stored profile content', () => {
+  assert.match(builder, /console\.warn\('ORACLE_CONTEXT_UNAVAILABLE'\)/);
   assert.doesNotMatch(builder, /console\.(?:warn|error)\([^\n]*(?:raw|profile|error|cause)[^\n]*\)/i);
 });
 
 test('surface extra memory cannot overwrite canonical reply provenance', () => {
-  const memoryBlock = builder.match(/const memory: Record<string, unknown> = \{([\s\S]*?)\n  \};/)?.[1] ?? '';
+  assert.match(builder, /const memory: Record<string, unknown> = ctx\.ephemeral \? \{\} : \{/);
+  const memoryBlock = builder.match(/const memory: Record<string, unknown> = ctx\.ephemeral \? \{\} : \{([\s\S]*?)\n  \};/)?.[1] ?? '';
   const extraIndex = memoryBlock.indexOf('...(ctx.extraMemory ?? {})');
   const relationshipIndex = memoryBlock.indexOf('relationshipStyle:');
   const oracleIndex = memoryBlock.indexOf('{ oracleContext }');
