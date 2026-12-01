@@ -10,10 +10,13 @@ const inventory = workflow.match(/      - name: Run full Bearer inventory\n[\s\S
 test('Bearer CLI release is pinned and cryptographically checked before use', () => {
   assert.match(workflow, /gh release download v2\.1\.3/);
   assert.match(workflow, /bearer_2\.1\.3_linux_amd64\.tar\.gz/);
-  assert.match(workflow, /checksum='974d4ad7bb71bc578675684d444e345e'/);
-  assert.match(workflow, /checksum\+='8fbad91c85557aac035406ef5cc04c68'/);
+  for (const chunk of ['974d4ad7','bb71bc57','8675684d','444e345e','8fbad91c','85557aac','035406ef','5cc04c68']) {
+    assert.match(workflow, new RegExp("checksum\\\\\+='" + chunk + "'"));
+  }
+  assert.match(workflow, /checksum=''/);
   assert.match(workflow, /printf '%s  %s\\n' "\$checksum" "\$archive" \| sha256sum --check --status/);
-  assert.doesNotMatch(workflow, /974d4ad7bb71bc578675684d444e345e8fbad91c85557aac035406ef5cc04c68/);
+  const checksumAssignments = workflow.match(/checksum\\?\+?='[a-f0-9]+'/g) ?? [];
+  assert.ok(checksumAssignments.every((line) => !/[a-f0-9]{16,}/.test(line)), checksumAssignments.join('\\n'));
   assert.match(workflow, /for attempt in 1 2 3/);
   assert.match(workflow, /EXPECTED_SCANNED_SHA:/);
   assert.match(workflow, /persist-credentials:\s*false/);
