@@ -39,14 +39,14 @@ Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
   if (req.method !== 'POST')   return json({ error: 'method_not_allowed' }, 405);
 
-  let body: { email?: unknown; password?: unknown; birth_month?: unknown; birth_year?: unknown; consent_at?: unknown };
+  let body: { email?: unknown; password?: unknown; birth_month?: unknown; birth_year?: unknown; consent_accepted?: unknown };
   try {
     body = await req.json() as typeof body;
   } catch {
     return json({ error: 'invalid_json' }, 400);
   }
 
-  const { email, password, birth_month, birth_year, consent_at } = body;
+  const { email, password, birth_month, birth_year, consent_accepted } = body;
 
   if (
     typeof email        !== 'string' || !email.trim() ||
@@ -57,18 +57,19 @@ Deno.serve(async (req: Request) => {
     return json({ error: 'missing_fields' }, 400);
   }
 
-  if (birth_month < 1 || birth_month > 12 || birth_year < 1900 || birth_year > new Date().getFullYear()) {
+  if (!Number.isInteger(birth_month) || !Number.isInteger(birth_year) || birth_month < 1 || birth_month > 12 || birth_year < 1900 || birth_year > new Date().getUTCFullYear()) {
     return json({ error: 'invalid_date' }, 400);
   }
 
+  if (consent_accepted !== true) return json({ error: 'consent_required' }, 400);
+
   // Month-accurate age check — avoids the off-by-one that year-only comparisons allow.
-  // We don't ask for birth day, so treat birth as the 1st of the month (slightly
-  // permissive by up to 30 days, which is standard for month-granularity gates).
+  // Wait until the birth month has elapsed when the day is unknown.
   const now = new Date();
   const ageMonths =
-    (now.getFullYear() - birth_year) * 12 + ((now.getMonth() + 1) - birth_month);
+    (now.getUTCFullYear() - birth_year) * 12 + ((now.getUTCMonth() + 1) - birth_month);
 
-  if (ageMonths < 13 * 12) {
+  if (ageMonths <= 13 * 12) {
     return json(
       { error: 'age_requirement', message: 'You must be 13 or older to create an account.' },
       403,
@@ -91,7 +92,7 @@ Deno.serve(async (req: Request) => {
     email_confirm: false, // Supabase sends the confirmation email
     user_metadata: {
       date_of_birth: dateOfBirth,
-      consent_at: typeof consent_at === 'string' ? consent_at : new Date().toISOString(),
+      consent_at: new Date().toISOString(),
     },
   });
 

@@ -35,13 +35,13 @@ export default function SignupScreen() {
     if (p.length < 8)                      { setError('Password must be at least 8 characters.'); return; }
     if (p !== confirm.trim())              { setError("Passwords don't match.");             return; }
     if (!birthMonth || !birthYear)         { setError('Please enter your birth month and year.'); return; }
-    if (isNaN(mm) || mm < 1 || mm > 12)   { setError('Enter a valid birth month (1–12).'); return; }
-    if (isNaN(yy) || birthYear.length !== 4) { setError('Enter a valid 4-digit birth year.'); return; }
+    if (!/^[0-9]{1,2}$/.test(birthMonth) || isNaN(mm) || mm < 1 || mm > 12)   { setError('Enter a valid birth month (1–12).'); return; }
+    if (!/^[0-9]{4}$/.test(birthYear) || yy < 1900 || yy > new Date().getUTCFullYear()) { setError('Enter a valid 4-digit birth year.'); return; }
 
     // Client-side age check (month-accurate) — mirrors server validation
     const now       = new Date();
-    const ageMonths = (now.getFullYear() - yy) * 12 + ((now.getMonth() + 1) - mm);
-    if (ageMonths < 13 * 12) {
+    const ageMonths = (now.getUTCFullYear() - yy) * 12 + ((now.getUTCMonth() + 1) - mm);
+    if (ageMonths <= 13 * 12) {
       setError('You must be 13 or older to create an account.');
       return;
     }
@@ -56,7 +56,7 @@ export default function SignupScreen() {
     if (!sb) { setError('Auth unavailable. Try skipping for now.'); setLoading(false); return; }
 
     const { data, error: fnErr } = await sb.functions.invoke('register', {
-      body: { email: e, password: p, birth_month: mm, birth_year: yy, consent_at: new Date().toISOString() },
+      body: { email: e, password: p, birth_month: mm, birth_year: yy, consent_accepted: agreed },
     });
 
     setLoading(false);
