@@ -139,7 +139,8 @@ test('cancelled GitHub jobs retain a non-authorizing receipt without demanding m
   const scanner = read('scripts/control-room-ingest-github-test-skips.mjs');
   assert.match(scanner, /job\.conclusion === 'cancelled'/);
   assert.match(scanner, /classification: 'job_cancelled'/);
-  assert.match(scanner, /no proof was executed/);
+  assert.match(scanner, /no completed proof is established/);
+  assert.match(scanner, /Array\.isArray\(job\.steps\) && job\.steps\.length === 0/);
   assert.match(scanner, /continue;\s*}\s*let logs = ''/);
   assert.match(scanner, /if \(!logScanComplete\)/);
   assert.match(scanner, /GITHUB_JOB_LOG_UNAVAILABLE/);
