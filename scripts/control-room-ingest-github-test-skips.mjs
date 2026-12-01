@@ -104,6 +104,21 @@ async function collectObservations(repo, run, jobs) {
         job: job.name,
       }));
     }
+    // Cancelled jobs may never upload a log archive (GitHub then returns 404).
+    // Preserve their terminal status as a non-authorizing observation, rather
+    // than misclassifying absent logs as an incomplete scan of executed tests.
+    if (job.conclusion === 'cancelled') {
+      observations.push(buildSkipObservation({
+        ...trusted,
+        runner: 'github_actions_job',
+        command: run.path || run.name,
+        testId: `job:${job.name}`,
+        reason: `GitHub job concluded cancelled: ${job.name}; no proof was executed.`,
+        classification: 'job_cancelled',
+        job: job.name,
+      }));
+      continue;
+    }
     let logs = '';
     try {
       logs = await githubText(`/repos/${repo}/actions/jobs/${job.id}/logs`);
