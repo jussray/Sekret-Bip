@@ -43,6 +43,19 @@ function checkKey(run) {
   return `${app}\u0000${clean(run?.name)}`;
 }
 
+export function githubActionsJobId(detailsUrl) {
+  const value = clean(detailsUrl);
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    if (url.hostname !== 'github.com') return null;
+    const match = url.pathname.match(/^\/[^/]+\/[^/]+\/actions\/runs\/\d+\/job\/(\d+)\/?$/u);
+    return match?.[1] ?? null;
+  } catch {
+    return null;
+  }
+}
+
 function supabaseProjectRef(detailsUrl) {
   const value = clean(detailsUrl);
   if (!value) return null;
@@ -110,13 +123,30 @@ export function mapCheckState(run) {
   return 'unknown';
 }
 
-export function selectLatestChecks(checkRuns, expectedSha, observerCheckName = '') {
+function loadManifestExcludedChecks() {
+  try {
+    const manifestPath = path.resolve(
+      path.dirname(fileURLToPath(import.meta.url)),
+      '../.control-room/test-ledger.manifest.json',
+    );
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+    const excluded = Array.isArray(manifest?.source?.excludedChecks)
+      ? manifest.source.excludedChecks
+      : [];
+    return new Set(excluded.map((entry) => clean(entry?.checkName)).filter(Boolean));
+  } catch {
+    return new Set();
+  }
+}
+
+export function selectLatestChecks(checkRuns, expectedSha, observerCheckName = '', excludedCheckNames = new Set()) {
   const exactSha = normalizeSha(expectedSha);
   const selected = new Map();
 
   for (const run of Array.isArray(checkRuns) ? checkRuns : []) {
     if (!run || normalizeSha(run.head_sha) !== exactSha) continue;
     if (observerCheckName && clean(run.name) === observerCheckName) continue;
+    if (excludedCheckNames.size > 0 && excludedCheckNames.has(clean(run.name))) continue;
     if (!clean(run.name)) continue;
 
     const key = checkKey(run);
@@ -183,7 +213,7 @@ export function classifyObservation({checks, oldEnough, fingerprint, previousFin
   return 'observing';
 }
 
-export function buildTestLedger({
+export function buildTestLedger({runtimeState = null,
   repository,
   sha,
   branch,
@@ -199,6 +229,7 @@ export function buildTestLedger({
     commitSha: normalizeSha(sha),
     branch: clean(branch) || null,
     generatedAt: observedAt.toISOString(),
+    ...(runtimeState ? { runtimeState } : {}),
     source: {
       provider: 'github-check-runs',
       exactRef: 'commit-sha',
@@ -348,6 +379,44 @@ export async function githubJson(url, token, options = {}) {
   throw new Error('GitHub check lookup exhausted retries without a response.');
 }
 
+export async function reconcileGithubActionsCheckRuns(checkRuns, {repository, token, fetchJob = null} = {}) {
+  const [owner, repo] = clean(repository).split('/');
+  if (!owner || !repo || !token) return Array.isArray(checkRuns) ? checkRuns : [];
+
+  const lookup = fetchJob ?? (async (jobId) => {
+    const url = new URL(`https://api.github.com/repos/${owner}/${repo}/actions/jobs/${jobId}`);
+    return githubJson(url, token);
+  });
+
+  return Promise.all((Array.isArray(checkRuns) ? checkRuns : []).map(async (run) => {
+    const app = clean(run?.app?.slug) || clean(run?.app?.name);
+    const status = clean(run?.status);
+    if (app !== 'github-actions' || !['queued', 'requested', 'waiting', 'in_progress', 'pending'].includes(status)) {
+      return run;
+    }
+
+    const jobId = githubActionsJobId(run?.details_url || run?.html_url);
+    if (!jobId) return run;
+
+    try {
+      const job = await lookup(jobId);
+      if (clean(job?.status) !== 'completed') return run;
+      const conclusion = clean(job?.conclusion);
+      if (!conclusion) return run;
+      return {
+        ...run,
+        status: 'completed',
+        conclusion,
+        completed_at: clean(job?.completed_at) || run?.completed_at || null,
+        _reconciledFromActionsJob: true,
+      };
+    } catch {
+      console.warn('CONTROL_ROOM_LEDGER_RECONCILIATION_UNAVAILABLE');
+      return run;
+    }
+  }));
+}
+
 async function fetchAllCheckRuns({repository, sha, token}) {
   const [owner, repo] = clean(repository).split('/');
   if (!owner || !repo) throw new Error('GITHUB_REPOSITORY must use owner/repo format.');
@@ -379,6 +448,15 @@ export async function observeExactHeadChecks(env = process.env) {
   const runId = clean(env.GITHUB_RUN_ID);
   const observerCheckName = clean(env.CONTROL_ROOM_LEDGER_SELF_CHECK || 'Publish exact-head test ledger');
   const outputPath = clean(env.CONTROL_ROOM_TEST_LEDGER_PATH) || 'artifacts/control-room-test-ledger.json';
+  const runtimeStatePath = clean(env.CONTROL_ROOM_RUNTIME_STATE_PATH);
+  const runtimeState = runtimeStatePath
+    ? JSON.parse(fs.readFileSync(runtimeStatePath, 'utf8'))
+    : null;
+  if (runtimeState) {
+    if (clean(runtimeState.repository) !== repository) throw new Error('Runtime-state receipt repository does not match the ledger repository.');
+    if (normalizeSha(runtimeState.sourceSha) !== sha) throw new Error('Runtime-state receipt sourceSha does not match the exact ledger head.');
+    if (!/^sha256:[0-9a-f]{64}$/u.test(clean(runtimeState?.trackedConfig?.sha256))) throw new Error('Runtime-state receipt is missing a valid tracked-config fingerprint.');
+  }
   const timeoutMs = Number(env.CONTROL_ROOM_LEDGER_TIMEOUT_MS || 20 * 60 * 1000);
   const pollMs = Number(env.CONTROL_ROOM_LEDGER_POLL_MS || 10_000);
   const minimumObservationMs = Number(env.CONTROL_ROOM_LEDGER_MINIMUM_MS || 30_000);
@@ -391,11 +469,14 @@ export async function observeExactHeadChecks(env = process.env) {
   let previousFingerprint = '';
   let checks = [];
   let observerState = 'observing';
+  const excludedCheckNames = loadManifestExcludedChecks();
 
   while (Date.now() - startedAt < timeoutMs) {
     const runs = await fetchAllCheckRuns({repository, sha, token});
-    checks = selectLatestChecks(runs, sha, observerCheckName);
-    writeLedger(outputPath, buildTestLedger({repository, sha, branch, runId, checks}));
+    // Reconcile real provider job status, then apply the canonical exclusion list.
+    const reconciledRuns = await reconcileGithubActionsCheckRuns(runs, {repository, token});
+    checks = selectLatestChecks(reconciledRuns, sha, observerCheckName, excludedCheckNames);
+    writeLedger(outputPath, buildTestLedger({runtimeState, repository, sha, branch, runId, checks}));
 
     const fingerprint = JSON.stringify(checks.map((check) => [
       check.app,
@@ -412,7 +493,7 @@ export async function observeExactHeadChecks(env = process.env) {
     await sleep(pollMs);
   }
 
-  const ledger = buildTestLedger({
+  const ledger = buildTestLedger({runtimeState, 
     repository,
     sha,
     branch,

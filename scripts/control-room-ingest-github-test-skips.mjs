@@ -1,4 +1,3 @@
-import path from 'node:path';
 import {
   buildSkipObservation,
   parseSkipMarker,
@@ -12,7 +11,7 @@ const requestedRunId = process.env.CONTROL_ROOM_GITHUB_RUN_ID;
 const requestedHeadSha = process.env.CONTROL_ROOM_GITHUB_HEAD_SHA?.trim().toLowerCase() || null;
 const shouldIngest = process.env.CONTROL_ROOM_GITHUB_INGEST === '1';
 const supabaseUrl = process.env.SUPABASE_URL || process.env.EXPO_PUBLIC_SUPABASE_URL;
-const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const serviceRoleKey = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
 
 function required(name, value) {
   if (!value) throw new Error(`${name} is required.`);
@@ -41,16 +40,15 @@ async function githubJson(pathname) {
 }
 
 async function githubText(pathname) {
-  const response = await fetch(`https://api.github.com${pathname}`, { headers: githubHeaders('text/plain') });
-  const body = await response.text();
-  if (!response.ok) throw new Error(`GitHub ${response.status} ${response.statusText}: ${body.slice(0, 700)}`);
-  return body;
+  const response = await fetch(`https://api.github.com${pathname}`, { headers: githubHeaders() });
+  if (!response.ok) throw Object.assign(new Error('GITHUB_JOB_LOG_UNAVAILABLE'), { status: response.status });
+  return response.text();
 }
 
 async function supabaseRequest(pathname, options = {}) {
   if (!shouldIngest) return null;
   const url = required('SUPABASE_URL (or EXPO_PUBLIC_SUPABASE_URL)', supabaseUrl);
-  const key = required('SUPABASE_SERVICE_ROLE_KEY', serviceRoleKey);
+  const key = required('SUPABASE_SECRET_KEY (legacy SUPABASE_SERVICE_ROLE_KEY accepted during migration)', serviceRoleKey);
   const response = await fetch(`${url.replace(/\/$/, '')}${pathname}`, {
     ...options,
     headers: {
@@ -81,6 +79,7 @@ async function collectObservations(repo, run, jobs) {
     runId: run.id,
   };
   const observations = [];
+  const unavailableJobLogs = [];
 
   if (run.conclusion === 'skipped') {
     observations.push(buildSkipObservation({
@@ -109,7 +108,13 @@ async function collectObservations(repo, run, jobs) {
     try {
       logs = await githubText(`/repos/${repo}/actions/jobs/${job.id}/logs`);
     } catch (error) {
-      if (job.conclusion !== 'skipped') throw error;
+      if (job.conclusion !== 'skipped') {
+        unavailableJobLogs.push({
+          job_id: job.id,
+          http_status: Number.isInteger(error?.status) ? error.status : null,
+          reason_code: 'GITHUB_JOB_LOG_UNAVAILABLE',
+        });
+      }
       continue;
     }
     for (const line of logs.split(/\r?\n/)) {
@@ -118,7 +123,10 @@ async function collectObservations(repo, run, jobs) {
     }
   }
 
-  return [...new Map(observations.map((item) => [item.fingerprint, item])).values()];
+  return {
+    observations: [...new Map(observations.map((item) => [item.fingerprint, item])).values()],
+    unavailableJobLogs,
+  };
 }
 
 async function ingestObservation(item) {
@@ -179,13 +187,15 @@ if (requestedHeadSha && run.head_sha?.toLowerCase() !== requestedHeadSha) {
 }
 const jobsResponse = await githubJson(`/repos/${repo}/actions/runs/${id}/jobs?per_page=100`);
 const jobs = Array.isArray(jobsResponse?.jobs) ? jobsResponse.jobs : [];
-const observations = await collectObservations(repo, run, jobs);
+const jobListComplete = Array.isArray(jobsResponse?.jobs) && Number.isInteger(jobsResponse?.total_count) && jobsResponse.total_count === jobs.length;
+const { observations, unavailableJobLogs } = await collectObservations(repo, run, jobs);
+const logScanComplete = jobListComplete && unavailableJobLogs.length === 0;
 
 if (shouldIngest) {
   for (const observation of observations) await ingestObservation(observation);
 }
 
-const { report, reportPath } = writeSkipReport(observations, {
+writeSkipReport(observations, {
   root,
   filename: 'github-test-skips-latest.json',
   source: 'github_actions',
@@ -198,15 +208,15 @@ const { report, reportPath } = writeSkipReport(observations, {
     workflow_skip_count: observations.filter((item) => item.classification === 'workflow_skipped').length,
     job_skip_count: observations.filter((item) => item.classification === 'job_skipped').length,
     marker_skip_count: observations.filter((item) => !['workflow_skipped', 'job_skipped'].includes(item.classification)).length,
+    job_list_complete: jobListComplete,
+    log_scan_complete: logScanComplete,
+    unavailable_job_logs: unavailableJobLogs,
     ingested: shouldIngest,
   },
 });
 
-console.log(JSON.stringify({
-  report_path: path.relative(root, reportPath),
-  skip_count: report.skip_count,
-  workflow_skip_count: report.workflow_skip_count,
-  job_skip_count: report.job_skip_count,
-  marker_skip_count: report.marker_skip_count,
-  ingested: shouldIngest,
-}, null, 2));
+console.log('CONTROL_ROOM_GITHUB_TEST_SKIP_REPORT_WRITTEN');
+if (!logScanComplete) {
+  console.error('CONTROL_ROOM_GITHUB_TEST_SKIP_REPORT_INCOMPLETE');
+  process.exitCode = 1;
+}
