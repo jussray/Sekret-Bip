@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 
 const workflow = readFileSync(new URL('../.github/workflows/bearer.yml', import.meta.url), 'utf8');
 const scan = workflow.match(/      - name: Run Report\n[\s\S]*?(?=\n      - name:|$)/)?.[0] ?? '';
+const inventory = workflow.match(/      - name: Run full Bearer inventory\n[\s\S]*?(?=\n      - name:|$)/)?.[0] ?? '';
 
 test('Bearer CLI release is pinned and cryptographically checked before use', () => {
   assert.match(workflow, /gh release download v2\.1\.3/);
@@ -15,18 +16,24 @@ test('Bearer CLI release is pinned and cryptographically checked before use', ()
   assert.match(workflow, /persist-credentials:\s*false/);
 });
 
-test('Bearer fails on findings and preserves SARIF evidence', () => {
-  assert.match(scan, /bearer scan \. --format sarif --output results\.sarif/);
-  assert.doesNotMatch(scan, /--exit-code\s+0\b/);
-  assert.match(workflow, /if-no-files-found:\s*error/);
+test('Bearer blocks every new PR finding while retaining full repository inventory', () => {
+  assert.match(scan, /GITHUB_EVENT_NAME/);
+  assert.match(scan, /scan_mode='--diff'/);
+  assert.match(scan, /bearer scan \. \$scan_mode --format sarif --output results\.sarif/);
+  const prGate = scan.match(/else\n\s+bearer scan \. \$scan_mode[\s\S]*?fi/)?.[0] ?? '';
+  assert.doesNotMatch(prGate, /--exit-code\s+0\b/);
+  assert.match(inventory, /bearer scan \. --format sarif --output results-full\.sarif --hide-progress-bar --exit-code 0/);
   assert.match(workflow, /name: bearer-sarif-/);
+  assert.match(workflow, /name: bearer-full-inventory-/);
+  assert.match(workflow, /if-no-files-found:\s*error/);
   assert.match(workflow, /- name: Upload SARIF file\n\s+if: always\(\)/);
 });
 
-test('Bearer retries only absent-SARIF scanner startup errors and never masks findings', () => {
+test('Bearer retries only absent-SARIF startup errors and keeps PR findings fail-closed', () => {
   assert.match(scan, /for attempt in 1 2 3/);
   assert.match(scan, /if \[ -s results\.sarif \]; then/);
   assert.match(scan, /exit "\$scan_exit"/);
   assert.match(scan, /BEARER_SCAN_NO_SARIF_FAIL_CLOSED/);
-  assert.doesNotMatch(scan, /--exit-code\s+0\b/);
+  assert.match(scan, /inventory_only=0/);
+  assert.match(scan, /inventory_only=1/);
 });

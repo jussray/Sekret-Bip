@@ -63,17 +63,27 @@ jobs:
         id: report
         env:
           BEARER_API_KEY: ${{ secrets.BEARER_TOKEN }}
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
         run: |
           set -euo pipefail
-          # Retry only scans that failed before producing SARIF.
-          # Security findings with a report must remain failing.
+          # PRs are a no-new-findings gate: legacy repository debt remains
+          # visible in the full inventory step below but cannot hide new debt.
+          if [ "$GITHUB_EVENT_NAME" = 'pull_request' ]; then
+            scan_mode='--diff'
+            inventory_only=0
+          else
+            scan_mode=''
+            inventory_only=1
+          fi
           for attempt in 1 2 3; do
-            if bearer scan . --format sarif --output results.sarif --hide-progress-bar; then
-              test -s results.sarif
-              exit 0
+            set +e
+            if [ "$inventory_only" -eq 1 ]; then
+              bearer scan . --format sarif --output results.sarif --hide-progress-bar --exit-code 0
             else
-              scan_exit=$?
+              bearer scan . $scan_mode --format sarif --output results.sarif --hide-progress-bar
             fi
+            scan_exit=$?
+            set -e
             if [ -s results.sarif ]; then
               exit "$scan_exit"
             fi
@@ -83,6 +93,14 @@ jobs:
           done
           echo 'BEARER_SCAN_NO_SARIF_FAIL_CLOSED' >&2
           exit 1
+      - name: Run full Bearer inventory
+        if: always()
+        env:
+          BEARER_API_KEY: ${{ secrets.BEARER_TOKEN }}
+        run: |
+          set -euo pipefail
+          bearer scan . --format sarif --output results-full.sarif --hide-progress-bar --exit-code 0
+          test -s results-full.sarif
       # Preserve the exact scanner output so merge-gate failures can be inspected
       # without weakening GitHub Advanced Security or rerunning against a different head.
       - name: Preserve Bearer SARIF evidence
@@ -91,6 +109,14 @@ jobs:
         with:
           name: bearer-sarif-${{ github.event.pull_request.head.sha || github.sha }}
           path: results.sarif
+          if-no-files-found: error
+          retention-days: 14
+      - name: Preserve full Bearer inventory
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: bearer-full-inventory-${{ github.event.pull_request.head.sha || github.sha }}
+          path: results-full.sarif
           if-no-files-found: error
           retention-days: 14
       # Upload SARIF file generated in previous step
