@@ -83,13 +83,18 @@ test('production verification preserves independent evidence after current-main 
   const cloudflare = workflowStepBlock('Wait for exact frontend and backend Worker checks plus release marker');
   const releaseIdentity = workflowStepBlock('Verify exact deployed release identity with Playwright');
 
-  for (const block of [schema, transport, backend, chromium]) {
+  for (const block of [schema, transport, backend]) {
     assert.match(
       block,
       /if: \$\{\{ !cancelled\(\) && steps\.trusted_current_main\.outcome == 'success' \}\}/u,
       'independent proof planes must continue observing after exact-current-main trust is established',
     );
   }
+  assert.match(
+    chromium,
+    /if: \$\{\{ !cancelled\(\) && steps\.trusted_current_main\.outcome == 'success' && steps\.release_transport\.outcome == 'success' \}\}/u,
+    'Chromium requires successful frontend transport; Supabase and backend continue independently',
+  );
   assert.match(schema, /id: supabase_schema/u);
   assert.match(
     schema,
