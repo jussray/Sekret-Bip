@@ -104,10 +104,10 @@ test('production verification preserves independent evidence after current-main 
 
   assert.match(
     browserObservation,
-    /if: \$\{\{ !cancelled\(\) && steps\.chromium\.outcome == 'success' \}\}/u,
-    'public browser observation must remain independent of Cloudflare release convergence',
+    /if: \$\{\{ !cancelled\(\) && steps\.chromium\.outcome == 'success' && steps\.release_transport\.outcome == 'success' \}\}/u,
+    'public browser observation requires safe transport and remains independent of Cloudflare release convergence',
   );
-  assert.doesNotMatch(browserObservation, /steps\.cloudflare_release\.outcome/u);
+  assert.doesNotMatch(browserObservation, /steps\.(?:cloudflare_release|supabase_schema|backend_health)\.outcome/u);
 
   assert.match(
     cloudflare,
