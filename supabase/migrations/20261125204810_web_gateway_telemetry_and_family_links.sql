@@ -1,4 +1,4 @@
--- Migration: 20261122040000_web_gateway_telemetry_and_family_links.sql
+-- Migration: 20261125204810_web_gateway_telemetry_and_family_links.sql
 -- Description: Adds analytics_events table and web gateway parent linking surface
 
 begin;

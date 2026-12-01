@@ -36,7 +36,7 @@
   ],
   "telemetryPaths": [
     "src/utils/telemetry.ts",
-    "supabase/migrations/20261122040000_web_gateway_telemetry_and_family_links.sql"
+    "supabase/migrations/20261125204810_web_gateway_telemetry_and_family_links.sql"
   ],
   "rollout": {
     "state": "source-integrated-live-unverified",

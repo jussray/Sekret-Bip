@@ -47,7 +47,7 @@ test('front door web welcome screen integrates doorway helper link', async () =>
 });
 
 test('web-gateway migration provisions public.analytics_events insert access', async () => {
-  const sql = await read('supabase/migrations/20261122040000_web_gateway_telemetry_and_family_links.sql');
+  const sql = await read('supabase/migrations/20261125204810_web_gateway_telemetry_and_family_links.sql');
   assert.match(sql, /create table if not exists public\.analytics_events/);
   assert.match(sql, /grant insert on public\.analytics_events to anon, authenticated/);
   assert.match(sql, /grant select on public\.analytics_events to authenticated/);
