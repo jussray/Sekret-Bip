@@ -7,7 +7,7 @@ const source = fs.readFileSync('screens/ParentCircleScreen.tsx', 'utf8');
 const handler = source.match(/  function handleReport\(postId: string \| number\) \{[\s\S]*?\n  \}/)?.[0];
 assert.ok(handler, 'screen report handler must exist');
 
-function harness({ ids = ['1'], result = true, rejects = false } = {}) {
+function harness({ ids = ['1'], result = true, rejects = false, useCallback = false } = {}) {
   const alerts = [];
   const calls = [];
   const warnings = [];
@@ -21,6 +21,7 @@ function harness({ ids = ['1'], result = true, rejects = false } = {}) {
       reportablePostIds: new Set(ids),
       pendingReports,
       reportPost: async (...args) => { calls.push(args); if (rejects) throw new Error('synthetic'); return result; },
+      onReportPost: useCallback ? async (...args) => { calls.push(args); if (rejects) throw new Error('synthetic'); return result; } : undefined,
       setReportedIds: update => { hidden = update(hidden); },
       console: { warn: (...args) => warnings.push(args) },
       Set,
@@ -68,4 +69,31 @@ test('legacy Circle does not pretend to report or block users', () => {
   const legacy = fs.readFileSync('screens/CircleScreen.tsx', 'utf8');
   assert.doesNotMatch(legacy, /Report sent|This account has been blocked/);
   assert.match(legacy, /Reporting unavailable here/);
+});
+
+test('canonical callback accepts confirmed UUIDs and hides only after success', async () => {
+  const id = '12345678-1234-4234-8234-123456789abc';
+  for (const result of [true, false]) {
+    const h = harness({ ids: [id], useCallback: true, result });
+    h.handleReport(id);
+    assert.deepEqual(h.hidden(), []);
+    await h.confirm();
+    assert.deepEqual(h.calls, [[id]]);
+    assert.deepEqual(h.hidden(), result ? [id] : []);
+    assert.equal(h.alerts.at(-1), result ? 'Report submitted' : 'Report not sent');
+  }
+});
+
+test('canonical callback rejects unconfirmed IDs and keeps failed reports retryable', async () => {
+  const id = '12345678-1234-4234-8234-123456789abc';
+  const h = harness({ ids: [id], useCallback: true, rejects: true });
+  h.handleReport('seed-1');
+  assert.equal(h.alerts.at(-1), 'Report unavailable');
+  assert.deepEqual(h.calls, []);
+  h.handleReport(id);
+  await h.confirm();
+  await h.confirm();
+  assert.deepEqual(h.calls, [[id], [id]]);
+  assert.deepEqual(h.hidden(), []);
+  assert.equal(h.alerts.at(-1), 'Report not sent');
 });
