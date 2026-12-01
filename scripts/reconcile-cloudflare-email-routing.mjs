@@ -77,7 +77,7 @@ async function verifyToken(config) {
       const status = payload?.result?.status;
       if (status === 'active') {
         const verifier = path.startsWith('/accounts/') ? 'account' : 'user';
-        console.log(`CLOUDFLARE_API_TOKEN_ACTIVE verifier=${verifier}`);
+        console.log('CLOUDFLARE_API_TOKEN_ACTIVE');
         return payload.result;
       }
       attempts.push(`${path}: status=${status || 'unknown'}`);
@@ -145,7 +145,7 @@ async function routingDns(config) {
 async function ensureRoutingDns(config) {
   const current = await routingDns(config);
   if (current?.enabled === true && current?.status === 'ready') {
-    console.log(`EMAIL_ROUTING_DNS_OK zone=${config.zoneName}`);
+    console.log('EMAIL_ROUTING_DNS_OK');
     return current;
   }
 
@@ -157,7 +157,7 @@ async function ensureRoutingDns(config) {
   if (enabled?.result?.enabled !== true) {
     throw new Error(`EMAIL_ROUTING_DNS_NOT_READY: ${config.zoneName}`);
   }
-  console.log(`EMAIL_ROUTING_DNS_ENABLED zone=${config.zoneName}`);
+  console.log('EMAIL_ROUTING_DNS_ENABLED');
   return enabled?.result || null;
 }
 
@@ -316,12 +316,12 @@ async function ensureWorkerRules(config) {
         body: desired,
       });
       rules.push(created?.result);
-      console.log(`ROUTE_CREATED address=${address} worker=${config.workerName}`);
+      console.log('ROUTE_CREATED');
       continue;
     }
 
     if (ruleMatchesDesired(existing, desired)) {
-      console.log(`ROUTE_OK address=${address} worker=${config.workerName}`);
+      console.log('ROUTE_OK');
       continue;
     }
 
@@ -335,7 +335,7 @@ async function ensureWorkerRules(config) {
       { method: 'PUT', body: desired },
     );
     rules = rules.map((rule) => (rule?.id === existing.id ? repaired?.result : rule));
-    console.log(`ROUTE_REPAIRED address=${address} worker=${config.workerName}`);
+    console.log('ROUTE_REPAIRED');
   }
 
   const finalRules = await listRules(config);
@@ -402,7 +402,7 @@ export async function reconcileCloudflareEmailRouting(config = configFromEnv()) 
   });
 
   console.log(
-    `EMAIL_ROUTING_RECONCILED zone=${resolved.zoneName} worker=${resolved.workerName} aliases=${EMAIL_ALIASES.length}`,
+    'EMAIL_ROUTING_RECONCILED',
   );
 }
 
