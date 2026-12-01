@@ -76,7 +76,6 @@ async function verifyToken(config) {
       const payload = await cfRequest(config, path);
       const status = payload?.result?.status;
       if (status === 'active') {
-        const verifier = path.startsWith('/accounts/') ? 'account' : 'user';
         console.log('CLOUDFLARE_API_TOKEN_ACTIVE');
         return payload.result;
       }
@@ -93,7 +92,7 @@ async function verifyToken(config) {
     );
     const zone = payload?.result?.find((candidate) => candidate?.name === config.zoneName);
     if (zone?.id) {
-      console.log('CLOUDFLARE_API_TOKEN_ACTIVE verifier=zone-access');
+      console.log('CLOUDFLARE_API_TOKEN_ACTIVE');
       return { id: null, status: 'active' };
     }
     attempts.push(`zone-access: ${config.zoneName} was not returned`);
