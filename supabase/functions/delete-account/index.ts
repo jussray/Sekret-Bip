@@ -35,7 +35,7 @@ Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
   if (req.method !== 'POST')   return json({ error: 'method_not_allowed' }, 405);
 
-  if (!SUPA_URL || !SUPA_SVC_KEY) return json({ error: 'server_misconfigured' }, 500);
+  if (!SUPA_URL || !SUPA_SVC_KEY || !SUPA_ANON) return json({ error: 'server_misconfigured' }, 500);
 
   // Verify the caller's JWT using the anon client (respects RLS / JWT verification)
   const authHeader = req.headers.get('Authorization') ?? '';
@@ -58,19 +58,27 @@ Deno.serve(async (req: Request) => {
   // We iterate known buckets and delete by user_id prefix.
   const BUCKETS = ['voice-notes', 'media'];
   for (const bucket of BUCKETS) {
-    const { data: files } = await admin.storage
+    const { data: files, error: listError } = await admin.storage
       .from(bucket)
       .list(userId, { limit: 1000 });
-    if (files && files.length > 0) {
+    if (listError || !files || files.length >= 1000 || files.some(f => !f.id)) {
+      return json({ error: 'storage_cleanup_incomplete' }, 503);
+    }
+    if (files.length > 0) {
       const paths = files.map((f) => `${userId}/${f.name}`);
-      await admin.storage.from(bucket).remove(paths);
+      const { error: removeError } = await admin.storage.from(bucket).remove(paths);
+      if (removeError) return json({ error: 'storage_cleanup_incomplete' }, 503);
+      const { data: remaining, error: verifyError } = await admin.storage.from(bucket).list(userId, { limit: 1 });
+      if (verifyError || !remaining || remaining.length !== 0) {
+        return json({ error: 'storage_cleanup_incomplete' }, 503);
+      }
     }
   }
 
   // Delete the auth user — Postgres ON DELETE CASCADE removes all table rows.
   const { error: deleteErr } = await admin.auth.admin.deleteUser(userId);
   if (deleteErr) {
-    return json({ error: deleteErr.message }, 500);
+    return json({ error: 'account_deletion_failed' }, 500);
   }
 
   return json({ message: 'account_deleted' });
