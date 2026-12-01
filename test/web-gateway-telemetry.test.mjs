@@ -83,3 +83,11 @@ test('unknown, malformed, or extra data is rejected', () => {
     ['teen_age_selected', {age_band: ['13-15']}], ['teen_age_selected', null], ['teen_age_selected', []],
   ]) assert.equal(normalizeFunnelPayload(name, payload), null);
 });
+
+
+test('doorway recommendations stay local without collecting visitor input or input length', async () => {
+  const source = await read('app/find-family.tsx');
+  assert.doesNotMatch(source, /trackAnalyticsEvent|gateway_recommendation_requested|char_length/);
+  assert.match(source, /recommendDestination\(trimmed\)/);
+  assert.match(source, /setResult\(rec\)/);
+});

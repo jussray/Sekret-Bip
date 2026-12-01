@@ -20,7 +20,6 @@ import {
   View,
 } from 'react-native';
 import { router } from 'expo-router';
-import { trackAnalyticsEvent } from '@/utils/telemetry';
 
 type Destination = 'teen' | 'parent' | 'signin';
 
@@ -105,10 +104,6 @@ export default function FindFamilyRoute() {
     try {
       const rec = recommendDestination(trimmed);
       setResult(rec);
-      void trackAnalyticsEvent('gateway_recommendation_requested', {
-        destination: rec.destination,
-        char_length: trimmed.length,
-      });
     } catch {
       setError('Suggestions are unavailable right now. Choose an entry path below.');
     } finally {
