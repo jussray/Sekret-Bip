@@ -228,7 +228,11 @@ test('reduced motion renders both audience scenes still with working family acce
   await expect(page.getByTestId('web-welcome-hero-teen')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId('canon-companion-showcase')).toBeVisible();
   await expect(page.getByTestId('family-composition').getByRole('button')).toHaveCount(10);
-  expect(await opacity()).toEqual([null, null, null]);
+  // Teen keeps fully visible welcome copy; the Jr-only hero and cues are absent.
+  await expect(page.getByTestId('web-welcome-copy-reveal')).toBeVisible();
+  expect(await opacity()).toEqual([1, null, null]);
+  await page.waitForTimeout(450);
+  expect(await opacity()).toEqual([1, null, null]);
   await page.getByTestId('web-welcome-audience-switch').click();
   await expect(page.getByTestId('web-welcome-hero-bip-jr')).toBeVisible();
   expect(await opacity()).toEqual([1, 1, 1]);
