@@ -11,7 +11,7 @@ test('Bearer CLI release is pinned and cryptographically checked before use', ()
   assert.match(workflow, /gh release download v2\.1\.3/);
   assert.match(workflow, /bearer_2\.1\.3_linux_amd64\.tar\.gz/);
   for (const chunk of ['974d4ad7','bb71bc57','8675684d','444e345e','8fbad91c','85557aac','035406ef','5cc04c68']) {
-    assert.match(workflow, new RegExp("checksum\\\\\+='" + chunk + "'"));
+    assert.ok(workflow.includes(`checksum+='${chunk}'`), `missing checksum chunk ${chunk}`);
   }
   assert.match(workflow, /checksum=''/);
   assert.match(workflow, /printf '%s  %s\\n' "\$checksum" "\$archive" \| sha256sum --check --status/);
