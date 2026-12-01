@@ -8,10 +8,13 @@ const executablePath = resolvePlaywrightExecutablePath();
 const artifactDir = process.env.PLAYWRIGHT_ARTIFACT_DIR
   ? path.resolve(process.env.PLAYWRIGHT_ARTIFACT_DIR)
   : null;
+const controlRoomSkipReporter = path.resolve('./scripts/control-room-playwright-skip-reporter.mjs');
 
 export default defineConfig({
   testDir: './e2e',
+  // Room production specs run in playwright.room.config.ts, not the default suite.
   testIgnore: [
+    '**/rooms/**',
     '**/production-smoke.spec.ts',
     '**/production-password-recovery.spec.ts',
     '**/production-auth-reachability.spec.ts',
@@ -25,10 +28,11 @@ export default defineConfig({
         ['line'],
         ['json', { outputFile: path.join(artifactDir, 'results.json') }],
         ['html', { open: 'never', outputFolder: path.join(artifactDir, 'html') }],
+        [controlRoomSkipReporter],
       ]
     : process.env.CI
-      ? [['line'], ['html', { open: 'never' }]]
-      : 'html',
+      ? [['line'], ['html', { open: 'never' }], [controlRoomSkipReporter]]
+      : [['html'], [controlRoomSkipReporter]],
   outputDir: artifactDir ? path.join(artifactDir, 'test-results') : undefined,
   use: {
     baseURL: BASE_URL,

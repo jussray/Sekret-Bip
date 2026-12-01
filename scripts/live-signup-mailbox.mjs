@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import { githubEnvLine } from './github-env-line.mjs';
 
 const API_BASE = 'https://api.mail.tm';
 const PROVIDER_URL = 'https://mail.tm';
@@ -23,7 +24,7 @@ function mailboxMode() {
 
 function appendGithubEnv(name, value) {
   const envFile = required('GITHUB_ENV');
-  fs.appendFileSync(envFile, `${name}=${value}\n`, 'utf8');
+  fs.appendFileSync(envFile, githubEnvLine(name, value), 'utf8');
 }
 
 function mask(value) {
@@ -122,8 +123,7 @@ async function createMailbox() {
       mailboxMode: mode,
       confirmation: 'external-owned-mailbox',
     });
-    console.log(`Owned Bip signup proof mailbox: ${OWNED_BIP_ADDRESS}`);
-    console.log(`Disposable live signup username: ${username}`);
+    console.log('OWNED_BIP_SIGNUP_PROOF_MAILBOX_SELECTED');
     return;
   }
 
@@ -173,8 +173,7 @@ async function createMailbox() {
   });
 
   console.log(`Disposable mailbox provider: Mail.tm (${PROVIDER_URL})`);
-  console.log(`Disposable live signup email: ${address}`);
-  console.log(`Disposable live signup username: ${username}`);
+  console.log('DISPOSABLE_LIVE_SIGNUP_MAILBOX_CREATED');
 }
 
 async function confirmMailbox() {
@@ -182,7 +181,7 @@ async function confirmMailbox() {
   const address = required('LIVE_ONBOARDING_EMAIL');
 
   if (mode === 'bip_routed') {
-    console.log(`Owned Bip confirmation is waiting in ${address}; successful returning sign-in is the authoritative confirmation proof.`);
+    console.log('OWNED_BIP_CONFIRMATION_WAITING');
     return;
   }
 
@@ -215,7 +214,7 @@ async function confirmMailbox() {
   }
 
   if (!confirmationUrl || !message) {
-    throw new Error(`No signup confirmation message reached disposable mailbox ${address} before timeout`);
+    throw new Error('No signup confirmation message reached the disposable mailbox before timeout');
   }
 
   const confirmation = await fetch(confirmationUrl, {
@@ -248,8 +247,7 @@ async function confirmMailbox() {
   });
 
   console.log(`Signup confirmation accepted with HTTP ${confirmation.status}.`);
-  console.log(`Confirmation host: ${confirmationHost}`);
-  console.log(`Redirect host: ${redirectHost || 'none'}`);
+  console.log('SIGNUP_CONFIRMATION_HOSTS_RECORDED');
 }
 
 async function recordOwnedConfirmation() {
@@ -261,7 +259,7 @@ async function recordOwnedConfirmation() {
     confirmationStatus: 'proved_by_returning_signin',
     confirmedAt: new Date().toISOString(),
   });
-  console.log(`Owned Bip mailbox confirmation proved by successful returning sign-in for ${address}.`);
+  console.log('OWNED_BIP_CONFIRMATION_PROVED');
 }
 
 async function cleanupMailbox() {

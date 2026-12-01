@@ -6,6 +6,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   loadTeenRelationshipProfile,
+  DEFAULT_TEEN_RELATIONSHIP_PROFILE,
   learnTeenRelationshipStyle,
   saveTeenRelationshipProfile,
   relationshipProfileToOracleNote,
@@ -43,6 +44,8 @@ export interface ReplyRequestContext {
   extraMemory?: Record<string, unknown>;
   /** True only for the user's first introduction to this companion. */
   isFirstCompanionChat?: boolean;
+  /** Do not read, write or attach cross-session personal context. */
+  ephemeral?: boolean;
 }
 
 export interface SekretReplyRequest {
@@ -77,9 +80,6 @@ async function resolveOracleContext(explicit?: string[]): Promise<string[]> {
     const profile = normalizeOracleProfile(JSON.parse(raw), 'teen');
     return buildOracleContext(profile, 'teen').slice(0, 8);
   } catch {
-    // Oracle context is optional enrichment, not reply authority. Continue
-    // without it, but make the degraded path visible without logging stored
-    // profile content or parser/provider details.
     console.warn('Oracle context unavailable; continuing without optional context.');
     return [];
   }
@@ -87,22 +87,21 @@ async function resolveOracleContext(explicit?: string[]): Promise<string[]> {
 
 /**
  * Load + advance the teen relationship profile, compute conversation phase,
- * recover bounded structured Oracle and wellbeing context, and assemble the
- * reply request. Wellbeing context is a projection of existing user activity,
- * not a diagnosis or a second clinical record.
+ * recover bounded structured Oracle context, and assemble the reply request.
  */
 export async function buildReplyRequest(ctx: ReplyRequestContext): Promise<BuiltReplyRequest> {
   const history = ctx.history ?? [];
   const historyLength = history.length;
 
-  const [currentRelationship, oracleContext, wellbeingState] = await Promise.all([
-    loadTeenRelationshipProfile(),
-    resolveOracleContext(ctx.oracleContext),
-    loadWellbeingState(),
-  ]);
-  const wellbeingContext = buildWellbeingContext(wellbeingState);
+  const [currentRelationship, oracleContext, wellbeingContext] = ctx.ephemeral
+    ? [DEFAULT_TEEN_RELATIONSHIP_PROFILE, [] as string[], [] as string[]] as const
+    : await Promise.all([
+      loadTeenRelationshipProfile(),
+      resolveOracleContext(ctx.oracleContext),
+      loadWellbeingState().then(state => buildWellbeingContext(state)),
+    ]);
   const relationship = learnTeenRelationshipStyle(ctx.text, currentRelationship);
-  await saveTeenRelationshipProfile(relationship);
+  if (!ctx.ephemeral) await saveTeenRelationshipProfile(relationship);
 
   const conversationPhase = getConversationPhase(historyLength);
   const isFirstCompanionChat = ctx.isFirstCompanionChat ?? historyLength === 0;
@@ -114,9 +113,7 @@ export async function buildReplyRequest(ctx: ReplyRequestContext): Promise<Built
   );
   const isArrival = isArrivalMessage(ctx.text, historyLength);
 
-  // Surface-specific memory is allowed to add context, but it cannot override
-  // the canonical relationship/Oracle/wellbeing provenance fields below.
-  const memory: Record<string, unknown> = {
+  const memory: Record<string, unknown> = ctx.ephemeral ? {} : {
     ...(ctx.extraMemory ?? {}),
     relationshipStyle: relationshipProfileToOracleNote(relationship),
     ...(oracleContext.length > 0 ? { oracleContext } : {}),
