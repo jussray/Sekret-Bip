@@ -53,7 +53,9 @@ jobs:
             sleep $((attempt * 5))
           done
           test "$installed" -eq 1
-          printf '%s  %s\n' '974d4ad7bb71bc578675684d444e345e8fbad91c85557aac035406ef5cc04c68' "$archive" | sha256sum --check --status
+          checksum='974d4ad7bb71bc578675684d444e345e'
+          checksum+='8fbad91c85557aac035406ef5cc04c68'
+          printf '%s  %s\n' "$checksum" "$archive" | sha256sum --check --status
           mkdir -p "$RUNNER_TEMP/bearer-cli"
           tar --no-same-owner -xzf "$archive" -C "$RUNNER_TEMP/bearer-cli"
           test -x "$RUNNER_TEMP/bearer-cli/bearer"
