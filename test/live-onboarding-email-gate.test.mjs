@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
+import { isMatchingPasswordGrant } from '../scripts/live-auth-provider-proof.mjs';
 
 const root = process.cwd();
 const specPath = path.join(root, 'e2e/live-onboarding-email.spec.ts');
@@ -346,4 +347,44 @@ test('negative auth proof is account-write gated and requires provider email_not
   assert.match(step, /if: steps\.opt_in\.outputs\.enabled == 'true'/);
   assert.match(step, /LIVE_ONBOARDING_PHASE: unverified/);
   assert.doesNotMatch(step, /SUPABASE_SERVICE_ROLE_KEY|sb_secret_|service_role/);
+});
+
+
+test('returning sign-in requires a matching provider password grant before navigation proof', () => {
+  const source = readText(specPath);
+  const helper = source.slice(source.indexOf('async function signInTeen('), source.indexOf('\ntest.describe('));
+  assert.match(helper, /page\.waitForResponse\(/);
+  assert.match(helper, /grant_type/);
+  assert.match(helper, /isMatchingPasswordGrant\(response\.status\(\), providerBody, liveEmail\)/);
+  assert.ok(helper.indexOf('isMatchingPasswordGrant(response.status()') < helper.indexOf('not.toHaveURL'));
+  assert.doesNotMatch(helper, /attachPageState\([^\n]*providerBody/);
+});
+
+test("accepts a successful grant for the controlled identity", () => {
+  assert.equal(isMatchingPasswordGrant(200, {"access_token":"synthetic-only","user":{"id":"fixture-id","email":"fixture@example.test"}}, "fixture@example.test"), true);
+});
+test("rejects a denied grant", () => {
+  assert.equal(isMatchingPasswordGrant(401, {"access_token":"synthetic-only","user":{"id":"fixture-id","email":"fixture@example.test"}}, "fixture@example.test"), false);
+});
+test("rejects redirect-only or malformed responses", () => {
+  assert.equal(isMatchingPasswordGrant(200, {}, "fixture@example.test"), false);
+});
+test("rejects a different account", () => {
+  assert.equal(isMatchingPasswordGrant(200, {"access_token":"synthetic-only","user":{"id":"fixture-id","email":"other@example.test"}}, "fixture@example.test"), false);
+});
+test("rejects a missing access token", () => {
+  assert.equal(isMatchingPasswordGrant(200, {"user":{"id":"fixture-id","email":"fixture@example.test"}}, "fixture@example.test"), false);
+});
+test("rejects an anonymous identity", () => {
+  assert.equal(isMatchingPasswordGrant(200, {"access_token":"synthetic-only","user":{"id":"fixture-id","email":"fixture@example.test","is_anonymous":true}}, "fixture@example.test"), false);
+});
+test("rejects a missing fixture identity", () => {
+  assert.equal(isMatchingPasswordGrant(200, {"access_token":"synthetic-only","user":{"id":"fixture-id","email":"fixture@example.test"}}, ""), false);
+});
+
+test('live auth artifacts do not retain credential-bearing browser traces', () => {
+  const config = readText(liveConfigPath);
+  assert.match(config, /trace: 'off'/);
+  assert.match(config, /screenshot: 'off'/);
+  assert.match(config, /video: 'off'/);
 });

@@ -28,6 +28,7 @@ on:
       - 'supabase/migrations/20260919190800_teen_age_assurance_authority.sql'
       - 'supabase/migrations/20260919191000_bip_jr_managed_child_profiles.sql'
       - 'scripts/live-signup-mailbox.mjs'
+      - 'scripts/live-auth-provider-proof.mjs'
       - 'test/live-onboarding-email-gate.test.mjs'
       - 'test/family-account-authority.test.mjs'
       - 'test/humane-retention-loops.test.mjs'

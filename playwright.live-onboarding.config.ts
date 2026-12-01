@@ -23,7 +23,10 @@ export default defineConfig({
     : [['html'], [controlRoomSkipReporter]],
   use: {
     baseURL: BASE_URL,
-    trace: 'retain-on-failure',
+    // Live fixture requests contain credentials; do not retain network traces.
+    trace: 'off',
+    screenshot: 'off',
+    video: 'off',
   },
   projects: [
     {
