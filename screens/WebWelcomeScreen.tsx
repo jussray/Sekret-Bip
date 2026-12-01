@@ -348,10 +348,10 @@ export function WebWelcomeScreen({
         nextAudience: 'teen' as WelcomeAudience,
       }
     : {
-        eyebrow: 'PUBLIC PREVIEW',
-        title: 'Your people.\nYour peace.',
-        lead: 'A safe little world where kids, teens, and parents can stay close—without losing their own space.',
-        subtitle: 'Come on in.',
+        eyebrow: 'YOUR PEOPLE. YOUR PEACE.',
+        title: 'Come on in.',
+        lead: 'A safe little world where teens and parents can stay close—without losing their own space.',
+        subtitle: 'stay awhile.',
         hero: CANON_FAMILY_POSTER_IMAGE,
         heroLabel: 'Approved Se’kret Bip Family scrapbook: Sy, Night, Suhana, Ja, and Cloud in that order',
         cues: [
@@ -360,7 +360,7 @@ export function WebWelcomeScreen({
           { symbol: '✦', label: 'keep your space' },
         ],
         cueLabel: "Se'kret Bip world cues: start quiet, stay close, keep your space",
-        note: 'YOUR PEOPLE. YOUR PEACE.',
+        note: 'MAKE IT YOURS.',
         enterText: 'Enter Se’kret Bip',
         enterLabel: "Se'kret Bip teen welcome — continue to age setup",
         switchText: 'Looking for Bip Jr. + Family? →',

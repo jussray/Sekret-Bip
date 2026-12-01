@@ -23,7 +23,7 @@ export default defineConfig({
     : [['html'], [controlRoomSkipReporter]],
   use: {
     baseURL: BASE_URL,
-    // Live fixture requests contain credentials; do not retain network traces.
+    // Live auth journeys contain credentials; never capture replayable private traces.
     trace: 'off',
     screenshot: 'off',
     video: 'off',
