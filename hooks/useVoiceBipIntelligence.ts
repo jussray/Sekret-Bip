@@ -40,12 +40,13 @@ export function useVoiceBipIntelligence({
     // memory service keeps bounded metadata/patterns, not the raw transcript.
     if (side === 'teen' && result.transcript.status === 'available' && result.transcript.text) {
       const transcriptId = result.transcript.id;
+      const transcriptText = result.transcript.text;
       memoryPersistence = (async () => {
         await updateSekretMemory({
           selectedSekret: avatarKey,
           journalEntries: [{
             id: transcriptId,
-            text: result.transcript.text,
+            text: transcriptText,
             mood,
             date: result.transcript.capturedAt,
           }],
