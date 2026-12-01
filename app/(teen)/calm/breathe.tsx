@@ -17,7 +17,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { emitEvent } from '../../../src/features/activity/events';
 
 // ── Breathing patterns ────────────────────────────────────────────────────────
@@ -78,9 +78,11 @@ const PHASE_COLORS: Record<BreathPhase, string> = {
 
 // ── Component ─────────────────────────────────────────────────────────────────
 export default function BreatheScreen() {
-  const [patternKey, setPatternKey]   = useState<string>('box');
+  const { preset } = useLocalSearchParams<{ preset?: string }>();
+  const initialPattern = preset === 'belly' ? 'belly' : 'box';
+  const [patternKey, setPatternKey]   = useState<string>(initialPattern);
   const [stepIdx,    setStepIdx]      = useState(0);
-  const [counter,    setCounter]      = useState(4);
+  const [counter,    setCounter]      = useState(PATTERNS[initialPattern].steps[0].count);
   const [running,    setRunning]      = useState(false);
   const [reminderSet, setReminderSet] = useState(false);
   const [showNudge,   setShowNudge]   = useState(false);
@@ -195,8 +197,12 @@ export default function BreatheScreen() {
     try {
       // expo-notifications dynamic import to avoid crash if not configured
       const Notifications = await import('expo-notifications');
-      const { status } = await Notifications.requestPermissionsAsync();
-      if (status !== 'granted') {
+      const permissions = await Notifications.requestPermissionsAsync();
+      const allowed =
+        permissions.granted ||
+        permissions.ios?.status ===
+          Notifications.IosAuthorizationStatus.PROVISIONAL;
+      if (!allowed) {
         Alert.alert('Permission needed', 'Enable notifications in settings to get breathing reminders. 💜');
         return;
       }
@@ -207,13 +213,17 @@ export default function BreatheScreen() {
           body: "Take a moment. Open Bip for a gentle breathing session.",
           sound: true,
         },
-        trigger: { seconds: 60 * 60, repeats: true } as any,
+        trigger: {
+          type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
+          seconds: 60 * 60,
+          repeats: true,
+        },
       });
       setReminderSet(true);
       Alert.alert('Reminder set 💜', 'You\'ll get a gentle nudge every hour to breathe.');
-    } catch (error) {
+    } catch {
       setReminderSet(false);
-      console.warn('Failed to schedule breathing reminder', error);
+      console.warn('BREATHE_REMINDER_SCHEDULE_FAILED');
       Alert.alert(
         'Reminder not set',
         'We could not schedule the reminder. Check notification settings and try again.'

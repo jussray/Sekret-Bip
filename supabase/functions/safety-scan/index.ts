@@ -157,7 +157,7 @@ async function notifyParentIfLinked(
     .eq('id', alertId);
 
   // Deliberately content-free. Actual delivery remains separate work.
-  console.log('SAFETY_SCAN_PARENT_NOTIFY_QUEUED');
+  console.log(`[safety-scan] public-source parent notify queued severity=${severity}`);
 }
 
 Deno.serve(async (req: Request) => {
@@ -229,7 +229,7 @@ Deno.serve(async (req: Request) => {
     .single();
 
   if (alertError || !alert) {
-    console.error('SAFETY_SCAN_ALERT_INSERT_FAILED');
+    console.error('[safety-scan] public-source alert insert failed');
     return new Response('db error', { status: 500 });
   }
 
