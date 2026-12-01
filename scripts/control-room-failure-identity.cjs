@@ -1,3 +1,4 @@
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- This shared helper is loaded synchronously by the CommonJS verifier.
 const { createHash } = require('node:crypto');
 
 const INCIDENT_CONTRACT = 'juss-v10/test-failure-incident@v1';

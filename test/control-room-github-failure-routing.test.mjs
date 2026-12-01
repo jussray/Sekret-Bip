@@ -143,6 +143,8 @@ test('GitHub failure reports retain exact PR, branch, head, workflow, run, and p
   assert.match(scanner, /main_push_failure_count/);
   assert.match(scanner, /failureReceipts/);
   assert.match(scanner, /receipt_count/);
+  assert.match(scanner, /console\.log\('CONTROL_ROOM_GITHUB_FAILURE_REPORT_WRITTEN'\)/);
+  assert.doesNotMatch(scanner, /console\.log\(JSON\.stringify/);
   assert.match(scanner, /incident_fingerprint/);
   assert.match(scanner, /proof_cookie/);
 });

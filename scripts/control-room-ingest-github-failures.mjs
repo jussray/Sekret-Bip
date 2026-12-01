@@ -452,14 +452,4 @@ const report = {
 };
 
 fs.writeFileSync(reportPath, `${JSON.stringify(report, null, 2)}\n`);
-console.log(JSON.stringify({
-  report_path: path.relative(root, reportPath),
-  mode: report.mode,
-  failure_count: report.failure_count,
-  receipt_count: report.receipt_count,
-  pull_request_failure_count: report.pull_request_failure_count,
-  main_push_failure_count: report.main_push_failure_count,
-  infrastructure_failure_count: report.infrastructure_failure_count,
-  code_failure_count: report.code_failure_count,
-  ingested_count: report.ingested_count,
-}, null, 2));
+console.log('CONTROL_ROOM_GITHUB_FAILURE_REPORT_WRITTEN');
