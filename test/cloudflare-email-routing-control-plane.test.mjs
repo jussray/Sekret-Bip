@@ -128,20 +128,23 @@ test('email routing workflow is manual, secrets-backed, token-type-aware, and re
   assert.doesNotMatch(reconciler, /method:\s*['"]DELETE['"]/);
 });
 
-test('Cloudflare email routing never logs the full destination inbox', async () => {
+test('Cloudflare email routing emits only fixed plan status, never destination data', async () => {
   assert.equal(maskEmail('private.founder@example.com'), 'p***@example.com');
   assert.equal(maskEmail(''), '[redacted]');
   assert.equal(maskEmail('not-an-email'), '[redacted]');
 
-  const lines = [];
-  const original = console.log;
-  console.log = (...args) => lines.push(args.join(' '));
+  let output = '';
+  const originalWrite = process.stdout.write;
+  process.stdout.write = ((chunk, ...args) => {
+    output += String(chunk);
+    return true;
+  });
   try {
     await main([], { BIP_EMAIL_DESTINATION: 'private.founder@example.com' });
   } finally {
-    console.log = original;
+    process.stdout.write = originalWrite;
   }
-  const output = lines.join('\n');
+  assert.equal(output, 'CLOUDFLARE_EMAIL_ROUTING_PLAN\n');
   assert.equal(output.includes('private.founder@example.com'), false);
-  assert.match(output, /p\*\*\*@example\.com/);
+  assert.equal(output.includes('p***@example.com'), false);
 });
