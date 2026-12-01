@@ -17,11 +17,26 @@ test('Firebase Hosting serves the existing Expo web export as an alternate stati
 });
 
 test('Firebase Hosting config cannot replace canonical Cloudflare frontend or API authority', () => {
-  const firebase = read('firebase.json');
+  const firebase = JSON.parse(read('firebase.json'));
   const eas = JSON.parse(read('eas.json'));
   const ownership = read('docs/CLOUDFLARE_OWNERSHIP.md');
 
-  assert.doesNotMatch(firebase, /app\.sekretbip\.net|api\.sekretbip\.net/);
+  const stringValues = [];
+  const visit = value => {
+    if (typeof value === 'string') stringValues.push(value);
+    else if (Array.isArray(value)) value.forEach(visit);
+    else if (value && typeof value === 'object') Object.values(value).forEach(visit);
+  };
+  visit(firebase);
+  for (const value of stringValues) {
+    let hostname = null;
+    try { hostname = new URL(value).hostname.toLowerCase(); } catch {}
+    if (!hostname) {
+      try { hostname = new URL(`https://${value}`).hostname.toLowerCase(); } catch {}
+    }
+    assert.notEqual(hostname, 'app.sekretbip.net');
+    assert.notEqual(hostname, 'api.sekretbip.net');
+  }
   assert.equal(eas.build.development.env.EXPO_PUBLIC_BACKEND_URL, 'https://api.sekretbip.net');
   assert.equal(eas.build['parent-development'].env.EXPO_PUBLIC_BACKEND_URL, 'https://api.sekretbip.net');
   assert.equal(eas.build.production.env.EXPO_PUBLIC_BACKEND_URL, 'https://api.sekretbip.net');

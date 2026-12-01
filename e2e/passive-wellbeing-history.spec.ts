@@ -8,6 +8,9 @@ async function seedPrivateActivity(page: Page) {
   await page.addInitScript(({ memoryKey, dismissedKey }) => {
     window.localStorage.setItem('userSide', 'teen');
     window.localStorage.setItem('selectedSekret', 'raylene');
+    // addInitScript runs again on reload. Seed the fixture only once so a
+    // dismissal written by the UI survives navigation/reload like real storage.
+    if (window.localStorage.getItem(memoryKey) !== null) return;
     window.localStorage.removeItem(dismissedKey);
     window.localStorage.setItem(memoryKey, JSON.stringify({
       moodHistory: [
