@@ -183,7 +183,7 @@ async function completeReceipt(admin: SupabaseClient, requestId: string): Promis
     .eq('status', 'processing');
 
   if (error) {
-    console.error('[account-delete] receipt completion failed:', error.message);
+    console.error('ACCOUNT_DELETE_RECEIPT_COMPLETION_FAILED');
     return false;
   }
   return true;
