@@ -170,54 +170,48 @@ for (const variant of VARIANTS) {
   }
 }
 
-test('reduced motion is still from the first rendered hero frame', async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.addInitScript(() => {
-    const samples: Array<{ top: number; left: number; width: number; height: number }> = [];
-    Object.defineProperty(window, '__sekretReducedMotionSamples', {
-      configurable: true,
-      value: samples,
-    });
+for (const { audience, motionTarget } of [
+  { audience: 'teen', motionTarget: 'family-portrait-cloud' },
+  { audience: 'bip-jr', motionTarget: 'web-welcome-hero-motion' },
+] as const) {
+  test(`reduced motion is still from the first rendered ${audience} motion target frame`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.addInitScript((target) => {
+      const samples: Array<{ top: number; left: number; width: number; height: number }> = [];
+      Object.defineProperty(window, '__sekretReducedMotionSamples', { configurable: true, value: samples });
 
-    const capture = () => {
-      const hero = document.querySelector('[data-testid="web-welcome-hero-motion"]');
-      if (hero instanceof HTMLElement) {
-        const rect = hero.getBoundingClientRect();
-        samples.push({
-          top: rect.top,
-          left: rect.left,
-          width: rect.width,
-          height: rect.height,
-        });
-      }
+      const capture = () => {
+        const hero = document.querySelector('[data-testid="' + target + '"]');
+        if (hero instanceof HTMLElement) {
+          const rect = hero.getBoundingClientRect();
+          samples.push({ top: rect.top, left: rect.left, width: rect.width, height: rect.height });
+        }
+        window.requestAnimationFrame(capture);
+      };
       window.requestAnimationFrame(capture);
-    };
+    }, motionTarget);
 
-    window.requestAnimationFrame(capture);
-  });
-
-  await page.goto('/?bipDevAudience=teen', { waitUntil: 'networkidle' });
-  await expect(page.getByTestId('web-welcome-hero-motion')).toBeVisible();
-  await page.waitForTimeout(400);
-
-  const samples = await page.evaluate(() => (
-    window as typeof window & {
-      __sekretReducedMotionSamples?: Array<{
-        top: number;
-        left: number;
-        width: number;
-        height: number;
-      }>;
+    await page.goto('/?bipDevAudience=' + audience, { waitUntil: 'networkidle' });
+    await expect(page.getByTestId(motionTarget)).toBeVisible();
+    if (audience === 'teen') {
+      await expect(page.getByTestId('family-composition').getByRole('button')).toHaveCount(10);
+    } else {
+      await expect(page.getByTestId('web-welcome-hero-bip-jr')).toBeVisible();
     }
-  ).__sekretReducedMotionSamples ?? []);
+    await page.waitForTimeout(400);
 
-  expect(samples.length).toBeGreaterThan(2);
-
-  for (const key of ['top', 'left', 'width', 'height'] as const) {
-    const values = samples.map(sample => sample[key]);
-    expect(Math.max(...values) - Math.min(...values)).toBeLessThanOrEqual(0.5);
-  }
-});
+    const samples = await page.evaluate(() => (
+      window as typeof window & {
+        __sekretReducedMotionSamples?: Array<{ top: number; left: number; width: number; height: number }>;
+      }
+    ).__sekretReducedMotionSamples ?? []);
+    expect(samples.length).toBeGreaterThan(2);
+    for (const key of ['top', 'left', 'width', 'height'] as const) {
+      const values = samples.map(sample => sample[key]);
+      expect(Math.max(...values) - Math.min(...values)).toBeLessThanOrEqual(0.5);
+    }
+  });
+}
 
 test('Teen entry preserves the teen onboarding path', async ({ page }) => {
   await page.goto('/?bipDevAudience=teen', { waitUntil: 'networkidle' });
