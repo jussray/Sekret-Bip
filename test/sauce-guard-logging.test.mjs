@@ -110,3 +110,12 @@ test('rejects structured console object dumps and computed dynamic log calls', (
     assert.equal(auditAddedDiff(diff, { [file]: source }).length, 0, source);
   }
 });
+
+test('safety scan logs fixed event codes without alert severity or provider details', () => {
+  const source = read('supabase/functions/safety-scan/index.ts');
+  assert.match(source, /console\.log\('SAFETY_SCAN_PARENT_NOTIFY_QUEUED'\)/);
+  assert.match(source, /console\.error\('SAFETY_SCAN_ALERT_INSERT_FAILED'\)/);
+  assert.doesNotMatch(source, /console\.log\(\`\[safety-scan\][^\`]*\$\{severity\}/);
+  assert.doesNotMatch(source, /console\.error\('\[safety-scan\] public-source alert insert failed'\)/);
+});
+
