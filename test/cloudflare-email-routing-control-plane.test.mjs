@@ -124,7 +124,9 @@ test('email routing workflow is manual, secrets-backed, token-type-aware, and re
   assert.match(reconciler, /DUPLICATE_SUPPORTED_ROUTES/);
   assert.match(reconciler, /CATCH_ALL_ENABLED/);
   assert.match(reconciler, /cloudflare-email-routing-evidence\.json/);
-  assert.match(reconciler, /catchAllDesired:\s*'disabled'/);
+  assert.match(reconciler, /CLOUDFLARE_EMAIL_ROUTING_PLAN/);
+  assert.match(reconciler, /assertCatchAllSafe\(preCatchAll\)/);
+  assert.match(reconciler, /assertCatchAllSafe\(finalCatchAll\)/);
   assert.doesNotMatch(reconciler, /method:\s*['"]DELETE['"]/);
 });
 
