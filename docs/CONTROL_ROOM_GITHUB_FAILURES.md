@@ -65,7 +65,15 @@ A separate `workflow_run` watcher inspects completed runs from:
 - Production Smoke;
 - Live Signup Proof;
 - Controlled Account Cloud Comfort Proof;
-- Owned Bip Signup Proof.
+- Owned Bip Signup Proof;
+- Verify Cloudflare Native Deployment;
+- Audit Cloudflare Zone Access Coverage;
+- Audit Cloudflare Worker and Pages Branch Authority;
+- Reconcile Cloudflare Workers Build Trigger;
+- Control Room Test Ledger;
+- Reconcile app.sekretbip.net Frontend Ownership.
+
+Provider authority and trigger receipts are for diagnosis, not permission to rotate credentials, change live configuration, or write code. A test-ledger failure can depend on other red checks; resolve the upstream failures, then rerun the exact-head ledger rather than weakening its gate.
 
 For non-success, non-skipped conclusions it preserves the existing failure route. Independently, every completed watched run is scanned for:
 

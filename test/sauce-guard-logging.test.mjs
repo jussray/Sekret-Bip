@@ -111,6 +111,27 @@ test('rejects structured console object dumps and computed dynamic log calls', (
   }
 });
 
+test('runtime UI error paths emit fixed event codes without raw private details', () => {
+  for (const [file, expected, leaked] of [
+    ['app/index.tsx', 'FRONT_DOOR_FOUNDER_LOOKUP_FAILED', /console\.warn\('Founder-status lookup failed during front-door routing',\s*error\)/],
+    ['app/(teen)/calm/breathe.tsx', 'BREATHE_REMINDER_SCHEDULE_FAILED', /console\.warn\('Failed to schedule breathing reminder',\s*error\)/],
+    ['components/SafeAsset.tsx', 'BIP_ASSET_LOAD_FAILED', /console\.warn\(`\[SafeAsset\]/],
+  ]) {
+    const source = read(file);
+    assert.ok(source.includes(`console.warn('${expected}')`), `${file}: fixed event`);
+    assert.doesNotMatch(source, leaked, `${file}: no raw source details in log`);
+  }
+});
+
+test('email routing operational events use fixed stdout codes without deployment identifiers', () => {
+  const source = read('scripts/reconcile-cloudflare-email-routing.mjs');
+  for (const event of ['ROUTE_CREATED', 'ROUTE_OK', 'ROUTE_REPAIRED', 'EMAIL_ROUTING_DNS_OK', 'EMAIL_ROUTING_DNS_ENABLED', 'EMAIL_ROUTING_RECONCILED']) {
+    assert.match(source, new RegExp("process\\.stdout\\.write\\(\\s*'" + event + "'\\s*\\)"));
+  }
+  assert.doesNotMatch(source, /ROUTE_(?:CREATED|OK|REPAIRED)[^'\n]*\$\{/);
+  assert.doesNotMatch(source, /EMAIL_ROUTING_RECONCILED[^'\n]*\$\{/);
+});
+
 test('safety scan logs fixed event codes without alert severity or provider details', () => {
   const source = read('supabase/functions/safety-scan/index.ts');
   assert.match(source, /console\.log\('SAFETY_SCAN_PARENT_NOTIFY_QUEUED'\)/);
@@ -118,4 +139,3 @@ test('safety scan logs fixed event codes without alert severity or provider deta
   assert.doesNotMatch(source, /console\.log\(\`\[safety-scan\][^\`]*\$\{severity\}/);
   assert.doesNotMatch(source, /console\.error\('\[safety-scan\] public-source alert insert failed'\)/);
 });
-

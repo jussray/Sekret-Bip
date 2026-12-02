@@ -237,3 +237,18 @@ test('historical failure and skip rehearsals fail closed without making healthy 
   assert.doesNotMatch(exactGate, /test -n "\$run_id"/);
   assert.doesNotMatch(exactGate, /test -n "\$head_sha"/);
 });
+
+test('post-merge provider and evidence failures enter the scan-only router', () => {
+  const watched = watcher.match(/workflows:\s*([\s\S]*?)\n\s*types:/)?.[1] || '';
+  for (const [file, name] of [
+    ['cloudflare-branch-authority', 'Audit Cloudflare Worker and Pages Branch Authority'],
+    ['cloudflare-workers-build-trigger', 'Reconcile Cloudflare Workers Build Trigger'],
+    ['control-room-test-ledger', 'Control Room Test Ledger'],
+  ]) {
+    assert.ok(read(`.github/workflows/${file}.yml`).split('\n').includes(`name: ${name}`));
+    assert.ok(watched.split('\n').some((line) => line.trim() === `- ${name}`), `Missing failure route: ${name}`);
+    assert.ok(docs.includes(name));
+  }
+  assert.match(watcher, /permissions:\s*\n\s*contents: read\s*\n\s*actions: read/);
+  assert.doesNotMatch(watcher, /CLOUDFLARE_.*TOKEN|CONTROL_ROOM_GITHUB_INGEST/);
+});
