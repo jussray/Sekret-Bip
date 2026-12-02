@@ -926,7 +926,8 @@ export default function TeenPagesRoute() {
       <View style={s.talkSection}>
         <Text style={s.talkTitle}>Talk to an AI companion</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.talkRail}>
-          {COMPANIONS.filter(c => c.id !== 'me').map(c => {
+          {PAGES_VISUAL_COMPANION_ORDER.filter(id => id !== 'me').map(id => {
+            const c = COMPANIONS.find(entry => entry.id === id)!;
             const unlocked = totalPoints >= COMPANION_UNLOCK_PTS[c.id];
             const label = c.name;
             return (
