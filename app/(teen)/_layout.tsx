@@ -72,8 +72,6 @@ function TeenTabs({
         <Tabs.Screen name="discover" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
         <Tabs.Screen name="profile" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
         <Tabs.Screen name="scrapbook-check-in" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
-        <Tabs.Screen name="chat/index" options={{ href: null }} />
-        <Tabs.Screen name="chat/[personalityId]" options={{ href: null }} />
         <Tabs.Screen name="bippin2" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
         <Tabs.Screen name="bippin2/womanhood" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
         <Tabs.Screen name="bippin2/manhood" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />

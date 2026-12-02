@@ -74,9 +74,16 @@ export default function DiscoverScreen() {
                 <TouchableOpacity
                   key={id}
                   style={[styles.companionCard, { borderColor: p.accentColor + '55', opacity: unlocked ? 1 : 0.45 }]}
-                  onPress={() => unlocked ? (id === 'oracle'
-                    ? router.push({ pathname: TEEN_ROUTES.pages, params: { companion: 'oracle' } } as never)
-                    : router.push(`/(teen)/chat/${id}` as any)) : undefined}
+                  accessibilityRole="button"
+                  accessibilityLabel={p.name}
+                  accessibilityHint={unlocked ? (id === 'oracle' ? 'Open Pages' : 'Open companion chat') : `Unlocks at ${COMPANION_UNLOCK_PTS[id]} points`}
+                  accessibilityState={{ disabled: !unlocked }}
+                  disabled={!unlocked}
+                  onPress={() => {
+                    if (!unlocked) return;
+                    const pathname = id === 'oracle' ? TEEN_ROUTES.pages : TEEN_ROUTES.companionChat;
+                    router.push({ pathname, params: { companion: id } });
+                  }}
                   activeOpacity={unlocked ? 0.8 : 1}
                 >
                   <View style={[styles.companionGlow, { backgroundColor: p.accentColor + '1a' }]} />
