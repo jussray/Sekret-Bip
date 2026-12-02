@@ -15,7 +15,7 @@ on:
       - app/(teen)/circle/**
       - src/features/circle/**
       - supabase/migrations/**circle*.sql
-      - supabase/migrations/20261018012500_block_open_bip_author.sql
+      - supabase/migrations/20261202190500_block_open_bip_author.sql
       - public/support/**
       - public/account-deletion/**
       - test/open-bip-*.test.mjs
@@ -34,7 +34,7 @@ on:
       - app/(teen)/circle/**
       - src/features/circle/**
       - supabase/migrations/**circle*.sql
-      - supabase/migrations/20261018012500_block_open_bip_author.sql
+      - supabase/migrations/20261202190500_block_open_bip_author.sql
       - public/support/**
       - public/account-deletion/**
       - test/open-bip-*.test.mjs
