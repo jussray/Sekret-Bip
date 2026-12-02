@@ -1,0 +1,66 @@
+name: Bip release-gate rehearsal
+on:
+  push:
+    branches: [rehearsal/bip-1299-release-gates-20261202]
+permissions:
+  contents: read
+concurrency:
+  group: bip-release-gate-rehearsal-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  EXPECTED_HEAD_SHA: ${{ github.sha }}
+  EXPECTED_BASE_SHA: e9d05eafd7703e1351c3b99145a32094216be5cb
+jobs:
+  contract:
+    name: Rehearsal source contract / ${{ matrix.lane }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [front-door, provider-topology, access-routes, deployment-impact, smoke-contract]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ env.EXPECTED_HEAD_SHA }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: node --test test/release-gate-rehearsal.test.mjs
+      - name: Execute exact-head source contract
+        env:
+          LANE: ${{ matrix.lane }}
+        run: node scripts/release-gate-rehearsal.mjs "$LANE" "$EXPECTED_HEAD_SHA" "$EXPECTED_BASE_SHA"
+  regression:
+    name: Rehearsal repository regression
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ env.EXPECTED_HEAD_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+          cache: npm
+      - run: test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD_SHA"
+      - run: npm ci
+      - run: npm test
+  result:
+    name: Rehearsal source-contract verdict (not production proof)
+    runs-on: ubuntu-22.04
+    needs: [contract, regression]
+    if: always()
+    steps:
+      - env:
+          CONTRACT: ${{ needs.contract.result }}
+          REGRESSION: ${{ needs.regression.result }}
+        run: |
+          set -eu
+          test "$CONTRACT" = success
+          test "$REGRESSION" = success
