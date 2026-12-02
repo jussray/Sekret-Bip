@@ -144,7 +144,10 @@ for (const variant of VARIANTS) {
       await expect(page.getByTestId('web-welcome-shell')).toBeVisible();
       await expect(page.getByTestId('web-welcome-living-world')).toBeVisible();
       await expect(page.getByTestId(variant.heroTestId)).toBeVisible();
-      await expect(page.getByText(variant.identityText, { exact: true })).toBeVisible();
+      await expect(page.getByText(
+        viewport.name === 'mobile' && variant.name === 'teen' ? 'Your Se’kret Bip Family' : variant.identityText,
+        { exact: true },
+      )).toBeVisible();
       await expect(page.getByRole('button', { name: variant.enterName, exact: true })).toBeVisible();
       await expect(page.getByTestId('web-welcome-bottom-nav')).toHaveCount(0);
       await expect(page.getByText('Night · Suhana · Sy', { exact: true })).toHaveCount(0);
@@ -167,54 +170,48 @@ for (const variant of VARIANTS) {
   }
 }
 
-test('reduced motion is still from the first rendered hero frame', async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.addInitScript(() => {
-    const samples: Array<{ top: number; left: number; width: number; height: number }> = [];
-    Object.defineProperty(window, '__sekretReducedMotionSamples', {
-      configurable: true,
-      value: samples,
-    });
+for (const { audience, motionTarget } of [
+  { audience: 'teen', motionTarget: 'family-portrait-cloud' },
+  { audience: 'bip-jr', motionTarget: 'web-welcome-hero-motion' },
+] as const) {
+  test(`reduced motion is still from the first rendered ${audience} motion target frame`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.addInitScript((target) => {
+      const samples: Array<{ top: number; left: number; width: number; height: number }> = [];
+      Object.defineProperty(window, '__sekretReducedMotionSamples', { configurable: true, value: samples });
 
-    const capture = () => {
-      const hero = document.querySelector('[data-testid="web-welcome-hero-motion"]');
-      if (hero instanceof HTMLElement) {
-        const rect = hero.getBoundingClientRect();
-        samples.push({
-          top: rect.top,
-          left: rect.left,
-          width: rect.width,
-          height: rect.height,
-        });
-      }
+      const capture = () => {
+        const hero = document.querySelector('[data-testid="' + target + '"]');
+        if (hero instanceof HTMLElement) {
+          const rect = hero.getBoundingClientRect();
+          samples.push({ top: rect.top, left: rect.left, width: rect.width, height: rect.height });
+        }
+        window.requestAnimationFrame(capture);
+      };
       window.requestAnimationFrame(capture);
-    };
+    }, motionTarget);
 
-    window.requestAnimationFrame(capture);
-  });
-
-  await page.goto('/?bipDevAudience=teen', { waitUntil: 'networkidle' });
-  await expect(page.getByTestId('web-welcome-hero-motion')).toBeVisible();
-  await page.waitForTimeout(400);
-
-  const samples = await page.evaluate(() => (
-    window as typeof window & {
-      __sekretReducedMotionSamples?: Array<{
-        top: number;
-        left: number;
-        width: number;
-        height: number;
-      }>;
+    await page.goto('/?bipDevAudience=' + audience, { waitUntil: 'networkidle' });
+    await expect(page.getByTestId(motionTarget)).toBeVisible();
+    if (audience === 'teen') {
+      await expect(page.getByTestId('family-composition').getByRole('button')).toHaveCount(10);
+    } else {
+      await expect(page.getByTestId('web-welcome-hero-bip-jr')).toBeVisible();
     }
-  ).__sekretReducedMotionSamples ?? []);
+    await page.waitForTimeout(400);
 
-  expect(samples.length).toBeGreaterThan(2);
-
-  for (const key of ['top', 'left', 'width', 'height'] as const) {
-    const values = samples.map(sample => sample[key]);
-    expect(Math.max(...values) - Math.min(...values)).toBeLessThanOrEqual(0.5);
-  }
-});
+    const samples = await page.evaluate(() => (
+      window as typeof window & {
+        __sekretReducedMotionSamples?: Array<{ top: number; left: number; width: number; height: number }>;
+      }
+    ).__sekretReducedMotionSamples ?? []);
+    expect(samples.length).toBeGreaterThan(2);
+    for (const key of ['top', 'left', 'width', 'height'] as const) {
+      const values = samples.map(sample => sample[key]);
+      expect(Math.max(...values) - Math.min(...values)).toBeLessThanOrEqual(0.5);
+    }
+  });
+}
 
 test('Teen entry preserves the teen onboarding path', async ({ page }) => {
   await page.goto('/?bipDevAudience=teen', { waitUntil: 'networkidle' });
@@ -252,7 +249,7 @@ test('Pages renders the scrapbook home and keeps companion conversation and the 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/pages?bipDevSide=teen', { waitUntil: 'domcontentloaded' });
 
-  await expect(page.getByText("Se'kret Pages ♡", { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText('Se’kret Pages ♡', { exact: true })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText('your thoughts live here ♡', { exact: true })).toBeVisible();
   await expect(page.getByText('Dear me…', { exact: true })).toBeVisible();
   for (const action of ['Photo', 'Voice Bip', 'Write', 'Stickers', 'Video', 'Make a Page', 'See all pages']) {
@@ -349,7 +346,7 @@ test('Founder Visual Truth: Teen first-five-minute packet', async ({ page }, tes
     currentStage = '01-teen-welcome';
     await page.goto('/?bipDevAudience=teen', { waitUntil: 'domcontentloaded' });
     await expect(page.getByTestId('web-welcome-shell')).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByText('YOUR PEOPLE. YOUR PEACE.', { exact: true })).toBeVisible();
+    await expect(page.getByText('Your Se’kret Bip Family', { exact: true })).toBeVisible();
     await expectNoDocumentHorizontalOverflow(page);
     await capture('01-teen-welcome');
 
