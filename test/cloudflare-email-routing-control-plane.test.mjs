@@ -137,7 +137,7 @@ test('Cloudflare email routing emits only fixed plan status, never destination d
 
   let output = '';
   const originalWrite = process.stdout.write;
-  process.stdout.write = ((chunk, ...args) => {
+  process.stdout.write = ((chunk) => {
     output += String(chunk);
     return true;
   });
