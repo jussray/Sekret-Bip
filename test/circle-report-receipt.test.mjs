@@ -97,3 +97,24 @@ test('canonical callback rejects unconfirmed IDs and keeps failed reports retrya
   assert.deepEqual(h.hidden(), []);
   assert.equal(h.alerts.at(-1), 'Report not sent');
 });
+
+test('confirmed custom report uses the original identifier and hides only after acceptance', async () => {
+  const id = 'server-confirmed-post';
+  const accepted = harness({ ids: [id], useCallback: true });
+  accepted.handleReport(id);
+  assert.deepEqual(accepted.hidden(), []);
+  await accepted.confirm();
+  assert.deepEqual(accepted.calls, [[id]]);
+  assert.deepEqual(accepted.hidden(), [id]);
+  for (const options of [{ result: false }, { rejects: true }]) {
+    const denied = harness({ ids: [id], useCallback: true, ...options });
+    denied.handleReport(id);
+    await denied.confirm();
+    assert.deepEqual(denied.hidden(), []);
+    assert.equal(denied.alerts.at(-1), 'Report not sent');
+  }
+  const unknown = harness({ ids: [], useCallback: true });
+  unknown.handleReport(id);
+  assert.deepEqual(unknown.calls, []);
+  assert.equal(unknown.alerts.at(-1), 'Report unavailable');
+});
