@@ -12,7 +12,9 @@ test('Pages offers the five companion choices with the existing points gate', ()
   for (const id of ['raylene', 'rylane', 'cloud', 'night', 'oracle']) {
     assert.match(pages, new RegExp("id: '"+id+"'"));
   }
-  assert.match(pages, /COMPANIONS\.filter\(c => c\.id !== 'me'\)\.map/);
+  assert.match(pages, /PAGES_VISUAL_COMPANION_ORDER\.filter\(id => id !== 'me'\)\.map\(id =>/);
+  assert.match(pages, /const PAGES_VISUAL_COMPANION_ORDER: CompanionId\[\] = \['rylane', 'raylene', 'cloud', 'night', 'oracle', 'me'\]/);
+  assert.match(pages, /const c = COMPANIONS\.find\(entry => entry\.id === id\)!;/);
   assert.match(pages, /\{ id: 'oracle',\s+name: 'Ja'/);
   assert.match(pages, /totalPoints >= COMPANION_UNLOCK_PTS\[c\.id\]/);
   assert.match(pages, /disabled=\{!unlocked\}/);
