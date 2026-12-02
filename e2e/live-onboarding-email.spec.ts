@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { isMatchingPasswordGrant } from '../scripts/live-auth-provider-proof.mjs';
 
 const liveEmail = process.env.LIVE_ONBOARDING_EMAIL?.trim();
 const livePassword = process.env.LIVE_ONBOARDING_PASSWORD?.trim() || 'PlaywrightOnly-123!';
@@ -64,7 +65,25 @@ async function signInTeen(page: Page) {
   await page.getByPlaceholder('Email address').fill(liveEmail!);
   await page.getByPlaceholder('Password').fill(livePassword);
 
-  await page.getByRole('button', { name: /log in/i }).click();
+  const [response] = await Promise.all([
+    page.waitForResponse((candidate) => {
+      try {
+        const url = new URL(candidate.url());
+        return url.protocol === 'https:'
+          && url.hostname.endsWith('.supabase.co')
+          && url.pathname === '/auth/v1/token'
+          && url.searchParams.get('grant_type') === 'password'
+          && candidate.request().method() === 'POST';
+      } catch {
+        return false;
+      }
+    }, { timeout: 45_000 }),
+    page.getByRole('button', { name: /log in/i }).click(),
+  ]);
+  const providerBody: unknown = await response.json().catch(() => null);
+  // Use a boolean assertion so a failed test cannot print a session token.
+  expect(isMatchingPasswordGrant(response.status(), providerBody, liveEmail),
+    'Expected a successful password grant for the controlled fixture identity').toBe(true);
   await page.waitForLoadState('networkidle', { timeout: 45_000 }).catch(() => null);
 
   const alert = page.getByRole('alert');
@@ -94,8 +113,8 @@ test.describe('live onboarding email smoke', () => {
 
     await page.goto('/signup?side=teen');
     await expect(page.getByText('How old are you?')).toBeVisible({ timeout: 30_000 });
-    await page.getByRole('button', { name: /13\s*[–-]\s*15 Teen mode starts/i }).click();
-    await page.getByRole('button', { name: /Continue with teen setup/i }).click();
+    await page.getByRole('button', { name: /13\s*[–-]\s*15/i }).click();
+    await page.getByRole('button', { name: /Continue to sign up/i }).click();
     await page.getByPlaceholder('Email address').fill('readiness-only@example.invalid');
     await page.getByPlaceholder('Password (8+ characters)').fill('PlaywrightOnly-123!');
     await page.getByPlaceholder('Confirm password').fill('PlaywrightOnly-123!');
@@ -158,8 +177,8 @@ test.describe('live onboarding email smoke', () => {
 
     await page.goto('/signup?side=teen');
     await expect(page.getByText('How old are you?')).toBeVisible({ timeout: 30_000 });
-    await page.getByRole('button', { name: /13\s*[–-]\s*15 Teen mode starts/i }).click();
-    await page.getByRole('button', { name: /Continue with teen setup/i }).click();
+    await page.getByRole('button', { name: /13\s*[–-]\s*15/i }).click();
+    await page.getByRole('button', { name: /Continue to sign up/i }).click();
     await page.getByPlaceholder('Email address').fill(liveEmail!);
     await page.getByPlaceholder('Password (8+ characters)').fill(livePassword);
     await page.getByPlaceholder('Confirm password').fill(livePassword);
@@ -290,9 +309,9 @@ test.describe('live onboarding email smoke', () => {
         await signInTeen(page);
         signedIn = true;
         await attachPageState(page, 'returning-teen-sign-in', {
-          email: liveEmail,
           phase,
           attempt,
+          providerIdentityMatched: true,
           checkpoint: 'authenticated_returning_user',
         });
         break;
