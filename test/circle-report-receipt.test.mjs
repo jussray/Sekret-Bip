@@ -7,7 +7,7 @@ const source = fs.readFileSync('screens/ParentCircleScreen.tsx', 'utf8');
 const handler = source.match(/  function handleReport\(postId: string \| number\) \{[\s\S]*?\n  \}/)?.[0];
 assert.ok(handler, 'screen report handler must exist');
 
-function harness({ ids = ['1'], result = true, rejects = false } = {}) {
+function harness({ ids = ['1'], result = true, rejects = false, customReporter = false } = {}) {
   const alerts = [];
   const calls = [];
   const warnings = [];
@@ -20,6 +20,7 @@ function harness({ ids = ['1'], result = true, rejects = false } = {}) {
       Alert: { alert(title, _body, buttons) { alerts.push(title); if (buttons) actions = buttons; } },
       reportablePostIds: new Set(ids),
       pendingReports,
+      onReportPost: customReporter ? async (...args) => { calls.push(args); if (rejects) throw new Error('synthetic'); return result; } : undefined,
       reportPost: async (...args) => { calls.push(args); if (rejects) throw new Error('synthetic'); return result; },
       setReportedIds: update => { hidden = update(hidden); },
       console: { warn: (...args) => warnings.push(args) },
@@ -68,4 +69,26 @@ test('legacy Circle does not pretend to report or block users', () => {
   const legacy = fs.readFileSync('screens/CircleScreen.tsx', 'utf8');
   assert.doesNotMatch(legacy, /Report sent|This account has been blocked/);
   assert.match(legacy, /Reporting unavailable here/);
+});
+
+
+test('confirmed custom report uses the original identifier and hides only after acceptance', async () => {
+  const id = 'server-confirmed-post';
+  const accepted = harness({ ids: [id], customReporter: true });
+  accepted.handleReport(id);
+  assert.deepEqual(accepted.hidden(), []);
+  await accepted.confirm();
+  assert.deepEqual(accepted.calls, [[id]]);
+  assert.deepEqual(accepted.hidden(), [id]);
+  for (const options of [{ result: false }, { rejects: true }]) {
+    const denied = harness({ ids: [id], customReporter: true, ...options });
+    denied.handleReport(id);
+    await denied.confirm();
+    assert.deepEqual(denied.hidden(), []);
+    assert.equal(denied.alerts.at(-1), 'Report not sent');
+  }
+  const unknown = harness({ ids: [], customReporter: true });
+  unknown.handleReport(id);
+  assert.deepEqual(unknown.calls, []);
+  assert.equal(unknown.alerts.at(-1), 'Report unavailable');
 });
