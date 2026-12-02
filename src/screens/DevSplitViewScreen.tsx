@@ -12,9 +12,12 @@ import {
 } from 'react-native';
 import { router } from 'expo-router';
 import { getCurrentFounderProfile, isFounderProfile, type FounderProfile } from '@/services/founderAudit';
-import { withDevSide } from '@/utils/devSplitPreviewUrl.mjs';
+import { withDevSide } from '@/utils/devSplitViewUrl';
 
 type PaneSide = 'teen' | 'parent';
+
+// Both panes retain the founder's same-origin session but are pinned to the
+// chosen side. URL validation prevents untrusted iframe or popup destinations.
 
 interface QuickLink {
   label: string;
@@ -101,7 +104,7 @@ function Pane({ side, initialPath }: { side: PaneSide; initialPath: string }) {
             <TouchableOpacity
               style={s.goBtn}
               onPress={() => {
-                if (typeof window !== 'undefined') window.open(withDevSide(path, side), '_blank');
+                if (typeof window !== 'undefined') window.open(withDevSide(path, side), '_blank', 'noopener,noreferrer');
               }}
             >
               <Text style={s.goBtnText}>↗</Text>
