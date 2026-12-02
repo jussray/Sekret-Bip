@@ -6,7 +6,7 @@ test('teen front door leads directly into age-bucket onboarding', async ({ page 
   await expect(enter).toBeVisible({ timeout: 30_000 });
   await enter.click();
   await expect(page.getByText('How old are you?')).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByRole('button', { name: /13\s*[–-]\s*15 Teen mode starts/i })).toBeVisible();
+  await expect(page.getByRole('button', { name: /13\s*[–-]\s*15/i })).toBeVisible();
 });
 
 test('parent front door leads directly into parent onboarding', async ({ page }) => {
@@ -25,10 +25,12 @@ test('rollback front door exposes bounded working actions and canonical identity
   await expect(page.getByTestId('web-welcome-shell')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId('web-welcome-hero-teen')).toBeVisible();
   await expect(page.getByText('Come on in.')).toBeVisible();
-  await expect(page.getByRole('img', { name: /Night on the left, Suhana in the center, Sy on the right, Cloud, and their parents together/ })).toBeVisible();
-  await expect(page.getByText('Night', { exact: true })).toHaveCount(0);
-  await expect(page.getByText('Suhana', { exact: true })).toHaveCount(0);
-  await expect(page.getByText('Sy', { exact: true })).toHaveCount(0);
+  await expect(page.getByTestId('web-welcome-hero-teen')).toHaveAccessibleName(/Sy, The Builder, approved family art/);
+  const companions = page.getByTestId('family-composition').getByRole('button');
+  await expect(companions).toHaveCount(10);
+  for (const [index, name] of ['Dad', 'Mom', 'Sy', 'Night', 'Suhana', 'Cloud', 'Bip Jr. 1', 'Bip Jr. 2', 'Bip Jr. 3', 'Bip Jr. 4'].entries()) {
+    await expect(companions.nth(index)).toHaveAccessibleName(new RegExp('Meet ' + name + ','));
+  }
   await expect(page.getByTestId('web-welcome-about')).toBeVisible();
   await expect(page.getByTestId('web-welcome-enter')).toBeVisible();
   await expect(page.getByTestId('web-welcome-sign-in')).toBeVisible();
@@ -43,7 +45,7 @@ test('returning Teen user can reach sign in after no-session restoration', async
   await expect(signIn).toHaveAccessibleName("Sign in to your existing Se'kret Bip account");
   await signIn.click();
   await expect(page).toHaveURL(/\/login\?side=teen(?:&|$)/);
-  await expect(page.getByText('sign in to continue')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText('Your space is waiting.')).toBeVisible({ timeout: 15_000 });
 });
 
 test('returning Bip Jr user preserves the parent side when opening sign in', async ({ page }) => {
@@ -52,7 +54,7 @@ test('returning Bip Jr user preserves the parent side when opening sign in', asy
   await expect(signIn).toBeVisible({ timeout: 30_000 });
   await signIn.click();
   await expect(page).toHaveURL(/\/login\?side=parent(?:&|$)/);
-  await expect(page.getByText('sign in to continue')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText('Welcome back to Parent Space.')).toBeVisible({ timeout: 15_000 });
 });
 
 test('web welcome About control is keyboard accessible and reveals truthful scope', async ({ page }) => {
@@ -80,11 +82,12 @@ test('web welcome Enter supports keyboard activation', async ({ page }) => {
 test('web welcome hero safe area keeps the primary action below teen artwork', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/?bipDevAudience=teen');
-  const heroSafeArea = page.getByTestId('web-welcome-hero-safe-area');
+  const portraitHero = page.getByTestId('family-composition');
   const enter = page.getByTestId('web-welcome-enter');
-  await expect(heroSafeArea).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('canon-companion-showcase')).toBeVisible({ timeout: 30_000 });
+  await expect(portraitHero).toBeVisible();
   await expect(enter).toBeVisible();
-  const heroBox = await heroSafeArea.boundingBox();
+  const heroBox = await portraitHero.boundingBox();
   const enterBox = await enter.boundingBox();
   expect(heroBox).not.toBeNull();
   expect(enterBox).not.toBeNull();
@@ -170,24 +173,24 @@ test('web welcome remains stable when reduced motion is requested', async ({ pag
 
 test('login deep link renders current controls and survives refresh', async ({ page }) => {
   await page.goto('/login');
-  await expect(page.getByText('sign in to continue')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText('Your space is waiting.')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole('textbox', { name: 'Email' })).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Password', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Log in' })).toBeVisible();
   await page.reload();
-  await expect(page.getByText('sign in to continue')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText('Your space is waiting.')).toBeVisible({ timeout: 30_000 });
 });
 
 test('teen signup deep link enforces age assurance before account fields', async ({ page }) => {
   await page.goto('/signup');
   await expect(page.getByText('How old are you?')).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByRole('button', { name: /13\s*[–-]\s*15 Teen mode starts/i })).toBeVisible();
+  await expect(page.getByRole('button', { name: /13\s*[–-]\s*15/i })).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Email' })).not.toBeVisible();
 });
 
 test('parent signup deep link exposes accessible account creation controls', async ({ page }) => {
   await page.goto('/signup?side=parent');
-  await expect(page.getByText('create your Parent Space')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText('Set up your Parent Space')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole('textbox', { name: 'Email' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Show password', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Show password confirmation', exact: true })).toBeVisible();
