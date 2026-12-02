@@ -63,11 +63,11 @@ export const FOUNDER_PREVIEW_FEATURES: readonly FounderPreviewFeature[] = [
 
   // Teen companions and expression
   { key: 'companions', title: 'All Se’kret Companions', group: 'Teen · Companions', side: 'teen', status: 'live', detail: 'Suhana, Sy, Cloud, Night, and Ja are listed; Ja opens the existing guided Pages mode.', route: '/(teen)/discover' },
-  { key: 'companion-picker', title: 'Companion Picker', group: 'Teen · Companions', side: 'teen', status: 'live', detail: 'Choose a companion before entering chat.', route: '/(teen)/chat' },
-  { key: 'raylene-chat', title: 'Suhana Chat', group: 'Teen · Companions', side: 'teen', status: 'needs_setup', detail: 'Direct Suhana conversation. Complete AI replies require the configured Worker and model provider.', route: '/(teen)/chat/raylene' },
-  { key: 'rylane-chat', title: 'Sy Chat', group: 'Teen · Companions', side: 'teen', status: 'needs_setup', detail: 'Direct Sy conversation with preview point gating removed.', route: '/(teen)/chat/rylane' },
-  { key: 'cloud-chat', title: 'Cloud Chat', group: 'Teen · Companions', side: 'teen', status: 'needs_setup', detail: 'Direct Cloud conversation with preview point gating removed.', route: '/(teen)/chat/cloud' },
-  { key: 'night-chat', title: 'Night Chat', group: 'Teen · Companions', side: 'teen', status: 'needs_setup', detail: 'Direct Night conversation with preview point gating removed.', route: '/(teen)/chat/night' },
+  { key: 'companion-picker', title: 'Companion Picker', group: 'Teen · Companions', side: 'teen', status: 'live', detail: 'Choose a companion before entering chat.', route: '/(teen)/discover' },
+  { key: 'raylene-chat', title: 'Suhana Chat', group: 'Teen · Companions', side: 'teen', status: 'needs_setup', detail: 'Direct Suhana conversation. Complete AI replies require the configured Worker and model provider.', route: '/(teen)/companion-chat?companion=raylene' },
+  { key: 'rylane-chat', title: 'Sy Chat', group: 'Teen · Companions', side: 'teen', status: 'needs_setup', detail: 'Direct Sy conversation with preview point gating removed.', route: '/(teen)/companion-chat?companion=rylane' },
+  { key: 'cloud-chat', title: 'Cloud Chat', group: 'Teen · Companions', side: 'teen', status: 'needs_setup', detail: 'Direct Cloud conversation with preview point gating removed.', route: '/(teen)/companion-chat?companion=cloud' },
+  { key: 'night-chat', title: 'Night Chat', group: 'Teen · Companions', side: 'teen', status: 'needs_setup', detail: 'Direct Night conversation with preview point gating removed.', route: '/(teen)/companion-chat?companion=night' },
   { key: 'cloud-thoughts', title: 'Cloud Thoughts', group: 'Teen · Companions', side: 'teen', status: 'live', detail: 'Quiet release space for thoughts that need somewhere soft to land.', route: '/(teen)/cloud' },
   { key: 'comfort', title: 'Emergency Comfort', group: 'Teen · Companions', side: 'teen', status: 'live', detail: 'Immediate comfort cards and grounding support.', route: '/(teen)/comfort' },
   { key: 'discover', title: 'Discover', group: 'Teen · Companions', side: 'teen', status: 'live', detail: 'Companion and quick-tool discovery surface.', route: '/(teen)/discover' },
