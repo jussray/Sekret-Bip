@@ -118,7 +118,7 @@ async function main() {
 }
 
 if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url) {
-  main().catch(error => {
+  main().catch(() => {
     // Preserve a fixed failure code without printing provider or account details.
     console.error('SUPABASE_MIGRATION_VERSION_AUDIT_FAILED');
     process.exitCode = 1;

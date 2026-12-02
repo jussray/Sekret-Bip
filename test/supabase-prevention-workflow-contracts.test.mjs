@@ -8,7 +8,6 @@ const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url))
 const CHECKOUT_SHA = '11d5960a326750d5838078e36cf38b85af677262';
 const SETUP_NODE_SHA = '49933ea5288caeca8642d1e84afbd3f7d6820020';
 const UPLOAD_ARTIFACT_SHA = 'ea165f8d65b6e75b540449e92b4886f43607fa02';
-const SUPABASE_SETUP_SHA = 'ab058987d8d6c725971f6cf9d0b5c98467e30bd1';
 
 function workflow(name) {
   return fs.readFileSync(path.join(repositoryRoot, '.github/workflows', name), 'utf8');
