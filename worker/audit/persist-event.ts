@@ -119,7 +119,6 @@ export async function persistAuditEvent(event: WorkerTelemetryEvent, env: AuditP
       });
     }
   } catch {
-    // Emit only a fixed event code; never leak provider response or request data.
     console.error('AUDIT_EVENT_PERSIST_FAILED');
   }
 }
