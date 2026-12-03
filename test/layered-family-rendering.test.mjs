@@ -1,25 +1,25 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
-import os from 'node:os';
-import path from 'node:path';
+import { createHash } from 'node:crypto';
 import sharp from 'sharp';
-import { generateFamilyActors, familyManifest } from '../scripts/generate-family-actors.mjs';
+import { buildFamilyActors, familyManifest } from '../scripts/generate-family-actors.mjs';
 
-test('all ten actors are distinct transparent assets from the exact reference and the interface is rendered in code',async()=>{
+test('all ten actors are independent transparent assets; interface is rendered in code',async()=>{
   const ids=['dad','mom','sy','suhana','night','cloud','bip-jr-1','bip-jr-2','bip-jr-3','bip-jr-4'];
   assert.deepEqual(Object.keys(familyManifest.actors).sort(),ids.sort());
   assert.equal(familyManifest.actors.sy.pose,'outward-shhh-left');
   assert.equal(familyManifest.actors.night.pose,'outward-shhh-right');
-  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bip-family-'));
-  const first=await generateFamilyActors(dir);
-  assert.deepEqual(await generateFamilyActors(dir),first);
-  assert.equal(new Set(first.map(a=>a.sha256)).size,10);
-  for(const actor of first){
-    const img=sharp(path.join(dir,actor.id+'.png'));
+  const bytes=await fs.readFile(new URL('../assets/images/family-hero-approved-20261203.jpg',import.meta.url));
+  await assert.rejects(buildFamilyActors(Buffer.from('incorrect reference')),/FAMILY_REFERENCE_HASH_MISMATCH/);
+  const first=await buildFamilyActors(bytes);
+  assert.deepEqual(await buildFamilyActors(bytes),first);
+  assert.equal(new Set(Object.values(first).map(b=>createHash('sha256').update(b).digest('hex'))).size,10);
+  for(const id of ids){
+    const img=sharp(first[id]);
     const meta=await img.metadata();
     assert.equal(meta.hasAlpha,true);
-    assert.ok(actor.width<familyManifest.source.width&&actor.height<familyManifest.source.height);
+    assert.ok(meta.width<941&&meta.height<885);
     const alpha=(await img.stats()).channels[3];
     assert.equal(alpha.min,0);
     assert.equal(alpha.max,255);
@@ -31,4 +31,6 @@ test('all ten actors are distinct transparent assets from the exact reference an
   for(const marker of ['family-world-background','family-world-stars','family-world-foreground','family-actor-motion-']) assert.ok(runtime.includes(marker));
   assert.match(runtime,/if \(!motionEnabled\) return/);
   assert.doesNotMatch(runtime,/router\.push|AsyncStorage|supabase/);
+  const generator=await fs.readFile('scripts/generate-family-actors.mjs','utf8');
+  assert.doesNotMatch(generator,/source\.path|outputDir\s*=|path\.join/);
 });
