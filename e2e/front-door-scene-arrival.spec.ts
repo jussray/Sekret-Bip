@@ -268,3 +268,38 @@ test('cold Bip Jr artwork waits for image loading before hero and cues are revea
   await expect.poll(() => getOpacity(hero), { timeout: 15_000 }).toBeGreaterThanOrEqual(0.99);
   await expect.poll(() => getOpacity(cues), { timeout: 15_000 }).toBeGreaterThanOrEqual(0.99);
 });
+
+
+test('family welcome keeps every invisible introduction target unobstructed at narrow widths', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  for (const width of [320, 375, 390, 430, 768]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto('/?bipDevAudience=teen', { waitUntil: 'domcontentloaded' });
+    const stage = page.getByTestId('family-composition');
+    await expect(stage).toBeVisible({ timeout: 30_000 });
+    const cards = stage.getByRole('button');
+    await expect(cards).toHaveCount(10);
+    await expect(stage.getByText('Dad', { exact: true })).toHaveCount(0);
+    const stageBox = (await stage.boundingBox())!;
+    const boxes = await cards.evaluateAll(nodes => nodes.map(node => {
+      const r = node.getBoundingClientRect();
+      return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+    }));
+    for (let i = 0; i < boxes.length; i++) {
+      const a = boxes[i]!;
+      expect(a.left).toBeGreaterThanOrEqual(stageBox.x - 1);
+      expect(a.right).toBeLessThanOrEqual(stageBox.x + stageBox.width + 1);
+      expect(a.top).toBeGreaterThanOrEqual(stageBox.y - 1);
+      expect(a.bottom).toBeLessThanOrEqual(stageBox.y + stageBox.height + 1);
+      for (const b of boxes.slice(i + 1)) {
+        const overlap = Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 &&
+          Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
+        expect(overlap, 'family introduction targets must not cover each other at width ' + width).toBe(false);
+      }
+    }
+    await expect(page.getByTestId('web-welcome-enter')).toBeVisible();
+    await stage.getByTestId('family-member-dad').click();
+    await expect(page.getByTestId('canon-companion-detail')).toBeVisible();
+    await page.getByTestId('canon-companion-close').click();
+  }
+});

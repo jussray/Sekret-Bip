@@ -25,7 +25,7 @@ test('rollback front door exposes bounded working actions and canonical identity
   await expect(page.getByTestId('web-welcome-shell')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId('web-welcome-hero-teen')).toBeVisible();
   await expect(page.getByText('Come on in.')).toBeVisible();
-  await expect(page.getByTestId('web-welcome-hero-teen')).toHaveAccessibleName(/Sy, The Builder, approved family art/);
+  await expect(page.getByTestId('web-welcome-hero-teen')).toHaveAccessibleName(/Suhana centered, Sy and Night facing outward/);
   const companions = page.getByTestId('family-composition').getByRole('button');
   await expect(companions).toHaveCount(10);
   for (const [index, name] of ['Dad', 'Mom', 'Sy', 'Night', 'Suhana', 'Cloud', 'Bip Jr. 1', 'Bip Jr. 2', 'Bip Jr. 3', 'Bip Jr. 4'].entries()) {
