@@ -187,8 +187,7 @@ test('canonical teen front door reveals family artwork and switches to Bip Jr wi
     window as typeof window & { __sekretAudienceMotionSamples?: AudienceMotionSample[] }
   ).__sekretAudienceMotionSamples ?? []);
 
-  // The mobile canvas uses readable portrait cards instead of shrinking the
-  // full landscape poster or animating an empty hero slot.
+  // The mobile canvas renders independent actors instead of a full landscape poster.
   await expect(page.getByTestId('canon-companion-showcase')).toBeVisible();
   await expect(page.getByTestId('family-composition').getByRole('button')).toHaveCount(10);
   await expect(page.getByTestId('web-welcome-hero-safe-area')).toHaveCount(0);
@@ -270,7 +269,7 @@ test('cold Bip Jr artwork waits for image loading before hero and cues are revea
 });
 
 
-test('family welcome keeps every invisible introduction target unobstructed at narrow widths', async ({ page }) => {
+test('family welcome keeps every actor introduction target unobstructed at narrow widths', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   for (const width of [320, 375, 390, 430, 768]) {
     await page.setViewportSize({ width, height: 844 });
@@ -298,8 +297,12 @@ test('family welcome keeps every invisible introduction target unobstructed at n
       }
     }
     await expect(page.getByTestId('web-welcome-enter')).toBeVisible();
-    await stage.getByTestId('family-member-dad').click();
-    await expect(page.getByTestId('canon-companion-detail')).toBeVisible();
-    await page.getByTestId('canon-companion-close').click();
+    for (const [id, label] of [['dad','Dad'],['mom','Mom'],['sy','Sy'],['night','Night'],['suhana','Suhana'],['cloud','Cloud'],['bip-jr-1','The Spark'],['bip-jr-2','The Giggle'],['bip-jr-3','The Dreamer'],['bip-jr-4','The Explorer']]) {
+      const member = stage.getByTestId('family-member-'+id);
+      await member.click();
+      await expect(member).toHaveAttribute('aria-selected','true');
+      await expect(page.getByTestId('canon-companion-detail')).toContainText(label);
+      await page.getByTestId('canon-companion-close').click();
+    }
   }
 });

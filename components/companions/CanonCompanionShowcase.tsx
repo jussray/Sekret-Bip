@@ -20,6 +20,20 @@ const ART_RATIO = 885 / 941;
 const ART_LABEL = 'Se’kret Bip family scene: Suhana centered, Sy and Night facing outward in shhh poses, Mom and Dad above, four Bip Jr children in front, and blue-white Cloud.';
 type Props = { motionEnabled: boolean; onContinue: () => void };
 const LAYER_ORDER: readonly FamilyMemberId[] = ['dad','mom','sy','night','suhana','bip-jr-1','bip-jr-2','bip-jr-3','bip-jr-4','cloud'];
+// Each actor has its own non-overlapping, accessible face-centered control.
+// The artwork can extend beyond the control; transparent pixels never intercept touches.
+const TARGETS: Record<FamilyMemberId, readonly [number, number, number, number]> = {
+  dad: [0.30, 0.015, 0.20, 0.245],
+  mom: [0.50, 0.03, 0.24, 0.23],
+  cloud: [0.75, 0.025, 0.20, 0.20],
+  sy: [0.04, 0.28, 0.27, 0.30],
+  suhana: [0.33, 0.28, 0.34, 0.30],
+  night: [0.70, 0.28, 0.26, 0.30],
+  'bip-jr-1': [0.02, 0.60, 0.23, 0.33],
+  'bip-jr-2': [0.26, 0.60, 0.23, 0.33],
+  'bip-jr-3': [0.51, 0.60, 0.23, 0.33],
+  'bip-jr-4': [0.75, 0.60, 0.23, 0.33],
+};
 // Use established roles for younger children until their real names are recovered.
 const displayName = (member: FrontDoorFamilyMember) => member.row === 'children' ? member.role : member.name;
 
@@ -63,15 +77,17 @@ export function CanonCompanionShowcase({ motionEnabled, onContinue }: Props) {
         {LAYER_ORDER.map(id => {
           const member = FRONT_DOOR_FAMILY.find(item=>item.id===id)!;
           const [x,y,w,h] = manifest.actors[id].bounds;
-          const dimensions = {left:x/941*stageWidth,top:y/885*stageHeight,width:w/941*stageWidth,height:h/885*stageHeight};
+          const [tx,ty,tw,th] = TARGETS[id];
+          const dimensions = {left:tx*stageWidth,top:ty*stageHeight,width:tw*stageWidth,height:th*stageHeight};
+          const artDimensions = {left:x/941*stageWidth-dimensions.left,top:y/885*stageHeight-dimensions.top,width:w/941*stageWidth,height:h/885*stageHeight};
           return (
             <Pressable key={id} testID={`family-member-${member.id}`} accessibilityRole="button"
               accessibilityLabel={member.row==='children'?`Meet ${member.role}`:`Meet ${member.name}, ${member.role}`}
               accessibilityState={{selected:selected?.id===id}}
               onPress={() => setSelected(member)} onFocus={()=>setFocused(id)} onBlur={()=>setFocused(null)}
               style={[styles.actor,dimensions]}>
-              <Animated.View testID={`family-actor-motion-${id}`} style={[styles.actorArt,{transform:[{translateY:id==='cloud'?float:0}]}]}>
-                <Image testID={`family-actor-${id}`} source={ACTORS[id]} resizeMode="stretch" fadeDuration={0} accessible={false} style={styles.actorArt}
+              <Animated.View testID={`family-actor-motion-${id}`} pointerEvents="none" style={[styles.actorLayer,artDimensions,{transform:[{translateY:id==='cloud'?float:0}]}]}>
+                <Image testID={`family-actor-${id}`} source={ACTORS[id]} resizeMode="stretch" fadeDuration={0} accessible={false} style={{width:artDimensions.width,height:artDimensions.height}}
                   onError={()=>setFailed(current=>current.includes(id)?current:[...current,id])}
                   onLoad={()=>setFailed(current=>current.filter(value=>value!==id))}/>
                 {failed.includes(id)&&<Text testID={`family-actor-error-${id}`} style={styles.actorError}>{displayName(member)}</Text>}
@@ -110,8 +126,8 @@ const styles=StyleSheet.create({
   sky:{position:'absolute',top:0,bottom:0,left:0,right:0},
   star:{position:'absolute',color:'#FFD698',fontSize:19,textShadowColor:'#F4ADFF',textShadowRadius:9},
   orbit:{position:'absolute',borderWidth:1,borderColor:'#F4BC65',transform:[{rotate:'-14deg'}],opacity:.64},
-  actor:{position:'absolute'},
-  actorArt:{width:'100%',height:'100%'},
+  actor:{position:'absolute',overflow:'visible'},
+  actorLayer:{position:'absolute'},
   actorError:{position:'absolute',bottom:8,left:0,right:0,color:'#FFE6BE',backgroundColor:'#15152D',textAlign:'center',fontSize:12},
   focused:{position:'absolute',top:0,left:0,right:0,bottom:0,borderWidth:2,borderRadius:12,borderColor:'#FFD16B'},
   foreground:{position:'absolute',bottom:0,left:0,right:0,height:'8%'},
