@@ -108,7 +108,7 @@ const styles = StyleSheet.create({
   stage: { position: 'relative', overflow: 'hidden', alignSelf: 'center', backgroundColor: '#080B1A' },
   hotspot: { position: 'absolute', borderWidth: 2, borderColor: 'transparent', borderRadius: 16 },
   focused: { borderColor: '#FFD16B' },
-  error: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center', padding: 16, backgroundColor: '#080B1A' },
+  error: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, alignItems: 'center', justifyContent: 'center', padding: 16, backgroundColor: '#080B1A' },
   detail: { width: '94%', flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', padding: 12, gap: 8, marginVertical: 10, borderColor: '#E8BB62', borderWidth: 1, borderRadius: 14, backgroundColor: '#15152D' },
   detailText: { flex: 1, minWidth: 130 },
   detailTitle: { color: '#FFE6BE', fontSize: 16, fontWeight: '700' },

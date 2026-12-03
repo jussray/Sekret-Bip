@@ -16,4 +16,12 @@ test('public native and web welcome share the entry callback and keep account ga
   assert.match(entry, /setUserSide\(side\)/);
   assert.match(entry, /setSplashEntered\(true\)/);
   assert.match(entry, /<SplashScreen/);
+  assert.match(entry, /if \(Platform\.OS === 'web' && !splashEntered && !hasSignedInWebSession\)/);
+  const nativeGate = entry.match(/const nativePublicWelcome = ([\s\S]*?);/)?.[1] ?? '';
+  for (const marker of ["Platform.OS !== 'web'", "publicWelcomeSide === 'teen'", 'isAuthResolved', '!session?.user', 'canOfferSignIn', '!splashEntered']) {
+    assert.ok(nativeGate.includes(marker), 'native public welcome must preserve ' + marker);
+  }
+  assert.match(entry, /allowAudienceSwitch=\{Platform\.OS === 'web'\}/);
+  const hero = fs.readFileSync(new URL('../components/companions/CanonCompanionShowcase.tsx', import.meta.url), 'utf8');
+  assert.doesNotMatch(hero, /StyleSheet\.absoluteFillObject/);
 });

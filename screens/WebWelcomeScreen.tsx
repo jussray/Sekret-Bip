@@ -32,6 +32,7 @@ type WebWelcomeScreenProps = {
   variant?: AccountSide;
   audience?: WelcomeAudience;
   showSignIn?: boolean;
+  allowAudienceSwitch?: boolean;
 };
 
 export function welcomeAudienceForAccountSide(side: AccountSide): WelcomeAudience {
@@ -69,6 +70,7 @@ export function WebWelcomeScreen({
   variant = 'teen',
   audience,
   showSignIn = false,
+  allowAudienceSwitch = true,
 }: WebWelcomeScreenProps) {
   const { width, height } = useWindowDimensions();
   const [aboutOpen, setAboutOpen] = useState(false);
@@ -586,6 +588,7 @@ export function WebWelcomeScreen({
           >
             <Text style={styles.findDoorwayText}>Not sure where to start? Find your doorway →</Text>
           </Pressable>
+          {allowAudienceSwitch && (
           <Pressable
             testID="web-welcome-audience-switch"
             accessibilityRole="button"
@@ -598,6 +601,7 @@ export function WebWelcomeScreen({
           >
             <Text style={styles.audienceSwitchText}>{copy.switchText}</Text>
           </Pressable>
+          )}
 
           <Pressable
             testID="web-welcome-site-map"

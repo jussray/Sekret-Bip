@@ -286,25 +286,37 @@ export default function Index() {
     verificationState,
   ]);
 
+  // Shared presentation; private routing still uses the verified bootstrap above.
+  const renderPublicWelcome = () => (
+    <WebWelcomeScreen
+      variant={publicWelcomeSide}
+      showSignIn={canOfferSignIn}
+      allowAudienceSwitch={Platform.OS === 'web'}
+      onEnter={(side) => {
+        setRouted(false);
+        setSelectedEntrySide(side);
+        setUserSide(side);
+        setSplashEntered(true);
+      }}
+    />
+  );
+
   // This watched entrypoint intentionally participates in the exact-head release gate.
-  const nativePublicWelcome = Platform.OS !== 'web' && publicWelcomeSide === 'teen' && !isLoading && !isVerificationLoading && canOfferSignIn && !splashEntered;
-  if (nativePublicWelcome || (Platform.OS === 'web' && !splashEntered && !hasSignedInWebSession)) {
-    const welcome = (
-        <WebWelcomeScreen
-          variant={publicWelcomeSide}
-          showSignIn={canOfferSignIn}
-          onEnter={(side) => {
-            setRouted(false);
-            setSelectedEntrySide(side);
-            setUserSide(side);
-            setSplashEntered(true);
-          }}
-        />
-    );
-    if (nativePublicWelcome) {
-      return <SafeAreaView style={styles.nativeWelcome}>{welcome}</SafeAreaView>;
-    }
-    return <FrontDoorSceneArrival>{welcome}</FrontDoorSceneArrival>;
+  if (Platform.OS === 'web' && !splashEntered && !hasSignedInWebSession) {
+    return <FrontDoorSceneArrival>{renderPublicWelcome()}</FrontDoorSceneArrival>;
+  }
+
+  const nativePublicWelcome = Platform.OS !== 'web'
+    && publicWelcomeSide === 'teen'
+    && isAuthResolved
+    && !session?.user
+    && !isLoading
+    && !isVerificationLoading
+    && canOfferSignIn
+    && !splashEntered;
+
+  if (nativePublicWelcome) {
+    return <SafeAreaView style={styles.nativeWelcome}>{renderPublicWelcome()}</SafeAreaView>;
   }
 
   if (bootstrapError) {
