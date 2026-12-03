@@ -104,6 +104,20 @@ async function collectObservations(repo, run, jobs) {
         job: job.name,
       }));
     }
+    // A cancellation with an explicitly empty steps list did not execute
+    // any steps. Other cancellations may have partial logs and must be scanned.
+    if (job.conclusion === 'cancelled') {
+      observations.push(buildSkipObservation({
+        ...trusted,
+        runner: 'github_actions_job',
+        command: run.path || run.name,
+        testId: `job:${job.name}`,
+        reason: `GitHub job concluded cancelled: ${job.name}; no completed proof is established.`,
+        classification: 'job_cancelled',
+        job: job.name,
+      }));
+      if (Array.isArray(job.steps) && job.steps.length === 0) continue;
+    }
     let logs = '';
     try {
       logs = await githubText(`/repos/${repo}/actions/jobs/${job.id}/logs`);
@@ -207,7 +221,8 @@ writeSkipReport(observations, {
     workflow_conclusion: run.conclusion,
     workflow_skip_count: observations.filter((item) => item.classification === 'workflow_skipped').length,
     job_skip_count: observations.filter((item) => item.classification === 'job_skipped').length,
-    marker_skip_count: observations.filter((item) => !['workflow_skipped', 'job_skipped'].includes(item.classification)).length,
+    job_cancelled_count: observations.filter((item) => item.classification === 'job_cancelled').length,
+    marker_skip_count: observations.filter((item) => !['workflow_skipped', 'job_skipped', 'job_cancelled'].includes(item.classification)).length,
     job_list_complete: jobListComplete,
     log_scan_complete: logScanComplete,
     unavailable_job_logs: unavailableJobLogs,
