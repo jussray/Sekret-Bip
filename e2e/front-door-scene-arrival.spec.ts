@@ -270,7 +270,7 @@ test('cold Bip Jr artwork waits for image loading before hero and cues are revea
 });
 
 
-test('family welcome keeps every portrait and name unobstructed at narrow widths', async ({ page }) => {
+test('family welcome keeps every invisible introduction target unobstructed at narrow widths', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   for (const width of [320, 375, 390, 430, 768]) {
     await page.setViewportSize({ width, height: 844 });
@@ -279,6 +279,7 @@ test('family welcome keeps every portrait and name unobstructed at narrow widths
     await expect(stage).toBeVisible({ timeout: 30_000 });
     const cards = stage.getByRole('button');
     await expect(cards).toHaveCount(10);
+    await expect(stage.getByText('Dad', { exact: true })).toHaveCount(0);
     const stageBox = (await stage.boundingBox())!;
     const boxes = await cards.evaluateAll(nodes => nodes.map(node => {
       const r = node.getBoundingClientRect();
@@ -293,7 +294,7 @@ test('family welcome keeps every portrait and name unobstructed at narrow widths
       for (const b of boxes.slice(i + 1)) {
         const overlap = Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 &&
           Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
-        expect(overlap, 'family cards must not cover each other at width ' + width).toBe(false);
+        expect(overlap, 'family introduction targets must not cover each other at width ' + width).toBe(false);
       }
     }
     await expect(page.getByTestId('web-welcome-enter')).toBeVisible();

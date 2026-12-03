@@ -19,7 +19,7 @@ test('front door presents one audience world at a time', () => {
 test('public Teen front door uses approved full Family poster with real companion introductions', () => {
   assert.match(welcome, /CANON_FAMILY_POSTER_IMAGE/);
   assert.match(welcome, /<CanonCompanionShowcase/);
-  assert.match(welcome, /Sy, Night, Suhana, Ja, and Cloud in that order/);
+  assert.match(welcome, /Approved unified Se’kret Bip family artwork/);
   assert.doesNotMatch(welcome, /TEEN_HERO = require/);
 });
 

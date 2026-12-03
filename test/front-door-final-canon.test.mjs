@@ -79,7 +79,8 @@ test('the unified family scene paints its own ambient canvas without the rejecte
   assert.match(canon, /export const CANON_FAMILY_POSTER_PREVIEW_IMAGE/);
   assert.doesNotMatch(welcome, /source=\{CANON_FAMILY_POSTER_PREVIEW_IMAGE\}/);
   assert.match(gallery, /testID="family-composition"/);
-  assert.match(gallery, /backgroundColor: '#210D35'/);
+  assert.match(gallery, /backgroundColor: '#080B1A'/);
+  assert.match(gallery, /source=\{FAMILY_HERO\}/);
 });
 
 test('one responsive family composition replaces the mobile swipe-only poster on both breakpoints', () => {
@@ -88,6 +89,6 @@ test('one responsive family composition replaces the mobile swipe-only poster on
   assert.doesNotMatch(welcome, /!isBipJr && !teenPhoneCanvas &&/);
   assert.doesNotMatch(gallery, /snapToInterval/);
   assert.match(gallery, /const stageWidth = Math\.min/);
-  assert.match(gallery, /const stageHeight = compact/);
+  assert.match(gallery, /const stageHeight = Math\.round\(stageWidth \* ART_RATIO\)/);
   assert.match(welcome, /onEnter\(entrySide\)/);
 });

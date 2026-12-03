@@ -145,7 +145,7 @@ for (const variant of VARIANTS) {
       await expect(page.getByTestId('web-welcome-living-world')).toBeVisible();
       await expect(page.getByTestId(variant.heroTestId)).toBeVisible();
       await expect(page.getByText(
-        viewport.name === 'mobile' && variant.name === 'teen' ? 'Your Se’kret Bip Family' : variant.identityText,
+        variant.name === 'teen' ? 'Your Se’kret Bip Family' : variant.identityText,
         { exact: true },
       )).toBeVisible();
       await expect(page.getByRole('button', { name: variant.enterName, exact: true })).toBeVisible();
