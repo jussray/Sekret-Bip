@@ -28,3 +28,15 @@ test('Control Room Test Ledger workflow is exact-head, credential-minimal, and a
   assert.ok(!/uses:\s+actions\/(?:checkout|setup-node|upload-artifact)@v\d+/u.test(workflow), 'test-ledger actions must be SHA-pinned');
   assert.ok(!workflow.includes('persist-credentials: true'), 'test-ledger checkout credentials must not persist');
 });
+
+test('failed observations still produce local sanitized evidence without masking failure or widening relay authority', () => {
+  for (const required of [
+  "id: observe-ledger",
+  "- name: Normalize ledger to federated proof\n        id: normalize-proof\n        if: ${{ !cancelled() && (steps.observe-ledger.outcome == 'success' || steps.observe-ledger.outcome == 'failure') && hashFiles('artifacts/control-room-test-ledger.json') != '' }}",
+  "- name: Upload sanitized juss-proof receipt\n        if: ${{ !cancelled() && steps.normalize-proof.outcome == 'success' && hashFiles('artifacts/control-room-juss-proof.json') != '' }}"
+]) {
+    assert.ok(workflow.includes(required), 'missing failure evidence condition: ' + required);
+  }
+  assert.ok(!workflow.includes('continue-on-error: true'));
+  assert.ok(workflow.includes("if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}"));
+});
