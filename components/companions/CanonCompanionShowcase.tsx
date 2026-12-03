@@ -6,7 +6,6 @@ import {
 import { LinearGradient } from 'expo-linear-gradient';
 import {
   FRONT_DOOR_FAMILY,
-  type FamilyMemberId,
   type FrontDoorFamilyMember,
 } from '../../constants/frontDoorFamilyCanon';
 
@@ -15,27 +14,18 @@ type Props = {
   onContinue: () => void;
 };
 
-// These positions make ONE layered family scene—not a swipe carousel.
-// Portraits are cut from previously approved founder-supplied references.
-const positions: Record<FamilyMemberId, { x: number; y: number; tilt: string }> = {
-  dad: { x: 18, y: 4, tilt: '-5deg' },
-  mom: { x: 62, y: 4, tilt: '5deg' },
-  sy: { x: 2, y: 29, tilt: '-4deg' },
-  night: { x: 27, y: 28, tilt: '-2deg' },
-  suhana: { x: 52, y: 28, tilt: '2deg' },
-  cloud: { x: 77, y: 29, tilt: '4deg' },
-  'bip-jr-1': { x: 2, y: 66, tilt: '-3deg' },
-  'bip-jr-2': { x: 27, y: 66, tilt: '3deg' },
-  'bip-jr-3': { x: 52, y: 66, tilt: '-3deg' },
-  'bip-jr-4': { x: 77, y: 66, tilt: '4deg' },
-};
+// Preserve the approved family order while reserving real layout space for every card.
+const familyRows = ['parents', 'companions', 'children'] as const;
 
 export function CanonCompanionShowcase({ motionEnabled, onContinue }: Props) {
   const [selected, setSelected] = useState<FrontDoorFamilyMember | null>(null);
   const { width } = useWindowDimensions();
   const compact = width < 520;
   const stageWidth = Math.min(width - (compact ? 14 : 48), 880);
-  const stageHeight = compact ? (width < 350 ? 282 : 335) : 490;
+  const stagePadding = compact ? 10 : 20;
+  const cardGap = compact ? 6 : 16;
+  const cardWidth = Math.min(156, Math.floor((stageWidth - 2 - stagePadding * 2 - cardGap * 3) / 4));
+  const imageHeight = Math.round(cardWidth * 1.18);
   const drift = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
@@ -72,7 +62,7 @@ export function CanonCompanionShowcase({ motionEnabled, onContinue }: Props) {
       <View
         testID="family-composition"
         accessible={false}
-        style={[styles.stage, { width: stageWidth, height: stageHeight }]}
+        style={[styles.stage, { width: stageWidth, paddingHorizontal: stagePadding, gap: compact ? 12 : 20 }]}
       >
         <LinearGradient
           pointerEvents="none"
@@ -85,12 +75,9 @@ export function CanonCompanionShowcase({ motionEnabled, onContinue }: Props) {
         <Text pointerEvents="none" style={[styles.star, styles.starThree]}>✦</Text>
         <View pointerEvents="none" style={styles.glow} />
 
-        {FRONT_DOOR_FAMILY.map(member => {
-          const spot = positions[member.id];
-          const isChild = member.row === 'children';
-          const isParent = member.row === 'parents';
-          const cardWidth = Math.round(stageWidth * (isParent ? 0.195 : isChild ? 0.208 : 0.215));
-          const imageHeight = Math.round(stageHeight * (isParent ? 0.255 : isChild ? 0.272 : 0.305));
+        {familyRows.map(row => (
+          <View key={row} style={[styles.familyRow, { gap: cardGap }]}>
+            {FRONT_DOOR_FAMILY.filter(member => member.row === row).map(member => {
           const portrait = (
             <View style={styles.portraitFrame}>
               <Image
@@ -113,7 +100,7 @@ export function CanonCompanionShowcase({ motionEnabled, onContinue }: Props) {
               onPress={() => setSelected(member)}
               style={({ pressed }) => [
                 styles.person,
-                { left: `${spot.x}%`, top: `${spot.y}%`, width: cardWidth, transform: [{ rotate: spot.tilt }] },
+                { width: cardWidth },
                 selected?.id === member.id && styles.active,
                 pressed && styles.pressed,
               ]}
@@ -128,7 +115,9 @@ export function CanonCompanionShowcase({ motionEnabled, onContinue }: Props) {
               >{member.name}</Text>
             </Pressable>
           );
-        })}
+            })}
+          </View>
+        ))}
       </View>
 
       {selected && (
@@ -171,7 +160,7 @@ const styles = StyleSheet.create({
   },
   subheading: { color: '#E3C9F7', fontSize: 12, textAlign: 'center', marginTop: 3 },
   stage: {
-    position: 'relative', overflow: 'hidden', alignSelf: 'center',
+    position: 'relative', overflow: 'hidden', alignSelf: 'center', paddingVertical: 14,
     borderRadius: 24, borderWidth: 1, borderColor: 'rgba(238,186,255,0.55)',
     backgroundColor: '#210D35', shadowColor: '#BB79F2',
     shadowOpacity: 0.33, shadowRadius: 20, shadowOffset: { width: 0, height: 6 },
@@ -192,8 +181,9 @@ const styles = StyleSheet.create({
   starOne: { top: 18, left: 18 },
   starTwo: { top: 56, right: 28, fontSize: 28 },
   starThree: { bottom: 33, left: '48%' },
+  familyRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'center' },
   person: {
-    position: 'absolute', alignItems: 'center', padding: 2,
+    alignItems: 'center', padding: 2,
     borderRadius: 10, zIndex: 2,
   },
   portraitFrame: {
@@ -207,9 +197,9 @@ const styles = StyleSheet.create({
   name: {
     backgroundColor: '#F9E9DE', color: '#3B184A', overflow: 'hidden',
     textAlign: 'center', fontFamily: 'Georgia', fontSize: 12, fontWeight: '700',
-    paddingVertical: 3, paddingHorizontal: 2, width: '105%', borderRadius: 5, marginTop: -3,
+    paddingVertical: 4, paddingHorizontal: 2, width: '100%', borderRadius: 5, marginTop: 2,
   },
-  nameSmall: { fontSize: 10 },
+  nameSmall: { fontSize: 11, lineHeight: 15 },
   active: { backgroundColor: 'rgba(250,210,140,0.42)' },
   pressed: { opacity: 0.78 },
   detail: {
