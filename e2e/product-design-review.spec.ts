@@ -171,7 +171,7 @@ for (const variant of VARIANTS) {
 }
 
 for (const { audience, motionTarget } of [
-  { audience: 'teen', motionTarget: 'family-portrait-cloud' },
+  { audience: 'teen', motionTarget: 'web-welcome-hero-teen' },
   { audience: 'bip-jr', motionTarget: 'web-welcome-hero-motion' },
 ] as const) {
   test(`reduced motion is still from the first rendered ${audience} motion target frame`, async ({ page }) => {
