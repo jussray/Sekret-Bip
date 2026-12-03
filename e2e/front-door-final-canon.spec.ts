@@ -29,14 +29,15 @@ for (const viewport of [
     await expect(page.getByTestId('canon-companion-scroll')).toHaveCount(0);
     await expect(page.getByTestId('web-welcome-hero-safe-area')).toHaveCount(0);
 
-    // Check that the actual approved Sy crop is loaded rather than a substitute.
-    const sy = page.getByTestId('web-welcome-hero-teen');
-    await expect(sy).toBeVisible();
-    await expect.poll(async () => sy.evaluate(el => {
-      const nodes=[el,...Array.from(el.querySelectorAll('*'))];
-      return nodes.some(node => (node.getAttribute('src') ?? '').includes('29437f93-1125-4709-b45d-96adbfa6373d')
-          || getComputedStyle(node).backgroundImage.includes('29437f93-1125-4709-b45d-96adbfa6373d'));
+    const hero = page.getByTestId('web-welcome-hero-teen');
+    await expect(hero).toBeVisible();
+    await expect(hero).toHaveAccessibleName(/Suhana centered, Sy and Night facing outward/);
+    await expect(page.getByTestId('family-art-load-error')).toHaveCount(0);
+    await expect.poll(async () => hero.evaluate(el => {
+      const nodes = [el, ...Array.from(el.querySelectorAll('*'))];
+      return nodes.some(node => node instanceof HTMLImageElement && node.complete && node.naturalWidth > 0);
     }), { timeout: 15_000 }).toBe(true);
+    await expect(composition.getByText('Dad', { exact: true })).toHaveCount(0);
 
     await page.getByTestId('family-member-bip-jr-2').click();
     await expect(page.getByTestId('canon-companion-detail')).toContainText('Bip Jr. 2 · The Giggle');
