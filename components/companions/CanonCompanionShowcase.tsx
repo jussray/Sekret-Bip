@@ -52,7 +52,9 @@ export function CanonCompanionShowcase({ onContinue }: Props) {
           fadeDuration={0}
           onError={() => setFailed(true)}
           onLoad={() => setFailed(false)}
-          style={StyleSheet.absoluteFill}
+          // Reserve the final image dimensions on the first frame; Metro's
+          // intrinsic asset size must never override the stage dimensions.
+          style={[styles.artwork, { width: stageWidth, height: stageHeight }]}
         />
         {failed && (
           <View testID="family-art-load-error" style={styles.error}>
@@ -106,6 +108,7 @@ const styles = StyleSheet.create({
   gold: { color: '#FFD16B', fontStyle: 'italic' },
   subheading: { color: '#FFF3D9', fontSize: 13, textAlign: 'center', marginTop: 5 },
   stage: { position: 'relative', overflow: 'hidden', alignSelf: 'center', backgroundColor: '#080B1A' },
+  artwork: { position: 'absolute', top: 0, left: 0 },
   hotspot: { position: 'absolute', borderWidth: 2, borderColor: 'transparent', borderRadius: 16 },
   focused: { borderColor: '#FFD16B' },
   error: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, alignItems: 'center', justifyContent: 'center', padding: 16, backgroundColor: '#080B1A' },

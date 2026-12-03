@@ -194,7 +194,16 @@ for (const { audience, motionTarget } of [
     await page.goto('/?bipDevAudience=' + audience, { waitUntil: 'networkidle' });
     await expect(page.getByTestId(motionTarget)).toBeVisible();
     if (audience === 'teen') {
-      await expect(page.getByTestId('family-composition').getByRole('button')).toHaveCount(10);
+      const composition = page.getByTestId('family-composition');
+      await expect(composition.getByRole('button')).toHaveCount(10);
+      await expect(page.getByTestId('family-art-load-error')).toHaveCount(0);
+      const stage = await composition.boundingBox();
+      const image = await page.getByTestId(motionTarget).boundingBox();
+      expect(stage).not.toBeNull();
+      expect(image).not.toBeNull();
+      for (const key of ['x', 'y', 'width', 'height'] as const) {
+        expect(Math.abs(stage![key] - image![key]), 'artwork matches stage ' + key).toBeLessThanOrEqual(0.5);
+      }
     } else {
       await expect(page.getByTestId('web-welcome-hero-bip-jr')).toBeVisible();
     }
@@ -208,7 +217,7 @@ for (const { audience, motionTarget } of [
     expect(samples.length).toBeGreaterThan(2);
     for (const key of ['top', 'left', 'width', 'height'] as const) {
       const values = samples.map(sample => sample[key]);
-      expect(Math.max(...values) - Math.min(...values)).toBeLessThanOrEqual(0.5);
+      expect(Math.max(...values) - Math.min(...values), 'first-frame geometry: ' + key).toBeLessThanOrEqual(0.5);
     }
   });
 }
