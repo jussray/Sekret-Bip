@@ -33,10 +33,16 @@ test('failed observations still produce local sanitized evidence without masking
   for (const required of [
   "id: observe-ledger",
   "- name: Normalize ledger to federated proof\n        id: normalize-proof\n        if: ${{ !cancelled() && (steps.observe-ledger.outcome == 'success' || steps.observe-ledger.outcome == 'failure') && hashFiles('artifacts/control-room-test-ledger.json') != '' }}",
-  "- name: Upload sanitized juss-proof receipt\n        if: ${{ !cancelled() && steps.normalize-proof.outcome == 'success' && hashFiles('artifacts/control-room-juss-proof.json') != '' }}"
+  "- name: Upload sanitized juss-proof receipt\n        id: upload-proof\n        if: ${{ !cancelled() && steps.normalize-proof.outcome == 'success' && hashFiles('artifacts/control-room-juss-proof.json') != '' }}"
 ]) {
     assert.ok(workflow.includes(required), 'missing failure evidence condition: ' + required);
   }
   assert.ok(!workflow.includes('continue-on-error: true'));
-  assert.ok(workflow.includes("if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}"));
+  assert.ok(workflow.includes("if: ${{ !cancelled() && steps.normalize-proof.outcome == 'success' && steps.upload-proof.outcome == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}"));
+});
+
+test('trusted main can relay a failed observation only after sanitized receipt upload succeeds', () => {
+  const relay = workflow.split('      - name: Relay sanitized proof through FCR to Chief\n')[1];
+  assert.ok(relay?.startsWith("        if: ${{ !cancelled() && steps.normalize-proof.outcome == 'success' && steps.upload-proof.outcome == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}\n"));
+  assert.ok(!relay.includes("continue-on-error: true"));
 });
