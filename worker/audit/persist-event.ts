@@ -1,4 +1,4 @@
-/**
+/** 
  * Persist privacy-safe Worker assurance metadata to Supabase Control Room.
  * Conversation content, auth headers, and raw user identifiers are never
  * included in this payload.
@@ -118,9 +118,8 @@ export async function persistAuditEvent(event: WorkerTelemetryEvent, env: AuditP
         p_metadata: metadata,
       });
     }
-  } catch (error) {
-    // Keep the failure private; never leak Supabase response or request data.
-    void error;
+  } catch {
+    // Emit only a fixed event code; never leak provider response or request data.
     console.error('AUDIT_EVENT_PERSIST_FAILED');
   }
 }
