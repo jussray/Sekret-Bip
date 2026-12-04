@@ -510,3 +510,17 @@ test('bounded retries still fail closed when transient provider errors persist',
   assert.equal(calls, 3);
   assert.deepEqual(delays, [5, 10]);
 });
+
+test('newer queued and running retries cannot inherit a previous green check', () => {
+  const previous = check({id: 10});
+  for (const retry of [
+    check({id: 11, status: 'queued', conclusion: null, started_at: null, completed_at: null}),
+    check({id: 11, status: 'in_progress', conclusion: null, started_at: '2026-08-04T20:00:30Z', completed_at: null}),
+  ]) {
+    for (const runs of [[previous, retry], [retry, previous]]) {
+      const selected = selectLatestChecks(runs, SHA);
+      assert.equal(selected[0].id, '11');
+      assert.equal(aggregateTestLedger(selected).state, 'pending');
+    }
+  }
+});
