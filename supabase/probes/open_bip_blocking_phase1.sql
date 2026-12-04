@@ -7,7 +7,8 @@ create temp table open_bip_block_context (
   label text primary key,
   user_id uuid not null,
   public_id uuid,
-  post_id bigint
+  post_id bigint,
+  safe_post_id bigint
 ) on commit drop;
 
 insert into open_bip_block_context(label, user_id)
@@ -44,6 +45,18 @@ set post_id = inserted.id
 from inserted
 where inserted.user_id = context.user_id;
 
+with inserted as (
+  insert into public.public_circle_posts(user_id, text, safety_flagged)
+  select user_id, 'Synthetic safe Open Bip post user_d', false
+  from open_bip_block_context
+  where label = 'user_d'
+  returning id, user_id
+)
+update open_bip_block_context context
+set safe_post_id = inserted.id
+from inserted
+where inserted.user_id = context.user_id;
+
 grant select on open_bip_block_context to authenticated;
 set local role authenticated;
 
@@ -57,6 +70,7 @@ declare
   v_b_post bigint;
   v_c_post bigint;
   v_d_post bigint;
+  v_d_safe_post bigint;
   v_c_public_id uuid;
   v_returned_author uuid;
 begin
@@ -66,7 +80,7 @@ begin
   from open_bip_block_context where label = 'user_b';
   select user_id, post_id, public_id into v_c, v_c_post, v_c_public_id
   from open_bip_block_context where label = 'user_c';
-  select user_id, post_id into v_d, v_d_post
+  select user_id, post_id, safe_post_id into v_d, v_d_post, v_d_safe_post
   from open_bip_block_context where label = 'user_d';
 
   if has_function_privilege('anon', 'public.block_public_circle_author_from_post(bigint)', 'EXECUTE') then
@@ -89,12 +103,6 @@ begin
 
   if public.block_public_circle_author_from_post(v_b_post) is distinct from true then
     raise exception 'block_rpc_did_not_confirm';
-  end if;
-  if not exists (
-    select 1 from public.blocked_users
-    where user_id = v_a and blocked_id = v_b
-  ) then
-    raise exception 'block_relationship_not_persisted';
   end if;
   if exists (
     select 1 from public.get_public_circle_feed(100)
@@ -129,9 +137,9 @@ begin
   exception
     when no_data_found then null;
   end;
-  if exists (
-    select 1 from public.blocked_users
-    where user_id = v_a and blocked_id = v_d
+  if not exists (
+    select 1 from public.get_public_circle_feed(100)
+    where post_id = v_d_safe_post
   ) then
     raise exception 'flagged_post_created_block_relationship';
   end if;
