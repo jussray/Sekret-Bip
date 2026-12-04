@@ -44,10 +44,10 @@ begin
 end;
 $$;
 
--- Preserve the existing authenticated feed response shape while enforcing blocks
--- below the client boundary. A block is reciprocal for feed visibility: once
--- either account blocks the other, neither account sees the other's Open Bip
--- posts through this canonical feed RPC.
+-- Preserve the pseudonymous Open Bip identity boundary while enforcing blocks
+-- below the client boundary. The private auth user id is used only inside this
+-- SECURITY DEFINER query; clients receive circle_profiles.public_id. A block is
+-- reciprocal for feed visibility: either relationship hides both accounts.
 create or replace function public.get_public_circle_feed(p_limit integer default 40)
 returns table (
   post_id bigint,
@@ -77,7 +77,7 @@ begin
   return query
   select
     p.id,
-    p.user_id,
+    cp.public_id,
     p.text,
     p.post_mood,
     p.media_kind,
@@ -86,6 +86,8 @@ begin
     r.emoji,
     p.user_id = v_user
   from public.public_circle_posts p
+  left join public.circle_profiles cp
+    on cp.user_id = p.user_id
   left join public.circle_reactions r
     on r.post_id = p.id
    and r.post_type = 'public'
