@@ -31,8 +31,8 @@ function fixture() {
   };
 }
 
-function providerReply(count) {
-  return new Response(JSON.stringify([{
+function providerReply(count, circleAuthenticatedPolicyCount = undefined) {
+  const row = {
     live_max_version: FIXTURE_VERSION,
     migration_history: [{
       version: FIXTURE_VERSION,
@@ -41,7 +41,11 @@ function providerReply(count) {
     pgjwt_installed: true,
     pgjwt_version: '0.2.0',
     social_guard_policy_count: count,
-  }]), { status: 200 });
+  };
+  if (circleAuthenticatedPolicyCount !== undefined) {
+    row.circle_authenticated_policy_count = circleAuthenticatedPolicyCount;
+  }
+  return new Response(JSON.stringify([row]), { status: 200 });
 }
 
 test('production witness reads exactly the intended 14 RLS policies without user rows or writes', () => {
@@ -89,6 +93,25 @@ test('release verifier blocks missing effective guards even when migration recei
   assert.equal(evidence.socialGuardCount, 13);
   assert.equal(evidence.socialGuardExpected, 14);
   assert.doesNotMatch(JSON.stringify(evidence), /synthetic-test-token/);
+});
+
+test('release verifier blocks Circle policies that are not authenticated-only', async () => {
+  const { config } = fixture();
+  await assert.rejects(
+    verifySupabaseProductionSchema({
+      config,
+      requireSocialGuardState: true,
+      requireCircleAuthState: true,
+      fetchImpl: async () => providerReply(14, 3),
+    }),
+    /SUPABASE_CIRCLE_POLICY_ROLE_DRIFT/,
+  );
+  const evidence = JSON.parse(fs.readFileSync(config.evidencePath, 'utf8'));
+  assert.equal(evidence.status, 'authorization-drift');
+  assert.equal(evidence.verified, false);
+  assert.equal(evidence.circleAuthObserved, true);
+  assert.equal(evidence.circleAuthCount, 3);
+  assert.equal(evidence.circleAuthExpected, 4);
 });
 
 test('complete production policy readback may pass with the exact canonical receipt', async () => {
