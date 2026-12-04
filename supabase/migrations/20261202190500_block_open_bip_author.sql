@@ -26,7 +26,8 @@ begin
   select p.user_id
     into v_blocked
   from public.public_circle_posts p
-  where p.id = p_post_id;
+  where p.id = p_post_id
+    and p.safety_flagged is false;
 
   if v_blocked is null then
     raise exception 'circle_post_not_found' using errcode = 'P0002';
@@ -34,6 +35,18 @@ begin
 
   if v_blocked = v_user then
     raise exception 'cannot_block_self' using errcode = '22023';
+  end if;
+
+  -- The feed hides both sides of an existing block. Treat a repeat request as
+  -- successful, but never let a caller use a hidden or safety-flagged post to
+  -- create a new relationship against an account they cannot currently see.
+  if exists (
+    select 1
+    from public.blocked_users b
+    where (b.user_id = v_user and b.blocked_id = v_blocked)
+       or (b.user_id = v_blocked and b.blocked_id = v_user)
+  ) then
+    return true;
   end if;
 
   insert into public.blocked_users (user_id, blocked_id)
