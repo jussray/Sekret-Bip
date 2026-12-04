@@ -184,9 +184,11 @@ jobs:
           response="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs?status=completed&per_page=100")"
           run_id="$(jq -r '[.workflow_runs[] | select(.name != "GitHub Failure Routing Exact-Head Gate" and .conclusion == "skipped")][0].id // empty' <<<"$response")"
           head_sha="$(jq -r '[.workflow_runs[] | select(.name != "GitHub Failure Routing Exact-Head Gate" and .conclusion == "skipped")][0].head_sha // empty' <<<"$response")"
-          if [[ -n "$run_id" && -n "$head_sha" ]]; then
+          run_attempt="$(jq -r '[.workflow_runs[] | select(.name != "GitHub Failure Routing Exact-Head Gate" and .conclusion == "skipped")][0].run_attempt // empty' <<<"$response")"
+          if [[ -n "$run_id" && -n "$head_sha" && -n "$run_attempt" ]]; then
             echo "available=true" >> "$GITHUB_OUTPUT"
             echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+            echo "run_attempt=$run_attempt" >> "$GITHUB_OUTPUT"
             echo "head_sha=$head_sha" >> "$GITHUB_OUTPUT"
           else
             echo "available=false" >> "$GITHUB_OUTPUT"
@@ -198,6 +200,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           CONTROL_ROOM_GITHUB_RUN_ID: ${{ steps.skipped-run.outputs.run_id }}
+          CONTROL_ROOM_GITHUB_RUN_ATTEMPT: ${{ steps.skipped-run.outputs.run_attempt }}
           CONTROL_ROOM_GITHUB_HEAD_SHA: ${{ steps.skipped-run.outputs.head_sha }}
         run: node scripts/control-room-ingest-github-test-skips.mjs
 
@@ -205,12 +208,14 @@ jobs:
         if: steps.skipped-run.outputs.available == 'true'
         env:
           EXPECTED_RUN_ID: ${{ steps.skipped-run.outputs.run_id }}
+          EXPECTED_RUN_ATTEMPT: ${{ steps.skipped-run.outputs.run_attempt }}
           EXPECTED_SKIPPED_HEAD_SHA: ${{ steps.skipped-run.outputs.head_sha }}
         run: |
           node <<'NODE'
           const fs = require('node:fs');
           const report = JSON.parse(fs.readFileSync('reports/control-room/github-test-skips-latest.json', 'utf8'));
           if (String(report.requested_run_id) !== process.env.EXPECTED_RUN_ID) throw new Error('skipped run id mismatch');
+          if (String(report.requested_run_attempt) !== process.env.EXPECTED_RUN_ATTEMPT) throw new Error('skipped run attempt mismatch');
           if (report.head_sha !== process.env.EXPECTED_SKIPPED_HEAD_SHA) throw new Error('skipped head sha mismatch');
           if (report.skip_count < 1 || report.workflow_skip_count < 1) throw new Error('skipped workflow was not captured');
           for (const item of report.observations) {
