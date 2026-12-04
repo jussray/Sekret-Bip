@@ -18,13 +18,21 @@ begin
   end if;
   if has_table_privilege('anon', 'public.blocked_users', 'SELECT')
     or has_table_privilege('anon', 'public.blocked_users', 'INSERT')
+    or has_table_privilege('anon', 'public.blocked_users', 'UPDATE')
     or has_table_privilege('anon', 'public.blocked_users', 'DELETE') then
     raise exception 'anon_can_access_private_block_graph';
   end if;
   if has_table_privilege('authenticated', 'public.blocked_users', 'SELECT')
     or has_table_privilege('authenticated', 'public.blocked_users', 'INSERT')
+    or has_table_privilege('authenticated', 'public.blocked_users', 'UPDATE')
     or has_table_privilege('authenticated', 'public.blocked_users', 'DELETE') then
     raise exception 'authenticated_can_access_private_block_graph';
+  end if;
+  if has_sequence_privilege('anon', 'public.blocked_users_id_seq', 'USAGE')
+    or has_sequence_privilege('anon', 'public.blocked_users_id_seq', 'SELECT')
+    or has_sequence_privilege('authenticated', 'public.blocked_users_id_seq', 'USAGE')
+    or has_sequence_privilege('authenticated', 'public.blocked_users_id_seq', 'SELECT') then
+    raise exception 'client_can_access_private_block_sequence';
   end if;
   if has_function_privilege('anon', 'public.get_public_circle_feed(integer)', 'EXECUTE') then
     raise exception 'anon_can_execute_open_bip_feed_rpc';
