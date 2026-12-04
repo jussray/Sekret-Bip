@@ -124,6 +124,7 @@ grant execute on function public.block_public_circle_author_from_post(bigint) to
 -- direct table access: feed reads and block writes are mediated by the two
 -- narrowly scoped SECURITY DEFINER RPCs above.
 revoke all on table public.blocked_users from public, anon, authenticated;
+revoke all on sequence public.blocked_users_id_seq from public, anon, authenticated;
 comment on table public.blocked_users is
   'Private server-owned block graph. Clients use the scoped Open Bip block and feed RPCs; raw auth UUID pairs are not exposed.';
 
