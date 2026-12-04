@@ -35,3 +35,10 @@ test('red ledger observations still generate and retain non-authorizing federati
   assert.match(workflow, /name: Relay sanitized proof through FCR to Chief\s+if: \$\{\{ always\(\) && github\.event_name == 'push' && github\.ref == 'refs\/heads\/main' && hashFiles\('artifacts\/control-room-juss-proof\.json'\) != '' \}\}/);
   assert.doesNotMatch(workflow, /continue-on-error:\s*true/);
 });
+
+test('Bip and the independent FCR observer use the same inclusive check scope', () => {
+  const manifest = JSON.parse(readFileSync('.control-room/test-ledger.manifest.json', 'utf8'));
+  assert.equal(manifest.source.includeAllDiscoveredChecks, true);
+  assert.deepEqual(manifest.source.excludedChecks, []);
+  assert.equal(manifest.policy.failed, 'block');
+});
