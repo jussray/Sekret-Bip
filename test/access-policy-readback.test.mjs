@@ -1,6 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {assess, observe} from '../scripts/access-policy-readback.mjs';
+import {createHash} from 'node:crypto';
+import {assess, observe, summarize} from '../scripts/access-policy-readback.mjs';
+const stamp=data=>{const receipt={...data,observedAt:'2026-12-04T21:00:00.000Z'};return {...receipt,digest:'sha256:'+createHash('sha256').update(JSON.stringify(receipt)).digest('hex')};};
 const policy=(id,decision,include,app_count=1)=>({id,decision,include,app_count});
 const everyone={everyone:{}};
 const app=(id,policies)=>({id,policies});
@@ -29,8 +31,7 @@ test('malformed rules and repeated applications block rather than look green',()
  assert.throws(()=>assess(snapshot([app('a',[]),app('a',[])])),/INVALID_APPLICATION/);
 });
 test('published receipt is bound to exact repository source but contains no policy or app identifiers',async()=>{
- const {summarize}=await import('../scripts/access-policy-readback.mjs');
- const r=assess(snapshot([app('private-app-fixture',[policy('private-policy-fixture','bypass',[everyone])])]));
+ const r=stamp(assess(snapshot([app('private-app-fixture',[policy('private-policy-fixture','bypass',[everyone])])])));
  const p={repository:'jussray/Sekret-Bip',sha:'a'.repeat(40),runId:'2',attempt:'1'};
  assert.equal(summarize(r,p).findingCounts.unrestricted_bypass,1);
  assert.doesNotMatch(JSON.stringify(summarize(r,p)),/private-.+-fixture/);
@@ -47,7 +48,7 @@ test('receipt publishing persists sanitized evidence without printing provider d
  const dir=mkdtempSync(join(tmpdir(),'bip-readback-'));
  try{
   const output=join(dir,'nested','receipt.json');
-  const receipt=assess(snapshot([app('private-app-fixture',[policy('private-policy-fixture','bypass',[everyone])])]));
+  const receipt=stamp(assess(snapshot([app('private-app-fixture',[policy('private-policy-fixture','bypass',[everyone])])])));
   persistReceipt(receipt,{repository:'jussray/Sekret-Bip',sha:'a'.repeat(40),runId:'2',attempt:'1'},output);
   const raw=readFileSync(output,'utf8');
   assert.doesNotMatch(raw,/private-.+-fixture/);
@@ -57,6 +58,16 @@ test('receipt publishing persists sanitized evidence without printing provider d
   assert.equal(result.sha,'a'.repeat(40));
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
+
+const subject={repository:'jussray/Sekret-Bip',sha:'a'.repeat(40),runId:'2',attempt:'1'};
+const good=()=>stamp(assess({apps:[],reusable:[]}));
+test('rejects unstamped observation',()=>assert.throws(()=>summarize({findings:[]},subject),/RECEIPT_INVALID/));
+test('rejects changed observation',()=>assert.throws(()=>summarize({...good(),appCount:1},subject),/RECEIPT_INVALID/));
+test('rejects zero SHA',()=>assert.throws(()=>summarize(good(),{...subject,sha:'0'.repeat(40)}),/SUBJECT_INVALID/));
+test('rejects arbitrary finding kind even when digest matches',()=>assert.throws(()=>summarize(stamp({...assess({apps:[],reusable:[]}),status:'review_required',findings:[{appId:null,policyId:'p',kind:'private-unapproved-value'}]}),subject),/RECEIPT_INVALID/));
+test('rejects invalid observation time',()=>assert.throws(()=>summarize({...good(),observedAt:'not-a-date'},subject),/RECEIPT_INVALID/));
+test('rejects changed observation timestamp even when valid ISO',()=>assert.throws(()=>summarize({...good(),observedAt:'2026-12-04T22:00:00.000Z'},subject),/RECEIPT_INVALID/));
+test('valid provider observation remains non-authorizing',async()=>{const r=await observe({account:'a'.repeat(32),token:'test-token',fetcher:async()=>({ok:true,json:async()=>({success:true,result:[],result_info:{page:1,total_pages:0,total_count:0}})})});const result=summarize(r,subject);assert.equal(result.status,'no_listed_conditions');assert.equal(result.canClose,false);assert.equal(result.canAuthorizeMutation,false);assert.match(result.observationDigest,/^sha256:[a-f0-9]{64}$/);});
 
 test('relay error paths keep provider bodies private and fail closed', async () => {
  const {readFileSync}=await import('node:fs');
