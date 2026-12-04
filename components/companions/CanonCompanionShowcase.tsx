@@ -84,6 +84,7 @@ export function CanonCompanionShowcase({ motionEnabled, onContinue }: Props) {
             <Pressable key={id} testID={`family-member-${member.id}`} accessibilityRole="button"
               accessibilityLabel={member.row==='children'?`Meet ${member.role}`:`Meet ${member.name}, ${member.role}`}
               accessibilityState={{selected:selected?.id===id}}
+              aria-pressed={selected?.id===id}
               onPress={() => setSelected(member)} onFocus={()=>setFocused(id)} onBlur={()=>setFocused(null)}
               style={[styles.actor,dimensions]}>
               <Animated.View testID={`family-actor-motion-${id}`} pointerEvents="none" style={[styles.actorLayer,artDimensions,{transform:[{translateY:id==='cloud'?float:0}]}]}>
