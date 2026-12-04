@@ -33,11 +33,6 @@ function timestamp(value) {
   return Number.isFinite(time) ? time : 0;
 }
 
-function checkRunId(value) {
-  const id = Number(value);
-  return Number.isSafeInteger(id) ? id : -1;
-}
-
 function checkKey(run) {
   const app = clean(run?.app?.slug) || clean(run?.app?.name) || 'unknown-app';
   return `${app}\u0000${clean(run?.name)}`;
@@ -151,17 +146,16 @@ export function selectLatestChecks(checkRuns, expectedSha, observerCheckName = '
 
     const key = checkKey(run);
     const current = selected.get(key);
-    const currentTime = timestamp(current?.completed_at ?? current?.started_at);
-    const candidateTime = timestamp(run.completed_at ?? run.started_at);
-    const currentId = checkRunId(current?.id);
-    const candidateId = checkRunId(run.id);
-    if (
-      !current
-      || candidateTime > currentTime
-      || (candidateTime === currentTime && candidateId > currentId)
-    ) {
-      selected.set(key, run);
-    }
+    // Check-run IDs are allocated at creation; completion timestamps can make an
+    // older completed attempt look newer than a just-queued replacement.
+    const currentId = /^\d+$/.test(String(current?.id ?? '')) ? BigInt(current.id) : null;
+    const candidateId = /^\d+$/.test(String(run.id ?? '')) ? BigInt(run.id) : null;
+    const currentTime = timestamp(current?.started_at ?? current?.completed_at);
+    const candidateTime = timestamp(run.started_at ?? run.completed_at);
+    const newer = currentId !== null && candidateId !== null
+      ? candidateId > currentId || (candidateId === currentId && candidateTime >= currentTime)
+      : candidateTime >= currentTime;
+    if (!current || newer) selected.set(key, run);
   }
 
   return [...selected.values()]

@@ -510,3 +510,25 @@ test('bounded retries still fail closed when transient provider errors persist',
   assert.equal(calls, 3);
   assert.deepEqual(delays, [5, 10]);
 });
+
+test('newer queued check attempt supersedes an older completed check on the same exact head', () => {
+  const older = check({id: '9007199254740992', completed_at: '2026-08-04T20:10:00Z'});
+  const newer = check({id: '9007199254740993', status: 'queued', conclusion: null, started_at: null, completed_at: null});
+  for (const runs of [[older, newer], [newer, older]]) {
+    const checks = selectLatestChecks(runs, SHA);
+    assert.equal(checks.length, 1);
+    assert.equal(checks[0].id, newer.id);
+    assert.equal(checks[0].state, 'queued');
+    assert.equal(aggregateTestLedger(checks).state, 'pending');
+  }
+});
+
+test('newer failed check supersedes older success regardless of completion order', () => {
+  const older = check({id: 101, completed_at: '2026-08-04T20:15:00Z'});
+  const newer = check({id: 102, conclusion: 'failure', completed_at: '2026-08-04T20:10:00Z'});
+  for (const runs of [[older, newer], [newer, older]]) {
+    const checks = selectLatestChecks(runs, SHA);
+    assert.equal(checks[0].id, '102');
+    assert.equal(checks[0].state, 'failed');
+  }
+});
