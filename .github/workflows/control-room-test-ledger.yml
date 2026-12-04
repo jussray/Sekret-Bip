@@ -104,6 +104,7 @@ jobs:
         run: node scripts/control-room-test-ledger.mjs
 
       - name: Normalize ledger to federated proof
+        if: ${{ always() && hashFiles('artifacts/control-room-test-ledger.json') != '' }}
         run: node scripts/control-room-juss-proof.mjs
 
       - name: Upload repository-local Control Room ledger
@@ -118,7 +119,7 @@ jobs:
           retention-days: 14
 
       - name: Upload sanitized juss-proof receipt
-        if: ${{ hashFiles('artifacts/control-room-juss-proof.json') != '' }}
+        if: ${{ always() && hashFiles('artifacts/control-room-juss-proof.json') != '' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: juss-proof-${{ env.EXPECTED_HEAD_SHA }}
@@ -127,7 +128,7 @@ jobs:
           retention-days: 14
 
       - name: Relay sanitized proof through FCR to Chief
-        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        if: ${{ always() && github.event_name == 'push' && github.ref == 'refs/heads/main' && hashFiles('artifacts/control-room-juss-proof.json') != '' }}
         timeout-minutes: 2
         shell: bash
         run: |
