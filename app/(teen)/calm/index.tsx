@@ -17,7 +17,7 @@ export default function CalmRoute() {
       setScreen={(screen: string) => navigateTo(screen, 'teen')}
       BottomNav={null}
       selectedSekret={selectedSekret}
-      onOpenBreathe={() => router.push('/(teen)/calm/breathe' as any)}
+      onOpenBreathe={(preset) => router.push({ pathname: '/(teen)/calm/breathe', params: preset ? { preset } : {} } as any)}
     />
   );
 }

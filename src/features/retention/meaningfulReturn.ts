@@ -178,8 +178,8 @@ export async function recordMeaningfulReturnReceipt(event: ActivityEvent): Promi
     const existing = parseReceipts(await AsyncStorage.getItem(MEANINGFUL_RETURN_STORAGE_KEY));
     const next = [receipt, ...existing.filter(item => item.id !== receipt.id)].slice(0, 80);
     await AsyncStorage.setItem(MEANINGFUL_RETURN_STORAGE_KEY, JSON.stringify(next));
-  } catch (error) {
-    if (__DEV__) console.warn('[retention] receipt write failed', error);
+  } catch {
+    if (__DEV__) console.warn('RETENTION_RECEIPT_WRITE_FAILED');
   }
 }
 

@@ -15,6 +15,9 @@ on:
       - Owned Bip Signup Proof
       - Verify Cloudflare Native Deployment
       - Audit Cloudflare Zone Access Coverage
+      - Audit Cloudflare Worker and Pages Branch Authority
+      - Reconcile Cloudflare Workers Build Trigger
+      - Control Room Test Ledger
       - Reconcile app.sekretbip.net Frontend Ownership
     types: [completed]
 

@@ -65,7 +65,7 @@ test('canonical teen front door enters as one scene, settles, and stays interact
   await expect(qualityWash).toBeVisible();
   await expect(qualityVignette).toBeVisible();
   await expect(qualityRim).toBeVisible();
-  await expect(page.getByText('YOUR PEOPLE. YOUR PEACE.', { exact: true })).toBeVisible();
+  await expect(page.getByText('Your Se’kret Bip Family', { exact: true })).toBeVisible();
   await expect(page.getByText('Night · Suhana · Sy', { exact: true })).toHaveCount(0);
   await expect(enter).toBeVisible();
 
@@ -187,20 +187,17 @@ test('canonical teen front door reveals family artwork and switches to Bip Jr wi
     window as typeof window & { __sekretAudienceMotionSamples?: AudienceMotionSample[] }
   ).__sekretAudienceMotionSamples ?? []);
 
-  const teen = (await read()).filter(sample => sample.audience === 'teen');
-  expect(teen.length).toBeGreaterThan(4);
-  expect(teen.some(sample => sample.copy < 0.95)).toBe(true);
-  expect(teen.some(sample => sample.hero < 0.95)).toBe(true);
-  expect(teen.some(sample => sample.cues < 0.95)).toBe(true);
-  for (const value of ['copy', 'hero'] as const) {
-    expect(teen.at(-1)![value]).toBeGreaterThanOrEqual(0.99);
-  }
-  expect(teen.at(-1)!.cues).toBeGreaterThanOrEqual(0.61);
-  expect(teen.at(-1)!.cues).toBeLessThanOrEqual(0.63);
-
+  // The mobile canvas uses readable portrait cards instead of shrinking the
+  // full landscape poster or animating an empty hero slot.
+  await expect(page.getByTestId('canon-companion-showcase')).toBeVisible();
+  await expect(page.getByTestId('family-composition').getByRole('button')).toHaveCount(10);
+  await expect(page.getByTestId('web-welcome-hero-safe-area')).toHaveCount(0);
   await page.getByTestId('web-welcome-audience-switch').click();
   await expect(page.getByTestId('web-welcome-hero-bip-jr')).toBeVisible();
-  await page.waitForTimeout(1100);
+  await expect.poll(async () => {
+    const samples = (await read()).filter(sample => sample.audience === 'bip-jr');
+    return samples.at(-1)?.cues ?? 0;
+  }, { timeout: 15_000 }).toBeGreaterThanOrEqual(0.99);
   const jr = (await read()).filter(sample => sample.audience === 'bip-jr');
   expect(jr.length).toBeGreaterThan(4);
   expect(jr[0]!.hero).toBeLessThan(0.5);
@@ -229,7 +226,13 @@ test('reduced motion renders both audience scenes still with working family acce
     return node ? Number.parseFloat(getComputedStyle(node).opacity) : null;
   }));
   await expect(page.getByTestId('web-welcome-hero-teen')).toBeVisible({ timeout: 30_000 });
-  expect(await opacity()).toEqual([1, 1, 0.62]);
+  await expect(page.getByTestId('canon-companion-showcase')).toBeVisible();
+  await expect(page.getByTestId('family-composition').getByRole('button')).toHaveCount(10);
+  // Teen keeps fully visible welcome copy; the Jr-only hero and cues are absent.
+  await expect(page.getByTestId('web-welcome-copy-reveal')).toBeVisible();
+  expect(await opacity()).toEqual([1, null, null]);
+  await page.waitForTimeout(450);
+  expect(await opacity()).toEqual([1, null, null]);
   await page.getByTestId('web-welcome-audience-switch').click();
   await expect(page.getByTestId('web-welcome-hero-bip-jr')).toBeVisible();
   expect(await opacity()).toEqual([1, 1, 1]);
@@ -264,4 +267,39 @@ test('cold Bip Jr artwork waits for image loading before hero and cues are revea
 
   await expect.poll(() => getOpacity(hero), { timeout: 15_000 }).toBeGreaterThanOrEqual(0.99);
   await expect.poll(() => getOpacity(cues), { timeout: 15_000 }).toBeGreaterThanOrEqual(0.99);
+});
+
+
+test('family welcome keeps every invisible introduction target unobstructed at narrow widths', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  for (const width of [320, 375, 390, 430, 768]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto('/?bipDevAudience=teen', { waitUntil: 'domcontentloaded' });
+    const stage = page.getByTestId('family-composition');
+    await expect(stage).toBeVisible({ timeout: 30_000 });
+    const cards = stage.getByRole('button');
+    await expect(cards).toHaveCount(10);
+    await expect(stage.getByText('Dad', { exact: true })).toHaveCount(0);
+    const stageBox = (await stage.boundingBox())!;
+    const boxes = await cards.evaluateAll(nodes => nodes.map(node => {
+      const r = node.getBoundingClientRect();
+      return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+    }));
+    for (let i = 0; i < boxes.length; i++) {
+      const a = boxes[i]!;
+      expect(a.left).toBeGreaterThanOrEqual(stageBox.x - 1);
+      expect(a.right).toBeLessThanOrEqual(stageBox.x + stageBox.width + 1);
+      expect(a.top).toBeGreaterThanOrEqual(stageBox.y - 1);
+      expect(a.bottom).toBeLessThanOrEqual(stageBox.y + stageBox.height + 1);
+      for (const b of boxes.slice(i + 1)) {
+        const overlap = Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 &&
+          Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
+        expect(overlap, 'family introduction targets must not cover each other at width ' + width).toBe(false);
+      }
+    }
+    await expect(page.getByTestId('web-welcome-enter')).toBeVisible();
+    await stage.getByTestId('family-member-dad').click();
+    await expect(page.getByTestId('canon-companion-detail')).toBeVisible();
+    await page.getByTestId('canon-companion-close').click();
+  }
 });
