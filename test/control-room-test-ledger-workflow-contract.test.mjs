@@ -28,3 +28,10 @@ test('Control Room Test Ledger workflow is exact-head, credential-minimal, and a
   assert.ok(!/uses:\s+actions\/(?:checkout|setup-node|upload-artifact)@v\d+/u.test(workflow), 'test-ledger actions must be SHA-pinned');
   assert.ok(!workflow.includes('persist-credentials: true'), 'test-ledger checkout credentials must not persist');
 });
+
+test('red ledger observations still generate and retain non-authorizing federation receipts', () => {
+  assert.match(workflow, /name: Normalize ledger to federated proof\s+if: \$\{\{ always\(\) && hashFiles\('artifacts\/control-room-test-ledger\.json'\) != '' \}\}/);
+  assert.match(workflow, /name: Upload sanitized juss-proof receipt\s+if: \$\{\{ always\(\) && hashFiles\('artifacts\/control-room-juss-proof\.json'\) != '' \}\}/);
+  assert.match(workflow, /name: Relay sanitized proof through FCR to Chief\s+if: \$\{\{ always\(\) && github\.event_name == 'push' && github\.ref == 'refs\/heads\/main' && hashFiles\('artifacts\/control-room-juss-proof\.json'\) != '' \}\}/);
+  assert.doesNotMatch(workflow, /continue-on-error:\s*true/);
+});
