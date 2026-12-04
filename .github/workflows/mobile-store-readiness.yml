@@ -11,7 +11,13 @@ on:
       - eas.json
       - package.json
       - package-lock.json
-      - app/(parent)/_layout.tsx
+      - 'app/**'
+      - 'src/**'
+      - 'screens/**'
+      - 'assets/**'
+      - tsconfig.json
+      - babel.config.js
+      - metro.config.js
       - e2e/smoke.spec.ts
       - scripts/verify-mobile-store-release.mjs
       - .github/workflows/eas-build.yml
@@ -23,7 +29,13 @@ on:
       - eas.json
       - package.json
       - package-lock.json
-      - app/(parent)/_layout.tsx
+      - 'app/**'
+      - 'src/**'
+      - 'screens/**'
+      - 'assets/**'
+      - tsconfig.json
+      - babel.config.js
+      - metro.config.js
       - e2e/smoke.spec.ts
       - scripts/verify-mobile-store-release.mjs
       - .github/workflows/eas-build.yml
@@ -40,6 +52,8 @@ permissions:
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
   CI: true
+  EXPO_NO_TELEMETRY: '1'
+  EXPECTED_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
 
 jobs:
   contract:
@@ -48,10 +62,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ env.EXPECTED_HEAD_SHA }}
           persist-credentials: false
 
+      - name: Verify exact candidate
+        shell: bash
+        run: |
+          actual="$(git rev-parse HEAD)"
+          printf 'expected=%s\nactual=%s\n' "$EXPECTED_HEAD_SHA" "$actual"
+          test "$actual" = "$EXPECTED_HEAD_SHA"
+
       - name: Report exact proof subject
-        run: echo "proof_subject=${GITHUB_SHA}"
+        run: echo "proof_subject=${EXPECTED_HEAD_SHA}"
 
       - uses: actions/setup-node@v4
         with:
@@ -70,7 +92,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ env.EXPECTED_HEAD_SHA }}
           persist-credentials: false
+
+      - name: Verify exact candidate
+        shell: bash
+        run: |
+          actual="$(git rev-parse HEAD)"
+          printf 'expected=%s\nactual=%s\n' "$EXPECTED_HEAD_SHA" "$actual"
+          test "$actual" = "$EXPECTED_HEAD_SHA"
 
       - uses: actions/setup-node@v4
         with:
@@ -85,9 +115,87 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: mobile-store-playwright-${{ github.sha }}
+          name: mobile-store-playwright-${{ env.EXPECTED_HEAD_SHA }}
           path: |
             playwright-report
             test-results
           if-no-files-found: ignore
           retention-days: 30
+
+  dependency-diagnostics:
+    name: Expo Doctor and dependency alignment
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.EXPECTED_HEAD_SHA }}
+          persist-credentials: false
+      - name: Verify exact candidate
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD_SHA"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npx --yes expo-doctor
+      - run: npx --no-install expo install --check
+
+  unit-regression:
+    name: Full unit regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.EXPECTED_HEAD_SHA }}
+          persist-credentials: false
+      - name: Verify exact candidate
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD_SHA"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Upload unit skip receipt (not passing proof)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mobile-unit-skips-${{ env.EXPECTED_HEAD_SHA }}
+          path: reports/control-room/test-skips-latest.json
+          if-no-files-found: warn
+          retention-days: 14
+
+  platform-export:
+    name: Bundle export (${{ matrix.variant }}, ${{ matrix.platform }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [teen, parent]
+        platform: [ios, android, web]
+    env:
+      APP_VARIANT: ${{ matrix.variant }}
+      EXPO_PUBLIC_APP_VARIANT: ${{ matrix.variant }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.EXPECTED_HEAD_SHA }}
+          persist-credentials: false
+      - name: Verify exact candidate
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD_SHA"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - name: Export JavaScript and assets (not a signed native build)
+        run: npx --no-install expo export --platform ${{ matrix.platform }} --output-dir mobile-proof-dist
+      - name: Require nonempty export
+        shell: bash
+        run: |
+          test -d mobile-proof-dist
+          test -n "$(find mobile-proof-dist -type f -size +0c -print -quit)"
+          printf 'Bundle export only; native compilation, signing and real-account proof remain separate.\n' >> "$GITHUB_STEP_SUMMARY"
