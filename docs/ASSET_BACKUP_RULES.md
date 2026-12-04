@@ -1,5 +1,7 @@
 # Asset Backup Rules
 
+> Current baseline: 38 Git blob identities observed at `717fde30bc2717a5c12ca3f0d4197050454b00e8`. The baseline is a repository observation, not visual approval. The archive gate now pins original backup identities. Never blindly copy live composites into the archive. Run strict mode only before the first composite; default mode preserves pinned originals after live art changes.
+
 This document governs the `assets/images/archive/` directory. Read it before touching any room background.
 
 ## Why the Archive Exists
@@ -31,22 +33,23 @@ git lfs pull
 ls -lh assets/images/bg-*.png
 
 # Step 3: Copy real bytes into archive
-cp -f assets/images/bg-*.png assets/images/archive/
+node scripts/repair-archive-stubs.js --apply
 
 # Step 4: Verify archive sizes (expect 2–3 MB each — no 80–100 byte stubs)
 ls -lh assets/images/archive/bg-*.png
 
 # Step 5: Run the repair helper script (alternative to steps 1–4)
-# node scripts/repair-archive-stubs.js
+# node scripts/repair-archive-stubs.js --apply
 
 # Step 6: Commit
 git add assets/images/archive/
 git commit -m "fix: replace LFS stub archive copies with real PNG bytes"
+npm run verify:room-archives
 git push
 
 # Step 7: Verify
 npm run verify:room-archives -- --strict-match
-# Expected: ✅ ALL 28 ARCHIVE FILES MATCH LIVE — strict-match passed.
+# Expected: ✅ 38 pinned archives; 0 differing live backgrounds — strict-match passed.
 # Expected: ✅ Phase 2 may proceed.
 ```
 
@@ -86,6 +89,7 @@ cp -f assets/images/archive/bg-*.png assets/images/
 
 git add assets/images/
 git commit -m "revert: restore original room backgrounds from archive"
+npm run verify:room-archives
 git push
 ```
 

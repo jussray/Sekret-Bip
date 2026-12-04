@@ -68,7 +68,8 @@
       "verify:production-deploy-branch",
       "verify:production-release",
       "verify:cloudflare-native",
-      "test:e2e:production"
+      "test:e2e:production",
+      "verify:room-archives"
     ],
     "workflowCatalog": [
       {

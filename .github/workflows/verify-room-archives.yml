@@ -2,6 +2,11 @@ name: Verify Room Archives
 
 on:
   workflow_dispatch:
+    inputs:
+      strict_match:
+        description: Require live files to match the pinned pre-composite archive
+        type: boolean
+        default: false
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
@@ -47,13 +52,23 @@ jobs:
         id: npm_ci
         run: npm ci --ignore-scripts
 
-      - name: Verify archive files match live files
+      - name: Verify archive gate regression tests
+        run: node --test test/room-archive-integrity.test.mjs
+
+      - name: Verify pinned archive integrity
         id: verify_archives
-        run: node scripts/verify-room-archives.js --strict-match
+        env:
+          STRICT_MATCH: ${{ inputs.strict_match }}
+        run: |
+          if [ "$STRICT_MATCH" = true ]; then
+            npm run verify:room-archives -- --strict-match
+          else
+            npm run verify:room-archives
+          fi
 
       - name: ✅ Archive check passed
         if: success()
-        run: echo "✅ All archive checks passed — Phase 2 may proceed."
+        run: echo "✅ Archive integrity passed — other Phase 2 gates remain separate."
 
       - name: ❌ Archive check FAILED
         if: failure()
@@ -73,10 +88,10 @@ jobs:
           echo ""
           echo "  ── Repair commands (run locally, not in CI) ──────────────"
           echo "    git lfs pull"
-          echo "    cp -f assets/images/bg-*.png assets/images/archive/"
+          echo "    node scripts/repair-archive-stubs.js --apply  # pinned originals only"
           echo "    git add assets/images/archive/"
           echo "    git commit -m 'fix: replace LFS stub archive copies with real PNG bytes'"
-          echo "    git push"
+          echo "    npm run verify:room-archives  # verify before push"
           echo ""
           echo "  See docs/ASSET_BACKUP_RULES.md for full repair guidance."
 
