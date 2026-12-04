@@ -74,7 +74,7 @@ test('fresh Supabase replay executes the real Open Bip blocking and privacy inte
   assert.match(productionMigrationWorkflow, /open_bip_blocking_production_verify\.sql/);
   for (const marker of [
     'public.block_public_circle_author_from_post(v_b_post)',
-    'block_relationship_not_persisted',
+    'block_rpc_did_not_confirm',
     'blocked_author_still_visible_to_blocker',
     'block_relationship_not_reciprocal',
     'feed_did_not_return_public_circle_id',
@@ -97,6 +97,8 @@ test('fresh Supabase replay executes the real Open Bip blocking and privacy inte
     'authenticated_cannot_execute_open_bip_feed_rpc',
     'open_bip_feed_privacy_or_block_filter_drift',
     'open_bip_block_rpc_authority_or_search_path_drift',
+    'anon_can_access_private_block_graph',
+    'authenticated_can_access_private_block_graph',
   ]) {
     assert.ok(productionVerifyProbe.includes(marker), 'production witness must cover ' + marker);
   }
