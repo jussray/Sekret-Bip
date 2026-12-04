@@ -6,6 +6,7 @@ import test from 'node:test';
 
 import {
   classifyManagementApiHttpFailure,
+  normalizeProviderHttpStatus,
   verifySupabaseProductionSchema,
 } from '../scripts/verify-supabase-production-schema.mjs';
 
@@ -34,6 +35,18 @@ function providerResponse(status) {
     },
   };
 }
+
+test('provider HTTP status retained in evidence is bounded to known constants', () => {
+  assert.equal(normalizeProviderHttpStatus(200), 200);
+  assert.equal(normalizeProviderHttpStatus(401), 401);
+  assert.equal(normalizeProviderHttpStatus(403), 403);
+  assert.equal(normalizeProviderHttpStatus(429), 429);
+  assert.equal(normalizeProviderHttpStatus(500), 500);
+  assert.equal(normalizeProviderHttpStatus(503), 503);
+  assert.equal(normalizeProviderHttpStatus('401'), null);
+  assert.equal(normalizeProviderHttpStatus(418), null);
+  assert.equal(normalizeProviderHttpStatus({ valueOf: () => 401 }), null);
+});
 
 test('Management API auth failures are classified separately from schema drift', () => {
   assert.deepEqual(classifyManagementApiHttpFailure(401), {
