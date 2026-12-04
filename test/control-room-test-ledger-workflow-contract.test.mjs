@@ -53,3 +53,13 @@ test('Bip and the independent FCR observer use the same inclusive check scope', 
   assert.deepEqual(manifest.source.excludedChecks, []);
   assert.equal(manifest.policy.failed, 'block');
 });
+
+test('proof relay errors never log provider bodies or follow redirects', () => {
+  const relay = workflow.split('      - name: Relay sanitized proof through FCR to Chief\n')[1];
+  assert.ok(relay);
+  assert.equal((relay.match(/redirect: 'error'/g) || []).length, 2);
+  assert.ok(!/oidcText|relayText|\.text\(\)/.test(relay));
+  assert.ok(relay.includes("'unverified-edge'"));
+  assert.ok(relay.includes('relay.sourceReceiptId !== JSON.parse(proof).receiptId'));
+  assert.ok(relay.includes("relay.contract !== 'juss/bip-fcr-chief-evidence@v1'"));
+});
