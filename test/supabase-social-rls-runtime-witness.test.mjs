@@ -4,6 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
+import { assertReadOnlySql } from './helpers/assert-read-only-sql.mjs';
+
 import {
   CIRCLE_AUTH_POLICY_REQUIREMENTS,
   SOCIAL_GUARD_EXPECTED_TABLES,
@@ -69,7 +71,7 @@ test('production witness reads exactly the intended 14 RLS policies without user
   assert.match(query, /p\.with_check like '%IS FALSE%'/);
   assert.doesNotMatch(query, /p\.(?:qual|with_check) like '%false%'/, 'a COALESCE fallback alone does not prove anonymous denial');
   assert.match(query, /from supabase_migrations\.schema_migrations/);
-  assert.doesNotMatch(query, /\b(insert|update|delete|alter|drop|create|grant|revoke)\b/i);
+  assertReadOnlySql(query);
 });
 
 
