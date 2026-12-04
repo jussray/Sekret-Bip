@@ -151,14 +151,17 @@ export function selectLatestChecks(checkRuns, expectedSha, observerCheckName = '
 
     const key = checkKey(run);
     const current = selected.get(key);
-    const currentTime = timestamp(current?.completed_at ?? current?.started_at);
-    const candidateTime = timestamp(run.completed_at ?? run.started_at);
+    // Start time orders overlapping attempts; queued checks may have no timestamps.
+    const currentTime = timestamp(current?.started_at);
+    const candidateTime = timestamp(run.started_at);
     const currentId = checkRunId(current?.id);
     const candidateId = checkRunId(run.id);
     if (
       !current
-      || candidateTime > currentTime
-      || (candidateTime === currentTime && candidateId > currentId)
+      || (candidateTime && currentTime && candidateTime !== currentTime
+        ? candidateTime > currentTime
+        : candidateId > currentId
+          || (candidateId === currentId && timestamp(run.completed_at) > timestamp(current?.completed_at)))
     ) {
       selected.set(key, run);
     }
