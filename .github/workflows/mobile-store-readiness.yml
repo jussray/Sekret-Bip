@@ -23,6 +23,8 @@ on:
       - metro.config.js
       - e2e/smoke.spec.ts
       - scripts/verify-mobile-store-release.mjs
+      - scripts/check-static-image-imports.mjs
+      - test/static-image-imports.test.mjs
       - .github/workflows/eas-build.yml
       - .github/workflows/mobile-store-readiness.yml
   pull_request:
@@ -44,6 +46,8 @@ on:
       - metro.config.js
       - e2e/smoke.spec.ts
       - scripts/verify-mobile-store-release.mjs
+      - scripts/check-static-image-imports.mjs
+      - test/static-image-imports.test.mjs
       - .github/workflows/eas-build.yml
       - .github/workflows/mobile-store-readiness.yml
   workflow_dispatch:
@@ -87,6 +91,9 @@ jobs:
           cache: npm
 
       - run: npm ci
+      - run: node --test test/static-image-imports.test.mjs
+      - name: Check every static runtime image import before export
+        run: node scripts/check-static-image-imports.mjs
       - run: node --check scripts/verify-mobile-store-release.mjs
       - run: node scripts/verify-mobile-store-release.mjs
       - run: npm run type-check
