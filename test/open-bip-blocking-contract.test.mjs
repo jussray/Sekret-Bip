@@ -35,6 +35,10 @@ test('Open Bip blocking resolves private identity only inside Postgres', () => {
   assert.match(migration, /grant execute on function public\.block_public_circle_author_from_post\(bigint\) to authenticated/i);
 
   assert.match(repository, /rpc\('block_public_circle_author_from_post'/);
+  assert.match(repository, /authorPublicId: row\.author_user_id/);
+  assert.match(screen, /function removeAuthor\(authorPublicId: string\)/);
+  assert.match(screen, /post\.authorPublicId !== authorPublicId/);
+  assert.match(screen, /removeAuthor\(item\.authorPublicId\)/);
   assert.doesNotMatch(repository, /blocked_id\s*:/);
   assert.doesNotMatch(screen, /blocked_id\s*:/);
 });
