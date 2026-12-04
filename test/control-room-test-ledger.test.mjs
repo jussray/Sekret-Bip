@@ -82,6 +82,8 @@ test('reconciles a stale running GitHub Actions check from the completed Actions
     fetchJob: async (jobId) => {
       assert.equal(jobId, '119893375614');
       return {
+        id: 119893375614,
+        head_sha: SHA,
         status: 'completed',
         conclusion: 'success',
         completed_at: '2026-10-22T14:58:05Z',
@@ -523,4 +525,23 @@ test('newer queued and running retries cannot inherit a previous green check', (
       assert.equal(aggregateTestLedger(selected).state, 'pending');
     }
   }
+});
+
+test('Actions reconciliation rejects foreign repository URLs and mismatched job identity', async () => {
+  const stale = check({id: 456, status: 'in_progress', conclusion: null,
+    details_url: 'https://github.com/jussray/Sekret-Bip/actions/runs/123/job/456'});
+  const completed = {id: 456, head_sha: SHA, status: 'completed', conclusion: 'success'};
+  for (const job of [{...completed, id: 789}, {...completed, head_sha: 'a'.repeat(40)}, {status: 'completed', conclusion: 'success'}]) {
+    const runs = await reconcileGithubActionsCheckRuns([stale], {
+      repository: 'jussray/Sekret-Bip', token: 'redacted-token', fetchJob: async () => job,
+    });
+    assert.equal(mapCheckState(runs[0]), 'running');
+  }
+  let calls = 0;
+  const foreign = {...stale, details_url: 'https://github.com/other/repo/actions/runs/123/job/456'};
+  const runs = await reconcileGithubActionsCheckRuns([foreign], {
+    repository: 'jussray/Sekret-Bip', token: 'redacted-token', fetchJob: async () => {calls++; return completed;},
+  });
+  assert.equal(calls, 0);
+  assert.equal(mapCheckState(runs[0]), 'running');
 });
