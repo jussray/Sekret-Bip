@@ -171,7 +171,7 @@ test('rejects a stale or wrong-project ledger before normalizing it', () => {
 
 test('unstable observation cannot become verified federation evidence', () => {
   for (const observerState of ['observing', 'window-expired', undefined]) {
-    const source = ledger({runner: {provider: 'github-actions', observerState}});
+    const source = ledger({runner: {provider: 'github-actions', ...(observerState === undefined ? {} : {observerState})}});
     const receipt = createJussProofFromTestLedger(source);
     assert.equal(receipt.state, 'unknown');
     assert.ok(receipt.evidence.every(item => item.state === 'unknown'));
@@ -180,7 +180,7 @@ test('unstable observation cannot become verified federation evidence', () => {
 
 test('incomplete or missing enumeration cannot produce positive federation evidence', () => {
   for (const includesAllDiscoveredChecks of [false, undefined]) {
-    const source = ledger({source: {provider: 'github-check-runs', exactRef: 'commit-sha', includesAllDiscoveredChecks}});
+    const source = ledger({source: {provider: 'github-check-runs', exactRef: 'commit-sha', ...(includesAllDiscoveredChecks === undefined ? {} : {includesAllDiscoveredChecks})}});
     assert.equal(createJussProofFromTestLedger(source).state, 'unknown');
   }
 });
