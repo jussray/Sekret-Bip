@@ -43,14 +43,15 @@ function checkKey(run) {
   return `${app}\u0000${clean(run?.name)}`;
 }
 
-export function githubActionsJobId(detailsUrl) {
+export function githubActionsJobId(detailsUrl, repository = '') {
   const value = clean(detailsUrl);
   if (!value) return null;
   try {
     const url = new URL(value);
-    if (url.hostname !== 'github.com') return null;
-    const match = url.pathname.match(/^\/[^/]+\/[^/]+\/actions\/runs\/\d+\/job\/(\d+)\/?$/u);
-    return match?.[1] ?? null;
+    if (url.origin !== 'https://github.com') return null;
+    const match = url.pathname.match(/^\/([^/]+)\/([^/]+)\/actions\/runs\/\d+\/job\/(\d+)\/?$/u);
+    if (!match || (repository && `${match[1]}/${match[2]}`.toLowerCase() !== repository.toLowerCase())) return null;
+    return match[3];
   } catch {
     return null;
   }
@@ -398,11 +399,12 @@ export async function reconcileGithubActionsCheckRuns(checkRuns, {repository, to
       return run;
     }
 
-    const jobId = githubActionsJobId(run?.details_url || run?.html_url);
+    const jobId = githubActionsJobId(run?.details_url || run?.html_url, repository);
     if (!jobId) return run;
 
     try {
       const job = await lookup(jobId);
+      if (String(job?.id ?? '') !== jobId || !/^[0-9a-f]{40}$/u.test(normalizeSha(run?.head_sha)) || normalizeSha(job?.head_sha) !== normalizeSha(run?.head_sha)) return run;
       if (clean(job?.status) !== 'completed') return run;
       const conclusion = clean(job?.conclusion);
       if (!conclusion) return run;
