@@ -13,7 +13,7 @@ export * from './verify-supabase-production-schema-core.mjs';
 export const PRODUCTION_HISTORY_RUNTIME_ALIASES = Object.freeze({
   ...core.PRODUCTION_HISTORY_ALL_ACCEPTED_ALIASES,
   '20260822060000': '20260824004706',
-  '20260824223800': '20260826065736',
+  '20260824223800': Object.freeze(['20260826065736', '20261204225624']),
   '20260826012500': '20260905233953',
   '20260827060000': '20260905234133',
   '20260827061000': '20260905234009',
@@ -54,12 +54,16 @@ export function excludeProductionReceiptMarkers(
   );
   const receiptVersions = new Set();
 
-  for (const [canonicalVersion, receiptVersion] of Object.entries(acceptedAliases ?? {})) {
+  for (const [canonicalVersion, receiptValue] of Object.entries(acceptedAliases ?? {})) {
     const canonical = byVersion.get(canonicalVersion);
-    const receipt = byVersion.get(receiptVersion);
-    if (!canonical || !receipt) continue;
-    if (!canonical.name || canonical.name !== receipt.name) continue;
-    receiptVersions.add(receiptVersion);
+    if (!canonical) continue;
+    const receiptVersionsForCanonical = Array.isArray(receiptValue) ? receiptValue : [receiptValue];
+    for (const receiptVersion of receiptVersionsForCanonical) {
+      const receipt = byVersion.get(receiptVersion);
+      if (!receipt) continue;
+      if (!canonical.name || canonical.name !== receipt.name) continue;
+      receiptVersions.add(receiptVersion);
+    }
   }
 
   return migrations.filter((migration) => !receiptVersions.has(migration.version));
