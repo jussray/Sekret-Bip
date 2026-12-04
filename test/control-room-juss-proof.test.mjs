@@ -151,3 +151,19 @@ test('keeps pending checks unknown in federated evidence', () => {
   source.aggregate.counts.running = 1;
   assert.equal(createJussProofFromTestLedger(source).state, 'unknown');
 });
+
+test('failed ledger remains failed even with an exact matching release subject', () => {
+  const source = ledger();
+  source.aggregate.state = 'failed';
+  source.aggregate.counts.passed = 2;
+  source.aggregate.counts.failed = 1;
+  const receipt = createJussProofFromTestLedger(source, {expectedRepository: source.repository, expectedSha: SHA});
+  assert.equal(receipt.state, 'failed');
+  assert.ok(receipt.evidence.every(item => item.state === 'failed'));
+});
+
+test('rejects a stale or wrong-project ledger before normalizing it', () => {
+  assert.throws(() => createJussProofFromTestLedger(ledger(), {expectedSha: 'a'.repeat(40)}), /exact head mismatch/);
+  assert.throws(() => createJussProofFromTestLedger(ledger(), {expectedRepository: 'jussray/THINK-TANK'}), /repository mismatch/);
+  assert.throws(() => createJussProofFromTestLedger(ledger(), {expectedSha: 'main'}), /exact head mismatch/);
+});
