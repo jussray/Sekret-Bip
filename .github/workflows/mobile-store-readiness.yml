@@ -230,13 +230,33 @@ jobs:
       - run: npm ci
       - name: Resolve SDK recovery candidate
         id: resolve
-        run: npx --no-install expo install 'expo@^57.0.9' --fix
+        shell: bash
+        run: |
+          # Retry only the observed dynamic-config refusal, in this disposable checkout.
+          if npx --no-install expo install 'expo@^57.0.9' --fix 2>&1 | tee "$RUNNER_TEMP/sdk-recovery-first-attempt.log"; then
+            exit 0
+          fi
+          grep -Fq 'Cannot automatically write to dynamic config at: app.config.ts' "$RUNNER_TEMP/sdk-recovery-first-attempt.log"
+          grep -Fq '"expo-font"' "$RUNNER_TEMP/sdk-recovery-first-attempt.log"
+          grep -Fq '"expo-status-bar"' "$RUNNER_TEMP/sdk-recovery-first-attempt.log"
+          node --input-type=module <<'NODE'
+          import { readFileSync, writeFileSync } from 'node:fs';
+          const path = 'app.json';
+          const config = JSON.parse(readFileSync(path, 'utf8'));
+          if (!Array.isArray(config.expo?.plugins)) throw new Error('Unexpected Expo plugin configuration');
+          const plugins = config.expo.plugins;
+          for (const name of ['expo-font', 'expo-status-bar']) {
+            if (!plugins.some(plugin => plugin === name || (Array.isArray(plugin) && plugin[0] === name))) plugins.push(name);
+          }
+          writeFileSync(path, JSON.stringify(config, null, 2) + '\n');
+          NODE
+          npx --no-install expo install --fix
       - name: Capture candidate dependency changes
         if: ${{ !cancelled() && steps.resolve.outcome != 'skipped' }}
         shell: bash
         run: |
           mkdir -p sdk-recovery-evidence
-          git diff --binary -- package.json package-lock.json > sdk-recovery-evidence/dependencies.patch
+          git diff --binary -- package.json package-lock.json app.json > sdk-recovery-evidence/dependencies.patch
           printf '%s\n' "$EXPECTED_HEAD_SHA" > sdk-recovery-evidence/base-sha.txt
           printf '%s\n' 'Uncommitted dependency candidate only. Review lockfile, audio migration, security and CI before adoption.' > sdk-recovery-evidence/limits.txt
       - name: Reinstall candidate lockfile
@@ -247,6 +267,9 @@ jobs:
       - name: Candidate dependency alignment
         if: ${{ !cancelled() && steps.resolve.outcome == 'success' }}
         run: npx --no-install expo install --check
+      - name: Candidate store configuration for both variants
+        if: ${{ !cancelled() && steps.resolve.outcome == 'success' }}
+        run: node scripts/verify-mobile-store-release.mjs
       - name: Candidate type check
         if: ${{ !cancelled() && steps.resolve.outcome == 'success' }}
         run: npm run type-check
