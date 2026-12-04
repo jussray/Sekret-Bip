@@ -12,6 +12,8 @@ const deletion = read('public/account-deletion/index.html');
 const safetyScanMigration = read('supabase/migrations/20260619_safety_scan.sql');
 const integrationProbe = read('supabase/probes/open_bip_blocking_phase1.sql');
 const freshReplayWorkflow = read('.github/workflows/supabase-fresh-replay.yml');
+const productionVerifyProbe = read('supabase/probes/open_bip_blocking_production_verify.sql');
+const productionMigrationWorkflow = read('.github/workflows/deploy-supabase-migrations.yml');
 
 test('Open Bip blocking resolves private identity only inside Postgres', () => {
   assert.match(migration, /create or replace function public\.block_public_circle_author_from_post/);
@@ -67,6 +69,9 @@ test('store-facing UGC safety contract keeps reporting, filtering, and public su
 test('fresh Supabase replay executes the real Open Bip blocking and privacy integration probe', () => {
   assert.match(freshReplayWorkflow, /Prove Open Bip blocking and pseudonymous identity boundary/);
   assert.match(freshReplayWorkflow, /supabase\/probes\/open_bip_blocking_phase1\.sql/);
+  assert.match(freshReplayWorkflow, /supabase\/probes\/open_bip_blocking_production_verify\.sql/);
+  assert.match(productionMigrationWorkflow, /Verify Open Bip blocking RPC and privacy boundary after mutation/);
+  assert.match(productionMigrationWorkflow, /open_bip_blocking_production_verify\.sql/);
   for (const marker of [
     'public.block_public_circle_author_from_post(v_b_post)',
     'block_relationship_not_persisted',
@@ -81,6 +86,13 @@ test('fresh Supabase replay executes the real Open Bip blocking and privacy inte
     'anon_role_can_execute_feed_rpc',
     'authenticated_role_cannot_execute_feed_rpc',
     'rollback;',
+    'open_bip_block_rpc_missing',
+    'anon_can_execute_open_bip_block_rpc',
+    'authenticated_cannot_execute_open_bip_block_rpc',
+    'anon_can_execute_open_bip_feed_rpc',
+    'authenticated_cannot_execute_open_bip_feed_rpc',
+    'open_bip_feed_privacy_or_block_filter_drift',
+    'open_bip_block_rpc_authority_or_search_path_drift',
   ]) {
     assert.ok(integrationProbe.includes(marker), 'integration probe must cover ' + marker);
   }
