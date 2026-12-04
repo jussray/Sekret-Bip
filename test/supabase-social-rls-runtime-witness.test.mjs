@@ -69,6 +69,60 @@ test('production witness reads exactly the intended 14 RLS policies without user
   assert.doesNotMatch(query, /\b(insert|update|delete|alter|drop|create|grant|revoke)\b/i);
 });
 
+
+const IDENTITY_PUBLIC_ROLE_POLICIES = [
+  ['bip_points', 'bip_points_owner_delete'],
+  ['bip_points', 'bip_points_owner_insert'],
+  ['bip_points', 'bip_points_owner_select'],
+  ['bip_points', 'bip_points_owner_update'],
+  ['bip_points', 'bip_points_self'],
+  ['blocked_users', 'bu_self'],
+  ['bridge_signals', 'bridge_signals: linked parent read'],
+  ['bridge_signals', 'bridge_signals: teen insert'],
+  ['bridge_signals', 'bridge_signals: teen read'],
+  ['circle_comments', 'cc_self_write'],
+  ['circle_posts', 'circle_posts_owner_delete'],
+  ['circle_posts', 'circle_posts_owner_insert'],
+  ['circle_posts', 'circle_posts_owner_select'],
+  ['circle_posts', 'circle_posts_owner_update'],
+  ['circle_posts', 'circle_posts_self'],
+  ['crew_check_ins_legacy_v1', 'crew_check_ins_owner_delete'],
+  ['crew_check_ins_legacy_v1', 'crew_check_ins_owner_insert'],
+  ['crew_check_ins_legacy_v1', 'crew_check_ins_owner_select'],
+  ['crew_check_ins_legacy_v1', 'crew_check_ins_owner_update'],
+  ['crew_check_ins_legacy_v1', 'crew_check_ins_self'],
+  ['crew_circle_posts', 'ccp_crew_read'],
+  ['crew_circle_posts', 'ccp_self_write'],
+  ['founder_ideas', 'founder_ideas_owner'],
+  ['friends_circle_posts', 'fcp_self_write'],
+  ['parent_circle_posts', 'parent_circle_posts_self'],
+  ['parent_notes', 'parent_notes: parent insert'],
+  ['parent_notes', 'parent_notes: parent read'],
+  ['parent_notes', 'parent_notes: teen mark seen'],
+  ['parent_notes', 'parent_notes: teen read'],
+  ['reported_posts', 'rp_self'],
+  ['teen_activity_summary', 'teen_activity_summary: parent read'],
+  ['teen_activity_summary', 'teen_activity_summary: teen all'],
+];
+
+test('remaining identity-bound public policies are migrated to authenticated-only roles', () => {
+  const migrationName = fs.readdirSync('supabase/migrations')
+    .find((name) => name.endsWith('_harden_remaining_public_identity_policy_roles.sql'));
+  assert.ok(migrationName, 'expected hardening migration for remaining identity-bound PUBLIC policies');
+  const sql = fs.readFileSync(`supabase/migrations/${migrationName}`, 'utf8');
+  for (const [table, policy] of IDENTITY_PUBLIC_ROLE_POLICIES) {
+    const escapedPolicy = policy.replace(/[.*+?^${}()|[\]\\]/g, '\\test('production witness reads the four Circle policies as authenticated-only metadata', () => {');
+    const escapedTable = table.replace(/[.*+?^${}()|[\]\\]/g, '\\test('production witness reads the four Circle policies as authenticated-only metadata', () => {');
+    assert.match(
+      sql,
+      new RegExp(`alter\\s+policy\\s+"${escapedPolicy}"\\s+on\\s+public\\.${escapedTable}\\s+to\\s+authenticated\\s*;`, 'iu'),
+      `${table} / ${policy} must be authenticated-only`,
+    );
+  }
+  assert.equal(IDENTITY_PUBLIC_ROLE_POLICIES.length, 32);
+  assert.doesNotMatch(sql, /\\bto\\s+(?:anon|public)\\b/iu);
+});
+
 test('production witness reads the four Circle policies as authenticated-only metadata', () => {
   const query = buildReadOnlyQuery();
   assert.equal(CIRCLE_AUTH_POLICY_REQUIREMENTS.length, 4);
