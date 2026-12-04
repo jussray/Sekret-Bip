@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { buildReadOnlyQuery } from '../scripts/verify-supabase-production-schema.mjs';
 
 const read = (path) => fs.readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
@@ -73,8 +74,19 @@ test('fresh Supabase replay executes the real Open Bip blocking and privacy inte
   assert.match(freshReplayWorkflow, /Prove Open Bip blocking and pseudonymous identity boundary/);
   assert.match(freshReplayWorkflow, /supabase\/probes\/open_bip_blocking_phase1\.sql/);
   assert.match(freshReplayWorkflow, /supabase\/probes\/open_bip_blocking_production_verify\.sql/);
-  assert.match(productionMigrationWorkflow, /Verify Open Bip blocking RPC and privacy boundary after mutation/);
-  assert.match(productionMigrationWorkflow, /open_bip_blocking_production_verify\.sql/);
+  const postWitness = productionMigrationWorkflow.split('- name: Verify exact production schema after mutation')[1]
+    .split('- name: Retain migration evidence')[0];
+  assert.match(postWitness, /REQUIRE_OPEN_BIP_CATALOG: 'true'/);
+  assert.match(postWitness, /node scripts\/verify-supabase-production-schema\.mjs/);
+  assert.doesNotMatch(postWitness, /SUPABASE_DB_PASSWORD|\bpsql\b/);
+  const query = buildReadOnlyQuery({ requireOpenBipCatalog: true });
+  for (const witness of [
+    'open_bip_catalog_verified', 'block_public_circle_author_from_post(bigint)', 'get_public_circle_feed(integer)',
+    'has_function_privilege', 'has_table_privilege', 'has_sequence_privilege',
+    'cp.public_id', 'left join public.circle_profiles cp', 'blocked_users_id_seq',
+    'auth.uid()', 'auth.jwt()', 'p.safety_flagged is false', 'security definer', 'search_path',
+  ]) assert.ok(query.includes(witness), 'read-only release witness must include ' + witness);
+  assert.doesNotMatch(buildReadOnlyQuery(), /open_bip_catalog_verified/);
   for (const marker of [
     'public.block_public_circle_author_from_post(v_b_post)',
     'block_rpc_did_not_confirm',
