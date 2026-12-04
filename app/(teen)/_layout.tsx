@@ -54,31 +54,6 @@ function TeenTabs({
         <Tabs.Screen name="circle/feed" options={{ href: null }} />
         <Tabs.Screen name="circle/feed-v2" options={{ href: null }} />
         <Tabs.Screen name="more" options={{ title: 'More', tabBarIcon: () => <TabIcon emoji="•••" /> }} />
-        <Tabs.Screen name="user-room" options={{ href: null }} />
-        <Tabs.Screen name="sekret" options={{ href: null }} />
-        <Tabs.Screen name="voicebip" options={{ href: null }} />
-        <Tabs.Screen name="cloud" options={{ href: null }} />
-        <Tabs.Screen name="cloudThoughts" options={{ href: null }} />
-        <Tabs.Screen name="comfort" options={{ href: null }} />
-        <Tabs.Screen name="crew" options={{ href: null }} />
-        <Tabs.Screen name="settings" options={{ href: null }} />
-        <Tabs.Screen name="points" options={{ href: null }} />
-        <Tabs.Screen name="chores" options={{ href: null }} />
-        <Tabs.Screen name="history" options={{ href: null }} />
-        <Tabs.Screen name="continuity" options={{ href: null }} />
-        <Tabs.Screen name="bridge" options={{ href: null }} />
-        <Tabs.Screen name="s2tell" options={{ href: null }} />
-        <Tabs.Screen name="period-calendar" options={{ href: null }} />
-        <Tabs.Screen name="discover" options={{ href: null }} />
-        <Tabs.Screen name="profile" options={{ href: null }} />
-        <Tabs.Screen name="scrapbook-check-in" options={{ href: null }} />
-        <Tabs.Screen name="chat/index" options={{ href: null }} />
-        <Tabs.Screen name="chat/[personalityId]" options={{ href: null }} />
-        <Tabs.Screen name="bippin2" options={{ href: null }} />
-        <Tabs.Screen name="bippin2/womanhood" options={{ href: null }} />
-        <Tabs.Screen name="bippin2/manhood" options={{ href: null }} />
-        <Tabs.Screen name="growth" options={{ href: null }} />
-        <Tabs.Screen name="mind-body-reset" options={{ href: null }} />
         <Tabs.Screen name="user-room" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
         <Tabs.Screen name="sekret" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
         <Tabs.Screen name="voicebip" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
@@ -138,7 +113,6 @@ export default function TeenLayout() {
   const founderPreview = isFounderPreviewEnabled();
   const devSideOverride = getDevSplitViewSideOverride();
   const pathname = usePathname();
-  const immersiveScrapbook = pathname.includes('scrapbook-check-in');
   const { companion } = useGlobalSearchParams<{ companion?: string | string[] }>();
   const { sleepActive, sleepLoaded } = useSleepGuard();
   const quietRouteAllowed = isQuietRouteAllowed({ pathname, companion });
