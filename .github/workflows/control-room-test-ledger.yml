@@ -99,12 +99,14 @@ jobs:
         run: node scripts/control-room-runtime-state.mjs
 
       - name: Observe every exact-head check lane
+        id: observe-ledger
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/control-room-test-ledger.mjs
 
       - name: Normalize ledger to federated proof
-        if: ${{ always() && hashFiles('artifacts/control-room-test-ledger.json') != '' }}
+        id: normalize-proof
+        if: ${{ !cancelled() && (steps.observe-ledger.outcome == 'success' || steps.observe-ledger.outcome == 'failure') && hashFiles('artifacts/control-room-test-ledger.json') != '' }}
         run: node scripts/control-room-juss-proof.mjs
 
       - name: Upload repository-local Control Room ledger
@@ -119,7 +121,8 @@ jobs:
           retention-days: 14
 
       - name: Upload sanitized juss-proof receipt
-        if: ${{ always() && hashFiles('artifacts/control-room-juss-proof.json') != '' }}
+        id: upload-proof
+        if: ${{ !cancelled() && steps.normalize-proof.outcome == 'success' && hashFiles('artifacts/control-room-juss-proof.json') != '' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: juss-proof-${{ env.EXPECTED_HEAD_SHA }}
@@ -128,7 +131,7 @@ jobs:
           retention-days: 14
 
       - name: Relay sanitized proof through FCR to Chief
-        if: ${{ always() && github.event_name == 'push' && github.ref == 'refs/heads/main' && hashFiles('artifacts/control-room-juss-proof.json') != '' }}
+        if: ${{ !cancelled() && steps.normalize-proof.outcome == 'success' && steps.upload-proof.outcome == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
         timeout-minutes: 2
         shell: bash
         run: |

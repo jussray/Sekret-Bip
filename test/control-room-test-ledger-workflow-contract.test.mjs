@@ -29,11 +29,22 @@ test('Control Room Test Ledger workflow is exact-head, credential-minimal, and a
   assert.ok(!workflow.includes('persist-credentials: true'), 'test-ledger checkout credentials must not persist');
 });
 
-test('red ledger observations still generate and retain non-authorizing federation receipts', () => {
-  assert.match(workflow, /name: Normalize ledger to federated proof\s+if: \$\{\{ always\(\) && hashFiles\('artifacts\/control-room-test-ledger\.json'\) != '' \}\}/);
-  assert.match(workflow, /name: Upload sanitized juss-proof receipt\s+if: \$\{\{ always\(\) && hashFiles\('artifacts\/control-room-juss-proof\.json'\) != '' \}\}/);
-  assert.match(workflow, /name: Relay sanitized proof through FCR to Chief\s+if: \$\{\{ always\(\) && github\.event_name == 'push' && github\.ref == 'refs\/heads\/main' && hashFiles\('artifacts\/control-room-juss-proof\.json'\) != '' \}\}/);
-  assert.doesNotMatch(workflow, /continue-on-error:\s*true/);
+test('failed observations still produce local sanitized evidence without masking failure or widening relay authority', () => {
+  for (const required of [
+  "id: observe-ledger",
+  "- name: Normalize ledger to federated proof\n        id: normalize-proof\n        if: ${{ !cancelled() && (steps.observe-ledger.outcome == 'success' || steps.observe-ledger.outcome == 'failure') && hashFiles('artifacts/control-room-test-ledger.json') != '' }}",
+  "- name: Upload sanitized juss-proof receipt\n        id: upload-proof\n        if: ${{ !cancelled() && steps.normalize-proof.outcome == 'success' && hashFiles('artifacts/control-room-juss-proof.json') != '' }}"
+]) {
+    assert.ok(workflow.includes(required), 'missing failure evidence condition: ' + required);
+  }
+  assert.ok(!workflow.includes('continue-on-error: true'));
+  assert.ok(workflow.includes("if: ${{ !cancelled() && steps.normalize-proof.outcome == 'success' && steps.upload-proof.outcome == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}"));
+});
+
+test('trusted main can relay a failed observation only after sanitized receipt upload succeeds', () => {
+  const relay = workflow.split('      - name: Relay sanitized proof through FCR to Chief\n')[1];
+  assert.ok(relay?.startsWith("        if: ${{ !cancelled() && steps.normalize-proof.outcome == 'success' && steps.upload-proof.outcome == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}\n"));
+  assert.ok(!relay.includes("continue-on-error: true"));
 });
 
 test('Bip and the independent FCR observer use the same inclusive check scope', () => {

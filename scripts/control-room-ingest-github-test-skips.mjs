@@ -199,9 +199,33 @@ const run = await githubJson(`/repos/${repo}/actions/runs/${id}`);
 if (requestedHeadSha && run.head_sha?.toLowerCase() !== requestedHeadSha) {
   throw new Error(`Requested head ${requestedHeadSha} does not match run head ${run.head_sha}.`);
 }
-const jobsResponse = await githubJson(`/repos/${repo}/actions/runs/${id}/jobs?per_page=100`);
-const jobs = Array.isArray(jobsResponse?.jobs) ? jobsResponse.jobs : [];
-const jobListComplete = Array.isArray(jobsResponse?.jobs) && Number.isInteger(jobsResponse?.total_count) && jobsResponse.total_count === jobs.length;
+async function collectRunJobs(repo, id, request) {
+  const jobs = [];
+  const seen = new Set();
+  let expected = null;
+  const incomplete = () => ({ jobs, jobListComplete: false });
+  for (let page = 1; page <= 1000; page++) {
+    let response;
+    try {
+      response = await request(`/repos/${repo}/actions/runs/${id}/jobs?per_page=100&page=${page}`);
+    } catch {
+      return incomplete();
+    }
+    if (!Array.isArray(response?.jobs) || !Number.isSafeInteger(response.total_count) || response.total_count < 0) return incomplete();
+    if (expected === null) expected = response.total_count;
+    if (response.total_count !== expected || response.jobs.length > 100) return incomplete();
+    for (const job of response.jobs) {
+      if (!Number.isSafeInteger(job?.id) || seen.has(job.id)) return incomplete();
+      seen.add(job.id);
+      jobs.push(job);
+    }
+    if (jobs.length === expected) return { jobs, jobListComplete: true };
+    if (jobs.length > expected || response.jobs.length < 100) return incomplete();
+  }
+  return incomplete();
+}
+
+const { jobs, jobListComplete } = await collectRunJobs(repo, id, githubJson);
 const { observations, unavailableJobLogs } = await collectObservations(repo, run, jobs);
 const logScanComplete = jobListComplete && unavailableJobLogs.length === 0;
 
