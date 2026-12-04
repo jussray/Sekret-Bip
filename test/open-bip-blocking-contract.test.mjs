@@ -10,6 +10,8 @@ const screen = read('app/(teen)/circle/feed-v2.tsx');
 const support = read('public/support/index.html');
 const deletion = read('public/account-deletion/index.html');
 const safetyScanMigration = read('supabase/migrations/20260619_safety_scan.sql');
+const integrationProbe = read('supabase/probes/open_bip_blocking_phase1.sql');
+const freshReplayWorkflow = read('.github/workflows/supabase-fresh-replay.yml');
 
 test('Open Bip blocking resolves private identity only inside Postgres', () => {
   assert.match(migration, /create or replace function public\.block_public_circle_author_from_post/);
@@ -51,6 +53,24 @@ test('store-facing UGC safety contract keeps reporting, filtering, and public su
   assert.match(support, /href="mailto:support@sekretbip\.net"/i);
   assert.match(support, /contact Se'kret Bip support without signing in/i);
   assert.match(support, /privacy-and-safety/i);
+});
+
+test('fresh Supabase replay executes the real Open Bip blocking and privacy integration probe', () => {
+  assert.match(freshReplayWorkflow, /Prove Open Bip blocking and pseudonymous identity boundary/);
+  assert.match(freshReplayWorkflow, /supabase\/probes\/open_bip_blocking_phase1\.sql/);
+  for (const marker of [
+    'public.block_public_circle_author_from_post(v_b_post)',
+    'block_relationship_not_persisted',
+    'blocked_author_still_visible_to_blocker',
+    'block_relationship_not_reciprocal',
+    'feed_did_not_return_public_circle_id',
+    'feed_exposed_private_auth_user_id',
+    'anonymous_account_block_was_accepted',
+    'repeated_block_not_idempotent',
+    'rollback;',
+  ]) {
+    assert.ok(integrationProbe.includes(marker), 'integration probe must cover ' + marker);
+  }
 });
 
 test('Google Play deletion resource supports an off-app account deletion request', () => {
