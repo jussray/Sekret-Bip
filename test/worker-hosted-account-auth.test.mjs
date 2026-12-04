@@ -1,11 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { SignJWT } from 'jose';
 import { authenticate } from '../worker/auth.ts';
 
 const issuer = 'https://synthetic.invalid/auth/v1';
-const secret = 'fixture-only-key-no-production-use';
-const env = {SEKRET_CLIENT_TOKEN:'fixture-shared-token',SUPABASE_URL:'https://synthetic.invalid',SUPABASE_JWT_SECRET:secret};
+const secret = randomUUID().replaceAll('-', '') + randomUUID().replaceAll('-', '');
+const sharedCredential = randomUUID();
+const env = {SEKRET_CLIENT_TOKEN:sharedCredential,SUPABASE_URL:'https://synthetic.invalid',SUPABASE_JWT_SECRET:secret};
 const req = (token,host='https://synthetic.invalid') => new Request(host+'/api/sekret/reply',{
   method:'POST',headers:token?{authorization:'Bearer '+token}:{},
 });
@@ -18,7 +20,7 @@ const jwt = ({anonymous=false,expires=true}={}) => {
 test('hosted API rejects the old shared credential, even when local mode is set',async()=>{
   for(const mode of ['required','dev-open',undefined]){
     const current={...env,SEKRET_AUTH_MODE:mode};
-    assert.equal((await authenticate(req(env.SEKRET_CLIENT_TOKEN),current)).status,403);
+    assert.equal((await authenticate(req(sharedCredential),current)).status,403);
     assert.equal((await authenticate(req(null),current)).status,401);
   }
 });
@@ -30,7 +32,7 @@ test('hosted permanent account token succeeds, anonymous and expiration-free tok
 test('loopback development escape hatch remains explicit',async()=>{
   const loopback='http://localhost:8787';
   const dev={...env,SEKRET_AUTH_MODE:'dev-open'};
-  assert.equal((await authenticate(req(env.SEKRET_CLIENT_TOKEN,loopback),dev)).principal?.kind,'shared-token');
+  assert.equal((await authenticate(req(sharedCredential,loopback),dev)).principal?.kind,'shared-token');
   assert.equal((await authenticate(req(null,loopback),dev)).principal?.kind,'shared-token');
   assert.equal((await authenticate(req(null,loopback),env)).status,401);
 });
