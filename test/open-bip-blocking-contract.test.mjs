@@ -13,6 +13,11 @@ const safetyScanMigration = read('supabase/migrations/20260619_safety_scan.sql')
 
 test('Open Bip blocking resolves private identity only inside Postgres', () => {
   assert.match(migration, /create or replace function public\.block_public_circle_author_from_post/);
+  const feedStart = migration.indexOf('create or replace function public.get_public_circle_feed');
+  const feedBody = migration.slice(feedStart);
+  assert.match(feedBody, /left join public.circle_profiles cp\\s+on cp\\.user_id = p\\.user_id/i);
+  assert.match(feedBody, /select\\s+p\\.id,\\s+cp\\.public_id,/s);
+  assert.doesNotMatch(feedBody, /select\\s+p\\.id,\\s+p\\.user_id,/s);
   assert.match(migration, /security definer/i);
   assert.match(migration, /select p\.user_id\s+into v_blocked\s+from public\.public_circle_posts p/i);
   assert.match(migration, /if v_blocked = v_user/i);
