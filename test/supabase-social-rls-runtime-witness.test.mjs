@@ -5,8 +5,10 @@ import path from 'node:path';
 import test from 'node:test';
 
 import {
+  CIRCLE_AUTH_POLICY_REQUIREMENTS,
   SOCIAL_GUARD_EXPECTED_TABLES,
   buildReadOnlyQuery,
+  evaluateCircleAuthPolicies,
   evaluateSocialGuardPolicies,
   verifySupabaseProductionSchema,
 } from '../scripts/verify-supabase-production-schema.mjs';
@@ -67,6 +69,27 @@ test('production witness reads exactly the intended 14 RLS policies without user
   assert.doesNotMatch(query, /\b(insert|update|delete|alter|drop|create|grant|revoke)\b/i);
 });
 
+test('production witness reads the four Circle policies as authenticated-only metadata', () => {
+  const query = buildReadOnlyQuery();
+  assert.equal(CIRCLE_AUTH_POLICY_REQUIREMENTS.length, 4);
+  for (const [table, policy] of CIRCLE_AUTH_POLICY_REQUIREMENTS) {
+    assert.ok(query.includes(`p.tablename = '${table}'`), `missing Circle table ${table}`);
+    assert.ok(query.includes(`'${policy}'`), `missing Circle policy ${policy}`);
+  }
+  assert.match(query, /cardinality\(p\.roles\) = 1/);
+  assert.match(query, /'authenticated' = any\(p\.roles\)/);
+  assert.match(query, /circle_authenticated_policy_count/);
+});
+
+test('Circle policy readback accepts only all four authenticated-only roles', () => {
+  assert.equal(evaluateCircleAuthPolicies({ circle_authenticated_policy_count: 4 }).verified, true);
+  assert.equal(evaluateCircleAuthPolicies({ circle_authenticated_policy_count: 3 }).verified, false);
+  assert.equal(evaluateCircleAuthPolicies({ circle_authenticated_policy_count: 0 }).verified, false);
+  assert.equal(evaluateCircleAuthPolicies({ circle_authenticated_policy_count: 'broken' }).verified, false);
+  assert.equal(evaluateCircleAuthPolicies({}).verified, false);
+  assert.equal(evaluateCircleAuthPolicies({}, { allowInjectedFallback: true }).verified, true);
+});
+
 test('social policy readback accepts only full coverage', () => {
   assert.equal(evaluateSocialGuardPolicies({ social_guard_policy_count: 14 }).verified, true);
   assert.equal(evaluateSocialGuardPolicies({ social_guard_policy_count: 13 }).verified, false);
@@ -119,9 +142,12 @@ test('complete production policy readback may pass with the exact canonical rece
   const evidence = await verifySupabaseProductionSchema({
     config,
     requireSocialGuardState: true,
-    fetchImpl: async () => providerReply(14),
+    requireCircleAuthState: true,
+    fetchImpl: async () => providerReply(14, 4),
   });
   assert.equal(evidence.verified, true);
   assert.equal(evidence.socialGuardCount, 14);
+  assert.equal(evidence.circleAuthCount, 4);
+  assert.equal(evidence.circleAuthExpected, 4);
   assert.equal(evidence.status, 'verified');
 });
