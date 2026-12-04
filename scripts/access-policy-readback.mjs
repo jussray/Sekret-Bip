@@ -1,4 +1,6 @@
 import {createHash} from 'node:crypto';
+import {mkdirSync,writeFileSync} from 'node:fs';
+import {dirname} from 'node:path';
 import {pathToFileURL} from 'node:url';
 const idOk=v=>typeof v==='string'&&/^[a-zA-Z0-9_-]{1,128}$/.test(v);
 const mailOk=v=>typeof v==='string'&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
@@ -56,6 +58,12 @@ export function summarize(receipt,{repository,sha,runId,attempt}){
   status:receipt.status,appCount:receipt.appCount,reusableCount:receipt.reusableCount,
   findingCounts:counts,observationDigest:receipt.digest,canClose:false,canAuthorizeMutation:false};
 }
+export function persistReceipt(receipt,options,output='artifacts/access-policy-readback.json'){
+ const summary=summarize(receipt,options);
+ mkdirSync(dirname(output),{recursive:true});
+ writeFileSync(output,JSON.stringify(summary,null,2)+'\n',{encoding:'utf8',mode:0o600});
+ return summary;
+}
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  try{
   const options={repository:process.env.GITHUB_REPOSITORY,sha:process.env.GITHUB_SHA,
@@ -64,7 +72,8 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   // Validate the exact workflow subject before any provider requests.
   summarize({findings:[]},options);
   const receipt=await observe({account:process.env.CF_ACCOUNT_ID,token:process.env.CF_ACCESS_READ_TOKEN});
-  console.log(JSON.stringify(summarize(receipt,options),null,2));
+  persistReceipt(receipt,options);
+  console.log('ACCESS_READBACK_RECEIPT_WRITTEN');
   if(receipt.status!=='no_listed_conditions')process.exitCode=1;
- } catch{console.error('Access readback blocked; no closure or mutation authorized.');process.exitCode=2;}
+ } catch{console.error('ACCESS_READBACK_BLOCKED');process.exitCode=2;}
 }
