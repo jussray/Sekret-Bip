@@ -1553,7 +1553,7 @@ async function handleReply(request: Request, env: Env, principal: GuardianAwareP
   const userName = normalizeUserName(body);
   const intent = detectIntent(userText, history);
 
-  if (intent === 'safety_crisis' || isCrisisText(userText)) return json(crisisReply(characterId, guardianSharingEnabled));
+  if (intent === 'safety_crisis' || isCrisisText(userText)) return json(crisisReply(characterId, parentSharingEnabled));
 
   const fallbackReply = getFallbackReply(characterId, userText, history, intent, userName);
   if (!env.OPENAI_API_KEY) {
