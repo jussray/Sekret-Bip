@@ -163,6 +163,20 @@ export function evaluateCircleAuthPolicies(row, options = {}) {
   };
 }
 
+export function evaluatePublicRolePolicies(row, options = {}) {
+  const rawCount = row?.public_role_policy_count ?? row?.publicRolePolicyCount;
+  const observed = rawCount !== null && rawCount !== undefined;
+  const count = observed ? Number(rawCount) : null;
+  return {
+    observed,
+    count: Number.isInteger(count) ? count : null,
+    expected: 0,
+    verified: observed
+      ? Number.isInteger(count) && count === 0
+      : Boolean(options.allowInjectedFallback),
+  };
+}
+
 export function buildReadOnlyQuery() {
   return `select
   coalesce(max(version), '') as live_max_version,
@@ -233,7 +247,13 @@ export function buildReadOnlyQuery() {
       )
       and cardinality(p.roles) = 1
       and 'authenticated' = any(p.roles)
-  ) as circle_authenticated_policy_count
+  ) as circle_authenticated_policy_count,
+  (
+    select count(*)
+    from pg_policies p
+    where p.schemaname = 'public'
+      and 'public' = any(p.roles)
+  ) as public_role_policy_count
 from supabase_migrations.schema_migrations;`;
 }
 
@@ -274,6 +294,9 @@ function initialEvidence(config, supabaseIdentity = null) {
     circleAuthObserved: false,
     circleAuthCount: null,
     circleAuthExpected: CIRCLE_AUTH_POLICY_REQUIREMENTS.length,
+    publicRoleObserved: false,
+    publicRoleCount: null,
+    publicRoleExpected: 0,
     requiredCanonicalVersions: [],
     representedCanonicalVersions: [],
     acceptedAliasVersions: [],
@@ -508,6 +531,10 @@ export async function verifySupabaseProductionSchema(options = {}) {
     // Production provider runs must observe this catalog readback. Synthetic fixtures may opt out.
     allowInjectedFallback: Boolean(options.fetchImpl) && options.requireCircleAuthState !== true,
   });
+  const publicRoles = evaluatePublicRolePolicies(row, {
+    // Production provider runs must prove no public-schema policy targets PostgreSQL PUBLIC.
+    allowInjectedFallback: Boolean(options.fetchImpl) && options.requirePublicRoleState !== true,
+  });
 
   evidence.authorityFloorVersion = evaluated.authorityFloorVersion;
   evidence.expectedVersion = evaluated.expectedVersion;
@@ -519,6 +546,8 @@ export async function verifySupabaseProductionSchema(options = {}) {
   evidence.socialGuardCount = socialGuard.count;
   evidence.circleAuthObserved = circleAuth.observed;
   evidence.circleAuthCount = circleAuth.count;
+  evidence.publicRoleObserved = publicRoles.observed;
+  evidence.publicRoleCount = publicRoles.count;
   evidence.requiredCanonicalVersions = evaluated.requiredCanonicalVersions;
   evidence.representedCanonicalVersions = evaluated.representedCanonicalVersions;
   evidence.acceptedAliasVersions = evaluated.acceptedAliasVersions;
@@ -527,11 +556,12 @@ export async function verifySupabaseProductionSchema(options = {}) {
   evidence.verified = evaluated.verified
     && policy.verified
     && socialGuard.verified
-    && circleAuth.verified;
+    && circleAuth.verified
+    && publicRoles.verified;
   evidence.status = !evaluated.verified
     ? 'schema-drift'
     : (!policy.verified ? 'extension-policy-drift'
-      : (socialGuard.verified && circleAuth.verified ? 'verified' : 'authorization-drift'));
+      : (socialGuard.verified && circleAuth.verified && publicRoles.verified ? 'verified' : 'authorization-drift'));
   evidence.checkedAt = new Date().toISOString();
   await writeEvidence(config.evidencePath, evidence);
 
@@ -571,6 +601,14 @@ export async function verifySupabaseProductionSchema(options = {}) {
     );
   }
 
+  if (!publicRoles.verified) {
+    throw new Error(
+      'SUPABASE_PUBLIC_POLICY_ROLE_DRIFT: '
+      + `observed=${publicRoles.observed}, public_role_policies=${publicRoles.count ?? 'unknown'}, `
+      + 'required=0; production release remains blocked.',
+    );
+  }
+
   return evidence;
 }
 
@@ -600,6 +638,7 @@ async function main() {
     `Supabase production schema verified at ${evidence.expectedVersion}; `
     + `pgjwt policy verified at ${evidence.pgjwtVersion}; `
     + `Circle authenticated-only policies ${evidence.circleAuthCount}/${evidence.circleAuthExpected}; `
+    + `PUBLIC-role policies ${evidence.publicRoleCount}/${evidence.publicRoleExpected}; `
     + `target fingerprint ${supabaseIdentity.fingerprint}.\n`,
   );
 }
