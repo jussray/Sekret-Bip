@@ -44,6 +44,7 @@ function toLegacyCirclePost(item: PublicCircleFeedItem): CirclePost {
   const createdAt = new Date(item.createdAt);
   return {
     id: item.id,
+    authorPublicId: item.authorPublicId,
     text: item.text,
     date: createdAt.toLocaleDateString(),
     time: createdAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
@@ -139,6 +140,11 @@ export default function PublicCircleFeedV2() {
     setCirclePosts(current => current.filter(post => post.id !== itemId));
   }
 
+  function removeAuthor(authorPublicId: string) {
+    setItems(current => current.filter(post => post.authorPublicId !== authorPublicId));
+    setCirclePosts(current => current.filter(post => post.authorPublicId !== authorPublicId));
+  }
+
   function confirmModeration(item: PublicCircleFeedItem) {
     const actions = [
       { text: 'Cancel', style: 'cancel' as const },
@@ -161,7 +167,7 @@ export default function PublicCircleFeedV2() {
         style: 'destructive' as const,
         onPress: () => {
           void blockPublicCircleAuthor(item.id)
-            .then(() => removeItem(item.id))
+            .then(() => removeAuthor(item.authorPublicId))
             .catch(caught => {
               setError(caught instanceof Error ? caught.message : 'The account was not blocked.');
             });
