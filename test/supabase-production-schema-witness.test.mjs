@@ -98,6 +98,8 @@ test('production history authority starts at the accepted issue 502 identity-syn
 
 test('accepted production aliases are explicit evidence-backed receipt pairs', () => {
   assert.deepEqual(PRODUCTION_HISTORY_ACCEPTED_ALIASES, {
+    '20260718035000': '20260723203050',
+    '20260718035500': '20260723203116',
     '20260805170500': '20260806020640',
     '20260806024500': '20260808073044',
     '20260808222500': '20260808221720',
