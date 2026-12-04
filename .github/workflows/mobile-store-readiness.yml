@@ -137,9 +137,13 @@ jobs:
         with:
           node-version: '24'
           cache: npm
-      - run: npm ci
+      - name: Install locked dependencies
+        id: install_dependencies
+        run: npm ci
       - run: npx --yes expo-doctor
-      - run: npx --no-install expo install --check
+      - name: Check Expo dependency alignment independently
+        if: ${{ !cancelled() && steps.install_dependencies.outcome == 'success' }}
+        run: npx --no-install expo install --check
 
   unit-regression:
     name: Full unit regression
