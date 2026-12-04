@@ -74,6 +74,9 @@ jobs:
       - name: Verify Access policy readback contract (no credentials)
         run: node --test test/access-policy-readback.test.mjs
 
+      - name: Verify exact-attempt GitHub failure classification contract
+        run: node --test test/control-room-github-failure-classification.test.mjs
+
   publish-ledger:
     name: Publish exact-head test ledger
     needs: ledger-contract
