@@ -114,11 +114,9 @@ test('remaining identity-bound public policies are migrated to authenticated-onl
   assert.ok(migrationName, 'expected hardening migration for remaining identity-bound PUBLIC policies');
   const sql = fs.readFileSync(`supabase/migrations/${migrationName}`, 'utf8');
   for (const [table, policy] of IDENTITY_PUBLIC_ROLE_POLICIES) {
-    const escapedPolicy = policy.replace(/[.*+?^${}()|[\]\\]/g, '\\test('production witness reads the four Circle policies as authenticated-only metadata', () => {');
-    const escapedTable = table.replace(/[.*+?^${}()|[\]\\]/g, '\\test('production witness reads the four Circle policies as authenticated-only metadata', () => {');
-    assert.match(
-      sql,
-      new RegExp(`alter\\s+policy\\s+"${escapedPolicy}"\\s+on\\s+public\\.${escapedTable}\\s+to\\s+authenticated\\s*;`, 'iu'),
+    const expected = `alter policy "${policy}" on public."${table}" to authenticated;`;
+    assert.ok(
+      sql.includes(expected),
       `${table} / ${policy} must be authenticated-only`,
     );
   }
