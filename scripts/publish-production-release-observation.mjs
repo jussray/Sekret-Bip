@@ -197,7 +197,7 @@ ${stepLines}
 - Repository migration head: \`${safeValue(schema.expectedVersion, 'not observed')}\`
 - Live migration head: \`${safeValue(schema.liveMaxVersion, 'not observed')}\`
 - Witness verified: \`${schemaVerified}\`
-- Witness error: \`${safeValue(schema.error, 'none reported')}\`
+- Witness error: \`${safeValue(schema.error, 'none reported')}\`\n- Circle authenticated-only policies: \`${schema.circleAuthObserved === true ? String(schema.circleAuthCount ?? 'unknown') + '/' + String(schema.circleAuthExpected ?? 4) : 'not observed'}\`
 
 ### Required Cloudflare checks
 ${workerLines}
