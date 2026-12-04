@@ -138,6 +138,27 @@ export function evaluateSocialGuardPolicies(row, options = {}) {
   };
 }
 
+export const CIRCLE_AUTH_POLICY_REQUIREMENTS = Object.freeze([
+  ['circles', 'circles select owner or member'],
+  ['circles', 'circles insert own'],
+  ['posts', 'posts select by circle visibility'],
+  ['posts', 'posts insert by author'],
+]);
+
+export function evaluateCircleAuthPolicies(row, options = {}) {
+  const rawCount = row?.circle_authenticated_policy_count ?? row?.circleAuthenticatedPolicyCount;
+  const observed = rawCount !== null && rawCount !== undefined;
+  const count = observed ? Number(rawCount) : null;
+  return {
+    observed,
+    count: Number.isInteger(count) ? count : null,
+    expected: CIRCLE_AUTH_POLICY_REQUIREMENTS.length,
+    verified: observed
+      ? Number.isInteger(count) && count === CIRCLE_AUTH_POLICY_REQUIREMENTS.length
+      : Boolean(options.allowInjectedFallback),
+  };
+}
+
 export function buildReadOnlyQuery() {
   return `select
   coalesce(max(version), '') as live_max_version,
@@ -190,7 +211,25 @@ export function buildReadOnlyQuery() {
       and p.qual like '%IS FALSE%'
       and p.with_check like '%IS FALSE%'
       and tbl.relrowsecurity
-  ) as social_guard_policy_count
+  ) as social_guard_policy_count,
+  (
+    select count(*)
+    from pg_policies p
+    where p.schemaname = 'public'
+      and (
+        (p.tablename = 'circles' and p.policyname = any(array[
+          'circles select owner or member',
+          'circles insert own'
+        ]))
+        or
+        (p.tablename = 'posts' and p.policyname = any(array[
+          'posts select by circle visibility',
+          'posts insert by author'
+        ]))
+      )
+      and cardinality(p.roles) = 1
+      and 'authenticated' = any(p.roles)
+  ) as circle_authenticated_policy_count
 from supabase_migrations.schema_migrations;`;
 }
 
@@ -228,6 +267,9 @@ function initialEvidence(config, supabaseIdentity = null) {
     socialGuardObserved: false,
     socialGuardCount: null,
     socialGuardExpected: SOCIAL_GUARD_EXPECTED_TABLES.length,
+    circleAuthObserved: false,
+    circleAuthCount: null,
+    circleAuthExpected: CIRCLE_AUTH_POLICY_REQUIREMENTS.length,
     requiredCanonicalVersions: [],
     representedCanonicalVersions: [],
     acceptedAliasVersions: [],
@@ -458,6 +500,10 @@ export async function verifySupabaseProductionSchema(options = {}) {
     // Synthetic API fixtures may omit the catalog readback; actual CLI/provider runs may not.
     allowInjectedFallback: Boolean(options.fetchImpl) && options.requireSocialGuardState !== true,
   });
+  const circleAuth = evaluateCircleAuthPolicies(row, {
+    // Production provider runs must observe this catalog readback. Synthetic fixtures may opt out.
+    allowInjectedFallback: Boolean(options.fetchImpl) && options.requireCircleAuthState !== true,
+  });
 
   evidence.authorityFloorVersion = evaluated.authorityFloorVersion;
   evidence.expectedVersion = evaluated.expectedVersion;
@@ -467,16 +513,21 @@ export async function verifySupabaseProductionSchema(options = {}) {
   evidence.pgjwtVersion = policy.version;
   evidence.socialGuardObserved = socialGuard.observed;
   evidence.socialGuardCount = socialGuard.count;
+  evidence.circleAuthObserved = circleAuth.observed;
+  evidence.circleAuthCount = circleAuth.count;
   evidence.requiredCanonicalVersions = evaluated.requiredCanonicalVersions;
   evidence.representedCanonicalVersions = evaluated.representedCanonicalVersions;
   evidence.acceptedAliasVersions = evaluated.acceptedAliasVersions;
   evidence.missingCanonicalVersions = evaluated.missingCanonicalVersions;
   evidence.unexpectedRecentVersions = evaluated.unexpectedRecentVersions;
-  evidence.verified = evaluated.verified && policy.verified && socialGuard.verified;
+  evidence.verified = evaluated.verified
+    && policy.verified
+    && socialGuard.verified
+    && circleAuth.verified;
   evidence.status = !evaluated.verified
     ? 'schema-drift'
     : (!policy.verified ? 'extension-policy-drift'
-      : (socialGuard.verified ? 'verified' : 'authorization-drift'));
+      : (socialGuard.verified && circleAuth.verified ? 'verified' : 'authorization-drift'));
   evidence.checkedAt = new Date().toISOString();
   await writeEvidence(config.evidencePath, evidence);
 
@@ -508,6 +559,14 @@ export async function verifySupabaseProductionSchema(options = {}) {
     );
   }
 
+  if (!circleAuth.verified) {
+    throw new Error(
+      'SUPABASE_CIRCLE_POLICY_ROLE_DRIFT: '
+      + `observed=${circleAuth.observed}, authenticated_only=${circleAuth.count ?? 'unknown'}, `
+      + `required=${circleAuth.expected}; production release remains blocked.`,
+    );
+  }
+
   return evidence;
 }
 
@@ -536,6 +595,7 @@ async function main() {
   process.stdout.write(
     `Supabase production schema verified at ${evidence.expectedVersion}; `
     + `pgjwt policy verified at ${evidence.pgjwtVersion}; `
+    + `Circle authenticated-only policies ${evidence.circleAuthCount}/${evidence.circleAuthExpected}; `
     + `target fingerprint ${supabaseIdentity.fingerprint}.\n`,
   );
 }
