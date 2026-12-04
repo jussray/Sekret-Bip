@@ -104,6 +104,8 @@ jobs:
         run: node scripts/control-room-test-ledger.mjs
 
       - name: Normalize ledger to federated proof
+        id: normalize-proof
+        if: ${{ always() && !cancelled() && hashFiles('artifacts/control-room-test-ledger.json') != '' }}
         run: node scripts/control-room-juss-proof.mjs
 
       - name: Upload repository-local Control Room ledger
@@ -118,7 +120,7 @@ jobs:
           retention-days: 14
 
       - name: Upload sanitized juss-proof receipt
-        if: ${{ hashFiles('artifacts/control-room-juss-proof.json') != '' }}
+        if: ${{ always() && !cancelled() && steps.normalize-proof.outcome == 'success' && hashFiles('artifacts/control-room-juss-proof.json') != '' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: juss-proof-${{ env.EXPECTED_HEAD_SHA }}
@@ -127,7 +129,7 @@ jobs:
           retention-days: 14
 
       - name: Relay sanitized proof through FCR to Chief
-        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        if: ${{ always() && !cancelled() && steps.normalize-proof.outcome == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
         timeout-minutes: 2
         shell: bash
         run: |
@@ -156,7 +158,7 @@ jobs:
           });
           const oidcText = await oidcResponse.text();
           if (!oidcResponse.ok) {
-            throw new Error(`GitHub OIDC request failed (${oidcResponse.status}): ${oidcText.slice(0, 300)}`);
+            throw new Error(`GitHub OIDC request failed (${oidcResponse.status})`);
           }
           const oidcPayload = JSON.parse(oidcText);
           if (typeof oidcPayload.value !== 'string' || !oidcPayload.value) {
@@ -174,7 +176,7 @@ jobs:
           });
           const relayText = await relayResponse.text();
           if (!relayResponse.ok) {
-            throw new Error(`FCR proof relay failed (${relayResponse.status}): ${relayText.slice(0, 500)}`);
+            throw new Error(`FCR proof relay failed (${relayResponse.status})`);
           }
           const relay = JSON.parse(relayText);
           if (relay.accepted !== true || relay.sourceRevision !== process.env.EXPECTED_HEAD_SHA) {
