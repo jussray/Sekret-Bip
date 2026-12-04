@@ -10,12 +10,13 @@ const HEAD = 'a'.repeat(40);
 const ENTRY = fileURLToPath(new URL('../scripts/control-room-ingest-github-test-skips.mjs', import.meta.url));
 
 // Stub only the external GitHub transport; execute the actual scanner and report writer.
-function stubGitHub({ firstStatus, totalCount }) {
+function stubGitHub({ firstStatus, totalCount, cancellation }) {
   const jobs = [
     { id: 1, name: 'first', conclusion: 'failure' },
     { id: 2, name: 'second', conclusion: 'success' },
     { id: 3, name: 'known skip', conclusion: 'skipped' },
   ];
+  if (cancellation) jobs.push({ id: 4, name: 'cancelled proof', conclusion: 'cancelled', ...(cancellation === 'unknown' ? {} : { steps: cancellation === 'empty' ? [] : [{ name: 'executed', conclusion: 'cancelled' }] }) });
   globalThis.fetch = async (url) => {
     const pathname = new URL(url).pathname;
     if (pathname.endsWith('/actions/runs/123')) {
@@ -33,14 +34,18 @@ function stubGitHub({ firstStatus, totalCount }) {
     if (pathname.endsWith('/actions/jobs/3/logs')) {
       return new Response('no log', { status: 404 });
     }
+    if (pathname.endsWith('/actions/jobs/4/logs')) {
+      if (cancellation === 'empty') throw new Error('UNSTARTED_JOB_LOG_REQUEST');
+      return new Response('no log', { status: 404 });
+    }
     throw new Error('UNEXPECTED_FIXTURE_REQUEST');
   };
 }
 
-function runScanner(firstStatus, totalCount = 3) {
+function runScanner(firstStatus, totalCount = 3, cancellation = null) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'bip-log-evidence-'));
   try {
-    const fixture = `(${stubGitHub.toString()})(${JSON.stringify({ firstStatus, totalCount })})`;
+    const fixture = `(${stubGitHub.toString()})(${JSON.stringify({ firstStatus, totalCount, cancellation })})`;
     const result = spawnSync(process.execPath, ['--import', `data:text/javascript,${encodeURIComponent(fixture)}`, ENTRY], {
       cwd: root,
       env: { ...process.env, GITHUB_REPOSITORY: 'jussray/Sekret-Bip', GH_TOKEN: 'synthetic-fixture', CONTROL_ROOM_GITHUB_RUN_ID: '123', CONTROL_ROOM_GITHUB_HEAD_SHA: HEAD, CONTROL_ROOM_GITHUB_INGEST: '0' },
@@ -52,7 +57,7 @@ function runScanner(firstStatus, totalCount = 3) {
     assert.ok(fs.existsSync(reportPath), 'scanner must write an evidence report even when a job log is unavailable');
     const report = JSON.parse(fs.readFileSync(reportPath, 'utf8'));
     assert.equal(report.head_sha, HEAD);
-    assert.equal(report.skip_count, 2);
+    assert.equal(report.skip_count, cancellation ? 3 : 2);
     assert.ok(report.observations.every((item) => item.authority === false && item.proof_satisfied === false));
     assert.doesNotMatch(result.stdout + result.stderr + JSON.stringify(report), /untrusted-provider-body/);
     return { status: result.status, report };
@@ -82,4 +87,23 @@ test('a truncated job listing cannot establish complete log evidence', () => {
   assert.equal(status, 1);
   assert.equal(report.job_list_complete, false);
   assert.equal(report.log_scan_complete, false);
+});
+
+test('cancelled jobs with no executed steps produce a non-authorizing receipt without missing-log failure', () => {
+  const { status, report } = runScanner(200, 4, 'empty');
+  assert.equal(status, 0);
+  assert.equal(report.log_scan_complete, true);
+  assert.equal(report.job_cancelled_count, 1);
+  assert.equal(report.marker_skip_count, 1);
+  assert.equal(report.observations.find(item => item.classification === 'job_cancelled')?.proof_satisfied, false);
+});
+
+test('cancelled jobs with executed or unknown steps require log evidence', () => {
+  for (const cancellation of ['partial', 'unknown']) {
+    const { status, report } = runScanner(200, 4, cancellation);
+    assert.equal(status, 1);
+    assert.equal(report.log_scan_complete, false);
+    assert.equal(report.job_cancelled_count, 1);
+    assert.deepEqual(report.unavailable_job_logs, [{ job_id: 4, http_status: 404, reason_code: 'GITHUB_JOB_LOG_UNAVAILABLE' }]);
+  }
 });

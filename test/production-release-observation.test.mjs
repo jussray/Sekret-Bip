@@ -288,3 +288,30 @@ test('production workflow publishes blocked attempts after retaining evidence', 
   assert.match(workflow, /RELEASE_OBSERVATION_MODE: blocked/);
   assert.match(workflow, /RELEASE_STEP_OUTCOMES:/);
 });
+
+test('requires an explicit release commit identity rather than the expected SHA fallback', () => {
+  assert.throws(() => validateReleaseEvidence(releaseEvidence({commitSha: null}), SHA), /SHA mismatch/);
+});
+
+test('requires the actual observed Pages marker rather than the expected SHA fallback', () => {
+  assert.throws(() => validateReleaseEvidence(releaseEvidence({
+    pagesRelease: {...releaseEvidence().pagesRelease, commitSha: null},
+  }), SHA), /Pages release marker/);
+});
+
+test('rejects empty or unrelated required Cloudflare checks', () => {
+  for (const requiredChecks of [{}, {unrelated: {status: 'completed', conclusion: 'success'}}]) {
+    assert.throws(() => validateReleaseEvidence(releaseEvidence({requiredChecks}), SHA), /Required Cloudflare checks/);
+  }
+});
+
+test('rejects a mutable or malformed expected release identifier', () => {
+  const invalid = 'main';
+  const evidence = releaseEvidence({
+    commitSha: invalid,
+    expectedSha: invalid,
+    pagesRelease: {...releaseEvidence().pagesRelease, commitSha: invalid, expectedSha: invalid},
+    workerRuntime: {...releaseEvidence().workerRuntime, releaseSha: invalid, expectedSha: invalid},
+  });
+  assert.throws(() => validateReleaseEvidence(evidence, invalid), /Expected release SHA/);
+});

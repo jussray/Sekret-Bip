@@ -5,6 +5,7 @@ import {
   Easing,
   Image,
   Linking,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -31,6 +32,7 @@ type WebWelcomeScreenProps = {
   variant?: AccountSide;
   audience?: WelcomeAudience;
   showSignIn?: boolean;
+  allowAudienceSwitch?: boolean;
 };
 
 export function welcomeAudienceForAccountSide(side: AccountSide): WelcomeAudience {
@@ -42,7 +44,7 @@ export function accountSideForWelcomeAudience(audience: WelcomeAudience): Accoun
 }
 
 function getPreviewAudience(defaultAudience: WelcomeAudience): WelcomeAudience {
-  if (typeof window === 'undefined') return defaultAudience;
+  if (Platform.OS !== 'web' || typeof window === 'undefined') return defaultAudience;
 
   const params = new URLSearchParams(window.location.search);
   const audienceOverride = params.get('bipDevAudience');
@@ -68,6 +70,7 @@ export function WebWelcomeScreen({
   variant = 'teen',
   audience,
   showSignIn = false,
+  allowAudienceSwitch = true,
 }: WebWelcomeScreenProps) {
   const { width, height } = useWindowDimensions();
   const [aboutOpen, setAboutOpen] = useState(false);
@@ -353,7 +356,7 @@ export function WebWelcomeScreen({
         lead: 'A safe little world where teens and parents can stay close—without losing their own space.',
         subtitle: 'stay awhile.',
         hero: CANON_FAMILY_POSTER_IMAGE,
-        heroLabel: 'Approved Se’kret Bip Family scrapbook: Sy, Night, Suhana, Ja, and Cloud in that order',
+        heroLabel: 'Approved unified Se’kret Bip family artwork',
         cues: [
           { symbol: '☾', label: 'start quiet' },
           { symbol: '♡', label: 'stay close' },
@@ -368,47 +371,8 @@ export function WebWelcomeScreen({
         nextAudience: 'bip-jr' as WelcomeAudience,
       };
 
-  return (
-    <View style={[styles.page, { minHeight: height }]}>
-      <Animated.View pointerEvents="none" style={[styles.ambientTop, ambientMotionStyle]} />
-      <Animated.View pointerEvents="none" style={[styles.ambientBottom, ambientMotionStyle]} />
-
-      <View
-        pointerEvents="none"
-        testID="web-welcome-living-world"
-        accessible={false}
-        importantForAccessibility="no-hide-descendants"
-        style={styles.livingWorld}
-      >
-        <Animated.Text style={[styles.livingMoon, sparkMotionStyle]}>☾</Animated.Text>
-        <Animated.Text style={[styles.livingStar, sparkMotionStyle]}>✦</Animated.Text>
-        <Animated.Text style={[styles.livingCloud, sparkMotionStyle]}>☁</Animated.Text>
-      </View>
-
-      <View
-        testID="web-welcome-shell"
-        accessibilityLabel={isBipJr ? 'Bip Jr welcome' : "Se'kret Bip teen welcome"}
-        style={[styles.shell, !isBipJr && styles.shellTeen, { height: shellHeight }, compact && styles.shellCompact]}
-      >
-        <View
-          pointerEvents="none"
-          accessible={false}
-          importantForAccessibility="no-hide-descendants"
-          style={styles.gridLayer}
-        >
-          {GRID_POSITIONS.map(position => (
-            <View key={`v-${position}`} style={[styles.gridLineVertical, { left: position }]} />
-          ))}
-          {GRID_POSITIONS.map(position => (
-            <View key={`h-${position}`} style={[styles.gridLineHorizontal, { top: position }]} />
-          ))}
-        </View>
-
-        <ScrollView
-          contentContainerStyle={styles.scrollContent}
-          showsVerticalScrollIndicator={false}
-          bounces={false}
-        >
+  const secondaryContent = (
+    <>
           <View style={styles.topBar}>
             <Pressable
               testID="web-welcome-about"
@@ -474,6 +438,52 @@ export function WebWelcomeScreen({
             <Text style={[styles.lead, isBipJr && styles.leadBipJr]}>{copy.lead}</Text>
             <Text style={[styles.subtitle, isBipJr && styles.subtitleBipJr]}>{copy.subtitle}</Text>
           </Animated.View>
+
+    </>
+  );
+
+  return (
+    <View style={[styles.page, Platform.OS === 'web' && { minHeight: height }]}>
+      <Animated.View pointerEvents="none" style={[styles.ambientTop, ambientMotionStyle]} />
+      <Animated.View pointerEvents="none" style={[styles.ambientBottom, ambientMotionStyle]} />
+
+      <View
+        pointerEvents="none"
+        testID="web-welcome-living-world"
+        accessible={false}
+        importantForAccessibility="no-hide-descendants"
+        style={styles.livingWorld}
+      >
+        <Animated.Text style={[styles.livingMoon, sparkMotionStyle]}>☾</Animated.Text>
+        <Animated.Text style={[styles.livingStar, sparkMotionStyle]}>✦</Animated.Text>
+        <Animated.Text style={[styles.livingCloud, sparkMotionStyle]}>☁</Animated.Text>
+      </View>
+
+      <View
+        testID="web-welcome-shell"
+        accessibilityLabel={isBipJr ? 'Bip Jr welcome' : "Se'kret Bip teen welcome"}
+        style={[styles.shell, !isBipJr && styles.shellTeen, Platform.OS === 'web' ? { height: shellHeight } : { flex: 1 }, compact && styles.shellCompact]}
+      >
+        <View
+          pointerEvents="none"
+          accessible={false}
+          importantForAccessibility="no-hide-descendants"
+          style={styles.gridLayer}
+        >
+          {GRID_POSITIONS.map(position => (
+            <View key={`v-${position}`} style={[styles.gridLineVertical, { left: position }]} />
+          ))}
+          {GRID_POSITIONS.map(position => (
+            <View key={`h-${position}`} style={[styles.gridLineHorizontal, { top: position }]} />
+          ))}
+        </View>
+
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
+          bounces={false}
+        >
+          {isBipJr && secondaryContent}
 
           {isBipJr && (
           <View
@@ -544,12 +554,12 @@ export function WebWelcomeScreen({
           >
             {({ pressed }) => (
               <LinearGradient
-                colors={FRONT_DOOR_THEME.gradient.action}
+                colors={isBipJr ? FRONT_DOOR_THEME.gradient.action : ['#FFE49B', '#F0A62B', '#FFD778']}
                 start={{ x: 0, y: 0.5 }}
                 end={{ x: 1, y: 0.5 }}
                 style={[styles.enterButton, pressed && styles.enterPressed]}
               >
-                <Text style={styles.enterText}>{copy.enterText}</Text>
+                <Text style={[styles.enterText, !isBipJr && styles.teenEnterText]}>{copy.enterText}{!isBipJr && '  →'}</Text>
               </LinearGradient>
             )}
           </Pressable>
@@ -563,9 +573,11 @@ export function WebWelcomeScreen({
               style={({ pressed }) => [styles.signInButton, pressed && styles.signInPressed]}
             >
               <Text style={styles.signInPrompt}>Already have an account?</Text>
-              <Text style={styles.signInText}>Sign in</Text>
+              <Text style={[styles.signInText, !isBipJr && { color: '#FFD16B' }]}>Sign in</Text>
             </Pressable>
           )}
+
+          {!isBipJr && secondaryContent}
 
           <Pressable
             testID="web-welcome-find-doorway"
@@ -576,6 +588,7 @@ export function WebWelcomeScreen({
           >
             <Text style={styles.findDoorwayText}>Not sure where to start? Find your doorway →</Text>
           </Pressable>
+          {allowAudienceSwitch && (
           <Pressable
             testID="web-welcome-audience-switch"
             accessibilityRole="button"
@@ -588,6 +601,7 @@ export function WebWelcomeScreen({
           >
             <Text style={styles.audienceSwitchText}>{copy.switchText}</Text>
           </Pressable>
+          )}
 
           <Pressable
             testID="web-welcome-site-map"
@@ -607,6 +621,7 @@ export function WebWelcomeScreen({
 const { color, RADIUS, SPACE, TYPE } = FRONT_DOOR_THEME;
 
 const styles = StyleSheet.create({
+  teenEnterText: { color: '#140D03', fontWeight: '900' },
   page: {
     flex: 1,
     alignItems: 'center',
@@ -683,7 +698,8 @@ const styles = StyleSheet.create({
   },
   shellTeen: {
     maxWidth: 1120,
-    borderColor: 'rgba(213,154,255,0.34)',
+    borderColor: 'rgba(232,187,98,0.38)',
+    backgroundColor: '#080B1A',
   },
   copyTeenCompact: {
     paddingTop: 4,
