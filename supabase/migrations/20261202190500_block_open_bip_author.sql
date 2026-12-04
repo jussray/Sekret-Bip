@@ -120,6 +120,13 @@ $$;
 revoke all on function public.block_public_circle_author_from_post(bigint) from public, anon;
 grant execute on function public.block_public_circle_author_from_post(bigint) to authenticated;
 
+-- The raw block graph contains private auth.users UUID pairs. No client needs
+-- direct table access: feed reads and block writes are mediated by the two
+-- narrowly scoped SECURITY DEFINER RPCs above.
+revoke all on table public.blocked_users from public, anon, authenticated;
+comment on table public.blocked_users is
+  'Private server-owned block graph. Clients use the scoped Open Bip block and feed RPCs; raw auth UUID pairs are not exposed.';
+
 -- Keep the canonical feed callable only by authenticated accounts after its
 -- definition is replaced above.
 revoke all on function public.get_public_circle_feed(integer) from public, anon;
