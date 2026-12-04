@@ -40,7 +40,7 @@ function stubGitHub({ firstStatus, totalCount, cancellation, pagination }) {
     if (pathname.endsWith('/actions/jobs/3/logs')) {
       return new Response('no log', { status: 404 });
     }
-    if (pathname.endsWith('/actions/jobs/4/logs')) {
+    if (cancellation && pathname.endsWith('/actions/jobs/4/logs')) {
       if (cancellation === 'empty') throw new Error('UNSTARTED_JOB_LOG_REQUEST');
       return new Response('no log', { status: 404 });
     }
