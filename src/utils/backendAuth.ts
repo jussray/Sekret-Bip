@@ -6,8 +6,7 @@
  * Preference order:
  *   1. The signed-in user's Supabase access token (per-user JWT auth) — the
  *      Worker verifies it against the Supabase JWKS and keys rate limits by user.
- *   2. The shared client token (EXPO_PUBLIC_BACKEND_TOKEN) for guests /
- *      unauthenticated flows, or when no session exists.
+ *   2. No hosted backend credential when a permanent session is unavailable.
  *
  * Firebase App Check is an independent app-attestation header. It never
  * replaces the bearer credential, creates identity, or grants authorization.
@@ -18,21 +17,23 @@
  */
 import { getAppCheckToken } from '@/services/appCheckToken';
 import { getSupabase } from './supabase';
-import { BACKEND_TOKEN, backendHeaders } from './env';
+import { backendHeaders } from './env';
 
-/** The current user's Supabase access token, or the shared token as fallback. */
+/** Resolve only a signed-in, permanent account session. */
 export async function resolveBackendToken(): Promise<string> {
   try {
     const supabase = getSupabase();
     if (supabase) {
-      const { data } = await supabase.auth.getSession();
-      const accessToken = data.session?.access_token;
-      if (accessToken) return accessToken;
+      const { data, error } = await supabase.auth.getSession();
+      const session = data.session;
+      if (!error && session?.user && session.user.is_anonymous !== true && session.access_token) {
+        return session.access_token;
+      }
     }
   } catch {
-    // Session lookup failed (storage error, etc.) — fall back to shared token.
+    // Session lookup failed: send no bearer instead of falling back to another identity.
   }
-  return BACKEND_TOKEN;
+  return '';
 }
 
 /** Backend request headers with auth plus optional, independent App Check attestation. */
