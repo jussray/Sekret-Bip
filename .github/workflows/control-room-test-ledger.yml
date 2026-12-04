@@ -137,9 +137,13 @@ jobs:
         if: ${{ !cancelled() && steps.normalize-proof.outcome == 'success' && steps.upload-proof.outcome == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
         timeout-minutes: 2
         shell: bash
+        env:
+          CLOUDFLARE_ACCESS_CLIENT_ID: ${{ secrets.CLOUDFLARE_ACCESS_CLIENT_ID }}
+          CLOUDFLARE_ACCESS_CLIENT_SECRET: ${{ secrets.CLOUDFLARE_ACCESS_CLIENT_SECRET }}
         run: |
           node --input-type=module <<'NODE'
           import fs from 'node:fs';
+          import { resolveCloudflareAccessServiceAuth } from './scripts/cloudflare-access-service-auth.mjs';
 
           const required = [
             'ACTIONS_ID_TOKEN_REQUEST_URL',
@@ -172,10 +176,16 @@ jobs:
             throw new Error('GitHub OIDC response omitted token value');
           }
 
+          const accessAuth = resolveCloudflareAccessServiceAuth(process.env);
+          if (!accessAuth.configured) {
+            throw new Error('FCR_PROOF_RELAY_ACCESS_SERVICE_AUTH_REQUIRED');
+          }
+
           const proof = fs.readFileSync(process.env.CONTROL_ROOM_JUSS_PROOF_PATH, 'utf8');
           const relayResponse = await fetch(process.env.FCR_BIP_PROOF_URL, {
             method: 'POST',
             headers: {
+              ...accessAuth.headers,
               Authorization: `Bearer ${oidcPayload.value}`,
               'Content-Type': 'application/json; charset=utf-8',
             },
