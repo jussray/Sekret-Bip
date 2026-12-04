@@ -25,6 +25,9 @@ insert into public.circle_profiles(user_id, nickname, avatar_emoji, account_type
 select user_id, 'Synthetic ' || label, '🌙', 'teen'
 from open_bip_block_context;
 
+-- Keep this probe entirely local even if a developer's local Vault has a scan secret.
+alter table public.public_circle_posts disable trigger safety_scan_public_circle;
+
 update open_bip_block_context context
 set public_id = profile.public_id
 from public.circle_profiles profile
@@ -71,6 +74,12 @@ begin
   end if;
   if not has_function_privilege('authenticated', 'public.block_public_circle_author_from_post(bigint)', 'EXECUTE') then
     raise exception 'authenticated_role_cannot_execute_block_rpc';
+  end if;
+  if has_function_privilege('anon', 'public.get_public_circle_feed(integer)', 'EXECUTE') then
+    raise exception 'anon_role_can_execute_feed_rpc';
+  end if;
+  if not has_function_privilege('authenticated', 'public.get_public_circle_feed(integer)', 'EXECUTE') then
+    raise exception 'authenticated_role_cannot_execute_feed_rpc';
   end if;
 
   perform set_config('request.jwt.claim.sub', v_a::text, true);
@@ -168,4 +177,5 @@ end
 $probe$;
 
 reset role;
+alter table public.public_circle_posts enable trigger safety_scan_public_circle;
 rollback;
