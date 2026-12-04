@@ -75,6 +75,8 @@ test('fresh Supabase replay executes the real Open Bip blocking and privacy inte
     'repeated_block_not_idempotent',
     'flagged_post_was_accepted',
     'flagged_post_created_block_relationship',
+    'anon_role_can_execute_feed_rpc',
+    'authenticated_role_cannot_execute_feed_rpc',
     'rollback;',
   ]) {
     assert.ok(integrationProbe.includes(marker), 'integration probe must cover ' + marker);
