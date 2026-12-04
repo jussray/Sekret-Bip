@@ -99,6 +99,7 @@ test('fresh Supabase replay executes the real Open Bip blocking and privacy inte
     'open_bip_block_rpc_authority_or_search_path_drift',
     'anon_can_access_private_block_graph',
     'authenticated_can_access_private_block_graph',
+    'client_can_access_private_block_sequence',
   ]) {
     assert.ok(productionVerifyProbe.includes(marker), 'production witness must cover ' + marker);
   }
