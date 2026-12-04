@@ -23,8 +23,8 @@ test('Open Bip blocking resolves private identity only inside Postgres', () => {
   const blockStart = migration.indexOf('create or replace function public.block_public_circle_author_from_post');
   const feedStart = migration.indexOf('create or replace function public.get_public_circle_feed');
   const blockBody = migration.slice(blockStart, feedStart);
-  assert.match(blockBody, /p\\.safety_flagged is false/i);
-  assert.match(blockBody, /from public\\.blocked_users b/i);
+  assert.match(blockBody, /p\.safety_flagged is false/i);
+  assert.match(blockBody, /from public\.blocked_users b/i);
   assert.match(blockBody, /return true/i);
   assert.match(migration, /security definer/i);
   assert.match(migration, /select p\.user_id\s+into v_blocked\s+from public\.public_circle_posts p/i);
