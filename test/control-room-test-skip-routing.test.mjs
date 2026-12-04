@@ -131,4 +131,17 @@ test('GitHub watcher scans successful, failed, and skipped launch-proof workflow
   assert.match(scanner, /github-test-skips-latest\.json/);
   assert.match(scanner, /p_fingerprint: item\.fingerprint/);
   assert.match(scanner, /authority: false/);
+  assert.match(scanner, /githubText\(pathname\)[\s\S]*headers: githubHeaders\(\)/);
+  assert.doesNotMatch(scanner, /githubHeaders\('text\/plain'\)/);
+});
+
+test('cancelled GitHub jobs retain a non-authorizing receipt without demanding missing logs', () => {
+  const scanner = read('scripts/control-room-ingest-github-test-skips.mjs');
+  assert.match(scanner, /job\.conclusion === 'cancelled'/);
+  assert.match(scanner, /classification: 'job_cancelled'/);
+  assert.match(scanner, /no completed proof is established/);
+  assert.match(scanner, /Array\.isArray\(job\.steps\) && job\.steps\.length === 0/);
+  assert.match(scanner, /continue;\s*}\s*let logs = ''/);
+  assert.match(scanner, /if \(!logScanComplete\)/);
+  assert.match(scanner, /GITHUB_JOB_LOG_UNAVAILABLE/);
 });

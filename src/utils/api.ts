@@ -168,8 +168,8 @@ function reportFallbackUsage(input: {
     historyTurnCount: input.history?.length ?? 0,
     reason: input.reason,
     fallback: input.fallback,
-  }).catch((error) => {
-    console.warn('[sekretApi] fallback telemetry failed:', error instanceof Error ? error.message : error);
+  }).catch(() => {
+    console.warn('SEKRET_API_FALLBACK_TELEMETRY_FAILED');
   });
 }
 
