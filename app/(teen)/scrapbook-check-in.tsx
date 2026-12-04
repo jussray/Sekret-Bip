@@ -9,17 +9,18 @@ import {
 } from '../../components/rooms/ScrapbookCompanionScene';
 
 export default function ScrapbookCheckInRoute() {
-  const { selectedSekret, setSelectedSekret, theme } = useAppContext();
+  const { selectedSekret } = useAppContext();
   const { companion } = useLocalSearchParams<{ companion?: string | string[] }>();
   const requestedCompanion = Array.isArray(companion) ? companion[0] : companion;
   const activeCompanion = requestedCompanion ?? selectedSekret;
   const companionKey = normalizeScrapbookCompanion(activeCompanion);
 
   const openPages = () => {
-    setSelectedSekret(companionKey);
     router.push({
       pathname: TEEN_ROUTES.pages,
-      params: { companion: companionKey },
+      // The Pages tab's established persisted vocabulary is still `oracle`.
+      // Ja is its display name, not a new storage or backend identity.
+      params: { companion: companionKey === 'ja' ? 'oracle' : companionKey },
     } as never);
   };
 

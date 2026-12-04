@@ -34,6 +34,9 @@ Visible peer-companion names for this reusable character-scene system are canoni
 - **Sy**
 - **Cloud**
 - **Night**
+- **Ja** (legacy Oracle identifier)
+
+The approved Se’kret Pages screenshot is **layout authority, not unconditional actor authority**. Its Cloud card incorrectly depicts a human. Cloud must always use the existing actual luminous cloud mascot asset, enhanced by a blue-white halo. **Sy is a boy**, and his card must use the approved boy actor keyed internally as `rylane` (not a girl silhouette). Suhana stays female; Night retains his individual darker style. Ja stays the silver-lavender-haired, gold-accented fifth identity; the current symbolic Ja preview is intentionally not a replacement for a reviewed isolated portrait. The Pages card order is **Sy, Suhana, Cloud, Night, Ja**, with Me available separately for private journaling.
 
 Legacy identifiers may remain only as internal compatibility aliases while the runtime is migrated:
 
@@ -44,7 +47,9 @@ rylane  -> Sy
 
 Do not surface `Raylene` or `Rylane` as current character copy.
 
-**Ja remains part of the Bip world as the distinct continuity presence.** Legacy/internal `oracle` or Se’kret identifiers may remain where the runtime has not yet completed the naming migration, but this scrapbook surface must not reintroduce Oracle as current display copy. This slice does not silently reclassify Ja into the same peer/voice-companion actor class as Suhana, Sy, Cloud, and Night. A future scrapbook treatment for Ja should preserve that distinct continuity role and use an approved Ja asset.
+**Ja is Oracle.** The approved display name for the fifth companion is **Ja**. Existing teen Pages and other internal systems use `oracle` as an older route/tab identifier; their backend can normalize that to `sekret`. These are compatibility identifiers for the same continuity entry, **not** a sixth character. Do not show `Oracle (Ja)` or use the old `Joseema` display label in teen Pages.
+
+Ja has a distinct fifth scrapbook view, using the existing journal atmosphere and a golden continuity symbol **only while a founder-approved isolated Ja portrait is unavailable**. It is not an invented face, not character-authority evidence, and not visual sign-off on Ja's final real-human cinematic identity. The teen route delegates to the existing Pages `oracle` tab; no extra AI provider, chat history, parent visibility, or persistence is created. Internal reasoning safety/privacy boundaries remain unchanged.
 
 ## First approved scene
 
@@ -82,11 +87,11 @@ Founder Preview catalog:
 
 - `src/constants/founderPreview.ts` → `Scrapbook Companion Check-In`
 
-The scene resolves the selected peer companion into the existing compatibility key, chooses the existing companion/room assets, and renders one shared scrapbook composition rather than four copied screens. Its room phase refreshes while mounted and whenever the app returns active, and the Room’s Rain vibe is forwarded into the scene rather than silently falling back to clock-only lighting.
+The scene resolves the selected peer companion into the existing compatibility key, chooses the existing companion/room assets, resolves the current room phase, and renders one shared scrapbook composition rather than four copied screens.
 
 The hidden route may also receive a normalized `companion` query parameter for deterministic deep links and visual verification. Normal Room entry continues to use the teen’s selected companion.
 
-The main CTA first persists the scene’s active companion into existing app state, then continues into the existing Se’kret Pages path with that same companion selected. This slice does not introduce a second chat backend, second journal system, new database state, or new telemetry.
+The main CTA continues into the existing Se’kret Pages path with the active companion selected. This slice does not introduce a second chat backend, second journal system, new database state, or new telemetry.
 
 ## Time-of-day behavior
 
@@ -126,8 +131,8 @@ The browser-clock override exists only inside Playwright evidence. Production be
 
 ## Verification state
 
-Implementation status: **ported onto a fresh branch from current `main` after the September implementation became stale**.  
-Design QA status: **blocked until the fresh exact-head 390 × 844 witness passes on the current-main refresh branch and its rendered screenshot is compared with the approved reference**.  
+Implementation status: **integrated on feature branch**.  
+Design QA status: **blocked until the exact-head 390 × 844 witness passes and its rendered screenshot is compared with the approved reference**.  
 Release status: **not released by this document**.
 
 Required before merge/release claims:

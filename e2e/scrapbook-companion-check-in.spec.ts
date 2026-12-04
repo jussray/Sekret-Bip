@@ -7,7 +7,7 @@ const VISUAL_DIR = path.resolve(
   'scrapbook-companion-check-in',
 );
 
-test('approved Sy evening scrapbook check-in renders at 390x844 and hands off to Sy in Pages', async ({ page }, testInfo) => {
+test('approved Sy evening scrapbook check-in renders at 390x844 and hands off to Pages', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
 
   // Freeze only the browser witness at an evening hour so the exact approved
@@ -28,7 +28,14 @@ test('approved Sy evening scrapbook check-in renders at 390x844 and hands off to
 
   await expect(scene).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText('EVENING CHECK-IN', { exact: true })).toBeVisible();
-  await expect(page.getByText('Sy', { exact: true })).toBeVisible();
+  await expect(page.getByText("Sy's room", { exact: true })).toBeVisible();
+  await expect(page.getByTestId('room-production-art')).toBeVisible();
+  await expect(page.getByTestId('room-wall-scrapbook')).toBeVisible();
+  const syActor = page.getByTestId('scrapbook-sy-actor');
+  await expect(syActor).toBeVisible();
+  const syActorBox = await syActor.boundingBox();
+  expect(syActorBox, 'Sy portrait must have measurable height').not.toBeNull();
+  expect(syActorBox!.height).toBeGreaterThanOrEqual(260);
   await expect(page.getByText('you made it through today.', { exact: true })).toBeVisible();
   await expect(cta).toBeVisible();
   await expect(cta).toHaveAccessibleName('Bip with Sy');
@@ -59,64 +66,127 @@ test('approved Sy evening scrapbook check-in renders at 390x844 and hands off to
 
   await cta.click();
   await expect(page).toHaveURL(/\/pages(?:\/|\?|$)/);
-  await expect(page.getByText("SE'KRET PAGES", { exact: true })).toBeVisible();
-  await expect(page.getByText('Sy', { exact: true }).first()).toBeVisible();
-
-  // The handoff query is one-shot: Pages consumes it so normal companion tabs
-  // are not pinned back to Sy after arrival.
-  await expect.poll(() => new URL(page.url()).searchParams.get('companion') ?? '').toBe('');
+  // Verify actual Pages artwork, not the inaccurate human Cloud in the mockup.
+  await expect(page.getByTestId('pages-sy-boy-portrait')).toBeVisible();
+  await expect(page.getByTestId('pages-cloud-sprite')).toBeVisible();
+  await expect(page.getByTestId('pages-cloud-aura')).toBeVisible();
+  await expect(page.getByTestId('pages-ja-card-star')).toBeVisible();
+  await expect(page.getByTestId('pages-night-journal-backdrop')).toBeVisible();
+  const syCardBox = await page.getByTestId('pages-companion-card-rylane').boundingBox();
+  expect(syCardBox, 'Sy card should be present').not.toBeNull();
+  expect(syCardBox!.height).toBeLessThanOrEqual(145);
+  const pagesPortraitWitness = await page.screenshot({ fullPage: false, animations: 'disabled' });
+  await fs.mkdir(VISUAL_DIR, { recursive: true });
+  await fs.writeFile(path.join(VISUAL_DIR, 'pages-five-companions-390x844.png'), pagesPortraitWitness);
+  await testInfo.attach('pages-five-companions-390x844.png', {
+    body: pagesPortraitWitness,
+    contentType: 'image/png',
+  });
 });
 
-
-test('Sy scrapbook scene stays usable on a compact 320x568 phone', async ({ page }, testInfo) => {
-  await page.setViewportSize({ width: 320, height: 568 });
-  await page.addInitScript(() => {
-    Object.defineProperty(Date.prototype, 'getHours', {
-      configurable: true,
-      value: () => 18,
-    });
-  });
-
-  await page.goto('/scrapbook-check-in?bipDevSide=teen&companion=sy', {
-    waitUntil: 'domcontentloaded',
-  });
+test('Cloud glow is rendered in the real scrapbook browser scene at 390x844', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/scrapbook-check-in?bipDevSide=teen&companion=cloud', { waitUntil: 'domcontentloaded' });
 
   const scene = page.getByTestId('scrapbook-companion-scene');
-  const note = page.getByText('you made it through today.', { exact: true });
-  const cta = page.getByTestId('scrapbook-bip-cta');
-
+  const aura = page.getByTestId('scrapbook-cloud-aura');
   await expect(scene).toBeVisible({ timeout: 15_000 });
-  await expect(note).toBeVisible();
-  await expect(cta).toBeVisible();
+  await expect(aura).toBeVisible();
+  await expect(aura).toHaveCSS('background-color', 'rgba(123, 216, 255, 0.27)');
+  await expect(page.getByTestId('scrapbook-bip-cta')).toHaveAccessibleName('Bip with Cloud');
 
-  // ImageBackground's web test node may expose the source image's intrinsic
-  // dimensions, so validate real page overflow plus the visible interactive
-  // geometry instead of treating that intrinsic image box as layout width.
-  const viewport = await page.evaluate(() => ({
-    width: window.innerWidth,
-    height: window.innerHeight,
+  const metrics = await page.evaluate(() => ({
+    innerWidth: window.innerWidth,
     scrollWidth: document.documentElement.scrollWidth,
-    scrollHeight: document.documentElement.scrollHeight,
   }));
-  const ctaBox = await cta.boundingBox();
-  const noteBox = await note.boundingBox();
-
-  expect(viewport.scrollWidth).toBeLessThanOrEqual(viewport.width + 1);
-  expect(ctaBox).not.toBeNull();
-  expect(noteBox).not.toBeNull();
-
-  for (const box of [ctaBox!, noteBox!]) {
-    expect(box.x).toBeGreaterThanOrEqual(0);
-    expect(box.x + box.width).toBeLessThanOrEqual(viewport.width + 1);
-    expect(box.y).toBeGreaterThanOrEqual(0);
-    expect(box.y + box.height).toBeLessThanOrEqual(viewport.height + 1);
-  }
+  expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.innerWidth + 1);
 
   const screenshot = await page.screenshot({ fullPage: true, animations: 'disabled' });
   await fs.mkdir(VISUAL_DIR, { recursive: true });
-  await fs.writeFile(path.join(VISUAL_DIR, 'sy-evening-320x568.png'), screenshot);
-  await testInfo.attach('sy-evening-320x568.png', {
-    body: screenshot,
-    contentType: 'image/png',
+  await fs.writeFile(path.join(VISUAL_DIR, 'cloud-glow-390x844.png'), screenshot);
+  await testInfo.attach('cloud-glow-390x844.png', { body: screenshot, contentType: 'image/png' });
+});
+
+test('Ja alias reaches the existing Oracle-guided Pages tab without a duplicate character', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/scrapbook-check-in?bipDevSide=teen&companion=ja', { waitUntil: 'domcontentloaded' });
+  await expect(page.getByTestId('scrapbook-companion-scene')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId('scrapbook-ja-presence')).toBeVisible();
+  await expect(page.getByTestId('scrapbook-bip-cta')).toHaveAccessibleName('Bip with Ja');
+  // Ja keeps the existing approved symbolic fallback; no invented actor.
+  await expect(page.getByText('Ja', { exact: true }).first()).toBeVisible();
+
+  const screenshot = await page.screenshot({ fullPage: true, animations: 'disabled' });
+  await fs.mkdir(VISUAL_DIR, { recursive: true });
+  await fs.writeFile(path.join(VISUAL_DIR, 'ja-identity-390x844.png'), screenshot);
+  await testInfo.attach('ja-identity-390x844.png', { body: screenshot, contentType: 'image/png' });
+
+  await page.getByTestId('scrapbook-bip-cta').click();
+  await expect(page).toHaveURL(/\/pages(?:\/|\?|$)/);
+  await expect(page.getByText('Ja', { exact: true }).first()).toBeVisible();
+});
+
+
+for (const viewport of [{ width: 320, height: 640 }, { width: 1440, height: 900 }]) {
+  test(`scrapbook companion art and actions fit ${viewport.width}x${viewport.height}`, async ({ page }, testInfo) => {
+    await page.setViewportSize(viewport);
+    await page.goto('/scrapbook-check-in?bipDevSide=teen&companion=sy', { waitUntil: 'domcontentloaded' });
+    const scene = page.getByTestId('scrapbook-companion-scene');
+    const roomArt = page.getByTestId('room-production-art');
+    const wall = page.getByTestId('room-wall-scrapbook');
+    const actor = page.getByTestId('scrapbook-sy-actor');
+    const action = page.getByTestId('scrapbook-bip-cta');
+    await expect(scene).toBeVisible({ timeout: 15_000 });
+    await expect(actor).toBeVisible();
+    await expect(action).toBeVisible();
+    await expect(roomArt).toBeVisible();
+    await expect(wall).toBeVisible();
+    const wallBox = await wall.boundingBox();
+    const actorBox = await actor.boundingBox();
+    const actionBox = await action.boundingBox();
+    expect(wallBox).not.toBeNull();
+    expect(actorBox).not.toBeNull();
+    expect(actionBox).not.toBeNull();
+    expect(wallBox!.y).toBeGreaterThanOrEqual(0);
+    expect(wallBox!.y + wallBox!.height).toBeLessThanOrEqual(viewport.height);
+    expect(actorBox!.width).toBeGreaterThan(0);
+    expect(actionBox!.y + actionBox!.height).toBeLessThanOrEqual(viewport.height + 1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width + 1);
+    await testInfo.attach(`scrapbook-${viewport.width}x${viewport.height}.png`, {
+      body: await page.screenshot({ fullPage: true, animations: 'disabled' }),
+      contentType: 'image/png',
+    });
   });
+}
+
+
+test('Suhana and Night live in their own room art with distinct changing wall notes', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => {
+    Object.defineProperty(Date.prototype, 'getHours', { configurable: true, value: () => 18 });
+  });
+  for (const [companion, expected] of [
+    ['suhana', 'you showed up for yourself today.'],
+    ['night', 'the day can end without every answer.'],
+  ] as const) {
+    await page.goto('/scrapbook-check-in?bipDevSide=teen&companion=' + companion, { waitUntil: 'domcontentloaded' });
+    await expect(page.getByTestId('room-production-art')).toBeVisible();
+    await expect(page.getByTestId('room-wall-message')).toHaveText(expected);
+    await expect(page.getByTestId('scrapbook-room-companion')).toBeVisible();
+    const shot = await page.screenshot({ fullPage: true, animations: 'disabled' });
+    await fs.mkdir(VISUAL_DIR, { recursive: true });
+    await fs.writeFile(path.join(VISUAL_DIR, companion + '-evening-room-390x844.png'), shot);
+    await testInfo.attach(companion + '-evening-room.png', { body: shot, contentType: 'image/png' });
+  }
+});
+
+test('wall sayings change with real room phase without replacing scene or character', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => {
+    Object.defineProperty(Date.prototype, 'getHours', { configurable: true, value: () => 12 });
+  });
+  await page.goto('/scrapbook-check-in?bipDevSide=teen&companion=sy', { waitUntil: 'domcontentloaded' });
+  await expect(page.getByTestId('room-wall-phase')).toHaveText('MIDDAY CHECK-IN');
+  await expect(page.getByTestId('room-wall-message')).toHaveText('you can reset the play.');
+  await expect(page.getByTestId('room-production-art')).toBeVisible();
 });

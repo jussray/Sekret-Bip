@@ -71,50 +71,31 @@ export default function TeenRoomRoute() {
 
   return (
     <View style={{ flex: 1, backgroundColor: '#09031c' }}>
-      <View style={{ flex: 1 }}>
-        <UserRoomScreen
-          mood={mood}
-          selectedSekret={selectedSekret}
-          setSelectedSekret={setSelectedSekret}
-          setScreen={handleScreen}
-          t={t}
-          vibe={vibe}
-          BottomNav={null}
-          sekretMode={selectedSekret}
-          updateRoomMemory={updateRoomMemory}
-        />
-        <VisualCanonAtmosphere />
-        <DailyIntentionsCard
-          mood={mood}
-          companionKey={companionKey}
-          entries={entries}
-          comfortSessions={comfortSessions}
-          voiceNotes={voiceNotes}
-          isLoading={isLoading}
-        />
-        <BipReturnOverlay onNavigate={handleScreen} />
-      </View>
-
-      <View
-        testID="scrapbook-check-in-footer"
-        style={{
-          alignItems: 'center',
-          backgroundColor: '#09031c',
-          paddingHorizontal: 18,
-          paddingTop: 8,
-          paddingBottom: 10,
-        }}
-      >
-        <ScrapbookCheckInLauncher
-          companion={selectedSekret}
-          rainOverride={vibe === 'rain'}
-          onPress={() => router.push({
-            pathname: TEEN_ROUTES.scrapbookCheckIn,
-            params: { companion: companionKey },
-          } as never)}
-        />
-      </View>
-
+      <UserRoomScreen
+        mood={mood}
+        selectedSekret={selectedSekret}
+        setSelectedSekret={setSelectedSekret}
+        setScreen={handleScreen}
+        t={t}
+        vibe={vibe}
+        BottomNav={null}
+        sekretMode={selectedSekret}
+        updateRoomMemory={updateRoomMemory}
+      />
+      <VisualCanonAtmosphere />
+      <DailyIntentionsCard
+        mood={mood}
+        companionKey={companionKey}
+        entries={entries}
+        comfortSessions={comfortSessions}
+        voiceNotes={voiceNotes}
+        isLoading={isLoading}
+      />
+      <ScrapbookCheckInLauncher
+        companion={selectedSekret}
+        onPress={() => router.push(TEEN_ROUTES.scrapbookCheckIn as never)}
+      />
+      <BipReturnOverlay onNavigate={handleScreen} />
     </View>
   );
 }
