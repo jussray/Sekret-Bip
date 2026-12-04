@@ -194,8 +194,8 @@ jobs:
         run: |
           set -euo pipefail
           command -v psql >/dev/null
-          psql "$SUPABASE_DB_URL" \\
-            -v ON_ERROR_STOP=1 \\
+          psql "$SUPABASE_DB_URL" \
+            -v ON_ERROR_STOP=1 \
             -f supabase/probes/open_bip_blocking_phase1.sql
 
       - name: Stop ephemeral Supabase
