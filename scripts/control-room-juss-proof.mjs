@@ -63,9 +63,20 @@ function assertLedger(ledger) {
     throw new Error('Control Room ledger aggregate counts are required.');
   }
   for (const key of ['total', 'passed', 'failed', 'queued', 'running', 'skipped', 'unknown']) {
-    if (!Number.isInteger(counts[key]) || counts[key] < 0) {
+    if (!Number.isSafeInteger(counts[key]) || counts[key] < 0) {
       throw new Error(`Control Room ledger count ${key} must be a non-negative integer.`);
     }
+  }
+  const {total, passed, failed, queued, running, skipped, unknown} = counts;
+  if (total !== passed + failed + queued + running + skipped + unknown) {
+    throw new Error('Control Room ledger aggregate total mismatch.');
+  }
+  const expectedState = total === 0 ? 'unknown'
+    : failed > 0 ? 'failed'
+    : queued > 0 || running > 0 ? 'pending'
+    : skipped > 0 || unknown > 0 ? 'warning' : 'passed';
+  if (ledger.aggregate.state !== expectedState) {
+    throw new Error('Control Room ledger aggregate state mismatch.');
   }
 }
 
