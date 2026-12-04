@@ -1,26 +1,3 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import {
-  AppState,
-  Image,
-  ImageBackground,
-  Platform,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-  useWindowDimensions,
-  type ImageSourcePropType,
-} from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
-import {
-  IMAGES,
-  getRoomPhase,
-  getRoomScene,
-  type Character,
-  type RoomPhase,
-} from '../../constants/theme';
-
-const DISPLAY_NAMES: Record<Character, string> = {
 import React, { useMemo } from 'react';
 import { Image, ImageBackground, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -41,8 +18,8 @@ const NAMES: Record<ScrapbookIdentity, string> = {
 };
 
 const AVATARS = {
-  suhana: getTeenCompanionAsset('raylene', 'neutral') ?? IMAGES.rayleneNeutral,
-  sy: getTeenCompanionAsset('rylane', 'neutral') ?? IMAGES.rylaneNeutral,
+  raylene: getTeenCompanionAsset('raylene', 'neutral') ?? IMAGES.rayleneNeutral,
+  rylane: getTeenCompanionAsset('rylane', 'neutral') ?? IMAGES.rylaneNeutral,
   cloud: IMAGES.cloudAvatarNeutral,
   night: getTeenCompanionAsset('night', 'neutral') ?? IMAGES.nightNeutral,
 };
@@ -107,7 +84,7 @@ export function ScrapbookCompanionScene({ companion, onBack, onBipPress }: Scene
           style={[
             styles.actor,
             { height: companionHeight, width: companionWidth },
-            character === 'sy' && styles.syActor,
+            character === 'rylane' && styles.syActor,
             character === 'cloud' && styles.cloudActor,
             character === 'night' && styles.nightActor,
           ]}
@@ -117,7 +94,7 @@ export function ScrapbookCompanionScene({ companion, onBack, onBipPress }: Scene
             source={AVATARS[character]}
             resizeMode="contain"
             accessibilityLabel={displayName + ' companion inside their room'}
-            testID={character === 'sy' ? 'scrapbook-sy-actor' : 'scrapbook-room-companion'}
+            testID={character === 'rylane' ? 'scrapbook-sy-actor' : 'scrapbook-room-companion'}
             style={styles.avatar}
           />
         </View>
