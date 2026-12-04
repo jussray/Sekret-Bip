@@ -1,0 +1,3 @@
+-- Production receipt marker for canonical migration 20260824223800.
+-- Re-applied through the linked Supabase provider on 2026-12-04 to repair live policy-role drift.
+-- Schema change is owned by the canonical migration; this marker preserves provider history without replaying it.
