@@ -87,6 +87,12 @@ test('crisisReply always sets safetyFlag=true', () => {
   assert.match(worker, /safetyFlag: true/);
 });
 
+test('crisis crisis summaries are authorized only on Parent Bridge', () => {
+  assert.match(worker, /const parentSharingEnabled = surface === 'parentBridge' && guardianSharingEnabled/);
+  assert.match(worker, /crisisReply\\(characterId, parentSharingEnabled\\)/);
+  assert.doesNotMatch(worker, /crisisReply\\(characterId, guardianSharingEnabled\\)/);
+});
+
 test('crisisReply sets parentShareSummary=null when parentSharingEnabled=false', () => {
   assert.match(
     worker,
