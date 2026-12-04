@@ -26,10 +26,11 @@ export function auditStaticImages(root) {
       if (!node || !ts.isStringLiteralLike(node)) return;
       const value = node.text;
       if (!image.test(value)) return;
-      const target = value.startsWith('@/assets/images/') ? resolve(root, value.slice(2)) : value.startsWith('.') ? resolve(dirname(file), value) : null;
+      const target = value.toLowerCase().startsWith('@/assets/images/') ? resolve(root, value.slice(2)) : value.startsWith('.') ? resolve(dirname(file), value) : null;
       if (!target) return;
       const asset = slash(relative(root, target));
-      if (!asset.startsWith('assets/images/')) return;
+      // Check membership case-insensitively, then require the exact tracked spelling.
+      if (!asset.toLowerCase().startsWith('assets/images/')) return;
       checked++;
       if (!available.has(asset)) missing.push({ file: slash(relative(root, file)), line: source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1, asset });
     }

@@ -29,3 +29,19 @@ test('reports all missing or wrongly cased static image imports in one pass', ()
     assert.deepEqual(auditStaticImages(root).missing, []);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
+
+test('does not silently ignore mis-cased images directories', () => {
+  const root = mkdtempSync(join(tmpdir(), 'bip-assets-case-'));
+  try {
+    mkdirSync(join(root, 'app'), { recursive: true });
+    mkdirSync(join(root, 'assets/images'), { recursive: true });
+    writeFileSync(join(root, 'assets/images/cloud.png'), 'fixture');
+    writeFileSync(join(root, 'app/index.tsx'), [
+      "const alias = require('@/Assets/images/cloud.png');",
+      "import relativeImage from '../assets/Images/cloud.png';",
+    ].join('\n'));
+    const result = auditStaticImages(root);
+    assert.equal(result.checked, 2);
+    assert.deepEqual(result.missing.map(x => x.asset), ['Assets/images/cloud.png', 'assets/Images/cloud.png']);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
