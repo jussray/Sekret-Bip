@@ -33,7 +33,7 @@ function fixture() {
   };
 }
 
-function providerReply(count, circleAuthenticatedPolicyCount = undefined) {
+function providerReply(count, circleAuthenticatedPolicyCount = undefined, publicRolePolicyCount = undefined) {
   const row = {
     live_max_version: FIXTURE_VERSION,
     migration_history: [{
@@ -46,6 +46,9 @@ function providerReply(count, circleAuthenticatedPolicyCount = undefined) {
   };
   if (circleAuthenticatedPolicyCount !== undefined) {
     row.circle_authenticated_policy_count = circleAuthenticatedPolicyCount;
+  }
+  if (publicRolePolicyCount !== undefined) {
+    row.public_role_policy_count = publicRolePolicyCount;
   }
   return new Response(JSON.stringify([row]), { status: 200 });
 }
@@ -172,6 +175,25 @@ test('release verifier blocks missing effective guards even when migration recei
   assert.doesNotMatch(JSON.stringify(evidence), /synthetic-test-token/);
 });
 
+test('release verifier blocks any public-schema policy that still targets PostgreSQL PUBLIC', async () => {
+  const { config } = fixture();
+  await assert.rejects(
+    verifySupabaseProductionSchema({
+      config,
+      requireSocialGuardState: true,
+      requireCircleAuthState: true,
+      requirePublicRoleState: true,
+      fetchImpl: async () => providerReply(14, 4, 1),
+    }),
+    /SUPABASE_PUBLIC_POLICY_ROLE_DRIFT/,
+  );
+  const evidence = JSON.parse(fs.readFileSync(config.evidencePath, 'utf8'));
+  assert.equal(evidence.status, 'authorization-drift');
+  assert.equal(evidence.publicRoleObserved, true);
+  assert.equal(evidence.publicRoleCount, 1);
+  assert.equal(evidence.publicRoleExpected, 0);
+});
+
 test('release verifier blocks Circle policies that are not authenticated-only', async () => {
   const { config } = fixture();
   await assert.rejects(
@@ -197,11 +219,14 @@ test('complete production policy readback may pass with the exact canonical rece
     config,
     requireSocialGuardState: true,
     requireCircleAuthState: true,
-    fetchImpl: async () => providerReply(14, 4),
+    requirePublicRoleState: true,
+    fetchImpl: async () => providerReply(14, 4, 0),
   });
   assert.equal(evidence.verified, true);
   assert.equal(evidence.socialGuardCount, 14);
   assert.equal(evidence.circleAuthCount, 4);
   assert.equal(evidence.circleAuthExpected, 4);
+  assert.equal(evidence.publicRoleCount, 0);
+  assert.equal(evidence.publicRoleExpected, 0);
   assert.equal(evidence.status, 'verified');
 });
