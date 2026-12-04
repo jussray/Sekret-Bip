@@ -116,3 +116,38 @@ test('fails closed when exact commit identity is missing', () => {
     /full 40-character SHA/,
   );
 });
+
+test('rejects inconsistent aggregate totals', () => {
+  const source = ledger();
+  source.aggregate.counts.total = 4;
+  assert.throws(() => createJussProofFromTestLedger(source), /aggregate total mismatch/);
+});
+
+test('rejects a passing aggregate with skipped checks', () => {
+  const source = ledger();
+  source.aggregate.counts.passed = 2;
+  source.aggregate.counts.skipped = 1;
+  assert.throws(() => createJussProofFromTestLedger(source), /aggregate state mismatch/);
+});
+
+test('rejects a passing aggregate with no checks', () => {
+  const source = ledger();
+  source.aggregate.counts.total = 0;
+  source.aggregate.counts.passed = 0;
+  assert.throws(() => createJussProofFromTestLedger(source), /aggregate state mismatch/);
+});
+
+test('rejects unsafe integer check counts', () => {
+  const source = ledger();
+  source.aggregate.counts.total = 2 ** 53;
+  source.aggregate.counts.passed = 2 ** 53;
+  assert.throws(() => createJussProofFromTestLedger(source), /non-negative integer/);
+});
+
+test('keeps pending checks unknown in federated evidence', () => {
+  const source = ledger();
+  source.aggregate.state = 'pending';
+  source.aggregate.counts.passed = 2;
+  source.aggregate.counts.running = 1;
+  assert.equal(createJussProofFromTestLedger(source).state, 'unknown');
+});
