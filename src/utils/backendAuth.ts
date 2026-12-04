@@ -31,7 +31,9 @@ export async function resolveBackendToken(): Promise<string> {
       }
     }
   } catch {
-    // Session lookup failed: send no bearer instead of falling back to another identity.
+    // Log a fixed code only; session and provider details must not leave this boundary.
+    console.warn('BACKEND_SESSION_LOOKUP_FAILED');
+    return '';
   }
   return '';
 }

@@ -41,5 +41,6 @@ test('client transport contains no guest bearer fallback and extras cannot overr
   const builder=readFileSync(new URL('../src/utils/env.ts',import.meta.url),'utf8');
   assert.doesNotMatch(resolver,/BACKEND_TOKEN|CF-Access-Client-Secret/);
   assert.match(resolver,/session.user.is_anonymous !== true/);
+  assert.match(resolver, /catch\s*\{[^}]*console\.warn\('BACKEND_SESSION_LOOKUP_FAILED'\);\s*return '';\s*\}/);
   assert.match(builder,/name.toLowerCase\(\) !== 'authorization'/);
 });
