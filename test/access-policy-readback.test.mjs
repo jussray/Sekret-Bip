@@ -57,3 +57,18 @@ test('receipt publishing persists sanitized evidence without printing provider d
   assert.equal(result.sha,'a'.repeat(40));
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
+
+test('relay error paths keep provider bodies private and fail closed', async () => {
+ const {readFileSync}=await import('node:fs');
+ const workflow=readFileSync(new URL('../.github/workflows/control-room-test-ledger.yml',import.meta.url),'utf8');
+ const relay=workflow.split('      - name: Relay sanitized proof through FCR to Chief\n')[1];
+ assert.ok(relay);
+ assert.match(relay,/GITHUB_OIDC_HTTP_\$\{oidcResponse\.status\}/);
+ assert.match(relay,/FCR_PROOF_RELAY_HTTP_\$\{relayResponse\.status\}/);
+ assert.match(relay,/GITHUB_OIDC_INVALID_JSON/);
+ assert.match(relay,/FCR_PROOF_RELAY_INVALID_JSON/);
+ assert.doesNotMatch(relay,/(?:oidcText|relayText)\.slice\(/);
+ assert.match(relay,/relay\.sourceRevision !== process\.env\.EXPECTED_HEAD_SHA/);
+ assert.match(relay,/github\.event_name == 'push' && github\.ref == 'refs\/heads\/main'/);
+ assert.doesNotMatch(relay,/continue-on-error:\s*true/);
+});
