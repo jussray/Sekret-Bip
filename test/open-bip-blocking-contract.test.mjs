@@ -86,6 +86,10 @@ test('fresh Supabase replay executes the real Open Bip blocking and privacy inte
     'anon_role_can_execute_feed_rpc',
     'authenticated_role_cannot_execute_feed_rpc',
     'rollback;',
+  ]) {
+    assert.ok(integrationProbe.includes(marker), 'integration probe must cover ' + marker);
+  }
+  for (const marker of [
     'open_bip_block_rpc_missing',
     'anon_can_execute_open_bip_block_rpc',
     'authenticated_cannot_execute_open_bip_block_rpc',
@@ -94,7 +98,7 @@ test('fresh Supabase replay executes the real Open Bip blocking and privacy inte
     'open_bip_feed_privacy_or_block_filter_drift',
     'open_bip_block_rpc_authority_or_search_path_drift',
   ]) {
-    assert.ok(integrationProbe.includes(marker), 'integration probe must cover ' + marker);
+    assert.ok(productionVerifyProbe.includes(marker), 'production witness must cover ' + marker);
   }
 });
 
