@@ -14,6 +14,9 @@ on:
       - 'app/**'
       - 'src/**'
       - 'screens/**'
+      - 'hooks/**'
+      - 'services/**'
+      - 'components/**'
       - 'assets/**'
       - tsconfig.json
       - babel.config.js
@@ -32,6 +35,9 @@ on:
       - 'app/**'
       - 'src/**'
       - 'screens/**'
+      - 'hooks/**'
+      - 'services/**'
+      - 'components/**'
       - 'assets/**'
       - tsconfig.json
       - babel.config.js
@@ -203,3 +209,55 @@ jobs:
           test -d mobile-proof-dist
           test -n "$(find mobile-proof-dist -type f -size +0c -print -quit)"
           printf 'Bundle export only; native compilation, signing and real-account proof remain separate.\n' >> "$GITHUB_STEP_SUMMARY"
+
+  sdk-upgrade-rehearsal:
+    name: SDK recovery candidate (not release proof)
+    needs: dependency-diagnostics
+    if: ${{ !cancelled() && needs.dependency-diagnostics.result == 'failure' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.EXPECTED_HEAD_SHA }}
+          persist-credentials: false
+      - name: Verify rehearsal baseline
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD_SHA"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - name: Resolve SDK recovery candidate
+        id: resolve
+        run: npx --no-install expo install 'expo@^57.0.9' --fix
+      - name: Capture candidate dependency changes
+        if: ${{ !cancelled() && steps.resolve.outcome != 'skipped' }}
+        shell: bash
+        run: |
+          mkdir -p sdk-recovery-evidence
+          git diff --binary -- package.json package-lock.json > sdk-recovery-evidence/dependencies.patch
+          printf '%s\n' "$EXPECTED_HEAD_SHA" > sdk-recovery-evidence/base-sha.txt
+          printf '%s\n' 'Uncommitted dependency candidate only. Review lockfile, audio migration, security and CI before adoption.' > sdk-recovery-evidence/limits.txt
+      - name: Reinstall candidate lockfile
+        run: npm ci
+      - name: Candidate Expo Doctor
+        id: doctor
+        run: npx --yes expo-doctor
+      - name: Candidate dependency alignment
+        if: ${{ !cancelled() && steps.resolve.outcome == 'success' }}
+        run: npx --no-install expo install --check
+      - name: Candidate type check
+        if: ${{ !cancelled() && steps.resolve.outcome == 'success' }}
+        run: npm run type-check
+      - name: Candidate unit regression
+        if: ${{ !cancelled() && steps.resolve.outcome == 'success' }}
+        run: npm test
+      - name: Retain recovery candidate for explicit review
+        if: ${{ always() && hashFiles('sdk-recovery-evidence/base-sha.txt') != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: sdk-recovery-candidate-${{ env.EXPECTED_HEAD_SHA }}
+          path: sdk-recovery-evidence/
+          if-no-files-found: error
+          retention-days: 14
