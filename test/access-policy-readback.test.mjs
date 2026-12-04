@@ -37,3 +37,23 @@ test('published receipt is bound to exact repository source but contains no poli
  assert.equal(summarize(r,p).canAuthorizeMutation,false);
  assert.throws(()=>summarize(r,{...p,sha:'main'}),/SUBJECT_INVALID/);
 });
+
+
+test('receipt publishing persists sanitized evidence without printing provider data',async()=>{
+ const {mkdtempSync,readFileSync,rmSync}=await import('node:fs');
+ const {tmpdir}=await import('node:os');
+ const {join}=await import('node:path');
+ const {persistReceipt}=await import('../scripts/access-policy-readback.mjs');
+ const dir=mkdtempSync(join(tmpdir(),'bip-readback-'));
+ try{
+  const output=join(dir,'nested','receipt.json');
+  const receipt=assess(snapshot([app('private-app-fixture',[policy('private-policy-fixture','bypass',[everyone])])]));
+  persistReceipt(receipt,{repository:'jussray/Sekret-Bip',sha:'a'.repeat(40),runId:'2',attempt:'1'},output);
+  const raw=readFileSync(output,'utf8');
+  assert.doesNotMatch(raw,/private-.+-fixture/);
+  const result=JSON.parse(raw);
+  assert.equal(result.findingCounts.unrestricted_bypass,1);
+  assert.equal(result.canAuthorizeMutation,false);
+  assert.equal(result.sha,'a'.repeat(40));
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
