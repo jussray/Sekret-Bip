@@ -14,7 +14,8 @@ insert into open_bip_block_context(label, user_id)
 values
   ('user_a', gen_random_uuid()),
   ('user_b', gen_random_uuid()),
-  ('user_c', gen_random_uuid());
+  ('user_c', gen_random_uuid()),
+  ('user_d', gen_random_uuid());
 
 insert into auth.users(id, is_anonymous, created_at, updated_at)
 select user_id, false, now(), now()
@@ -30,8 +31,8 @@ from public.circle_profiles profile
 where profile.user_id = context.user_id;
 
 with inserted as (
-  insert into public.public_circle_posts(user_id, text)
-  select user_id, 'Synthetic Open Bip block probe post ' || label
+  insert into public.public_circle_posts(user_id, text, safety_flagged)
+  select user_id, 'Synthetic Open Bip block probe post ' || label, label = 'user_d'
   from open_bip_block_context
   returning id, user_id
 )
@@ -48,9 +49,11 @@ declare
   v_a uuid;
   v_b uuid;
   v_c uuid;
+  v_d uuid;
   v_a_post bigint;
   v_b_post bigint;
   v_c_post bigint;
+  v_d_post bigint;
   v_c_public_id uuid;
   v_returned_author uuid;
 begin
@@ -60,6 +63,8 @@ begin
   from open_bip_block_context where label = 'user_b';
   select user_id, post_id, public_id into v_c, v_c_post, v_c_public_id
   from open_bip_block_context where label = 'user_c';
+  select user_id, post_id into v_d, v_d_post
+  from open_bip_block_context where label = 'user_d';
 
   if has_function_privilege('anon', 'public.block_public_circle_author_from_post(bigint)', 'EXECUTE') then
     raise exception 'anon_role_can_execute_block_rpc';
@@ -108,13 +113,19 @@ begin
     when sqlstate '22023' then null;
   end;
 
-  -- A missing post must not create a block row or return success.
+  -- A safety-flagged post is not a valid surface for blocking its author.
   begin
-    perform public.block_public_circle_author_from_post(9223372036854775807);
-    raise exception 'missing_post_was_accepted';
+    perform public.block_public_circle_author_from_post(v_d_post);
+    raise exception 'flagged_post_was_accepted';
   exception
     when no_data_found then null;
   end;
+  if exists (
+    select 1 from public.blocked_users
+    where user_id = v_a and blocked_id = v_d
+  ) then
+    raise exception 'flagged_post_created_block_relationship';
+  end if;
 
   -- A block is reciprocal for feed visibility.
   perform set_config('request.jwt.claim.sub', v_b::text, true);
