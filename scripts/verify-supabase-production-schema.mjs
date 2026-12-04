@@ -77,6 +77,31 @@ function errorMessage(error) {
   return error instanceof Error ? error.message : String(error);
 }
 
+export function normalizeProviderHttpStatus(status) {
+  if (typeof status !== 'number' || !Number.isInteger(status)) return null;
+  switch (status) {
+    case 200: return 200;
+    case 400: return 400;
+    case 401: return 401;
+    case 403: return 403;
+    case 404: return 404;
+    case 405: return 405;
+    case 408: return 408;
+    case 409: return 409;
+    case 413: return 413;
+    case 415: return 415;
+    case 422: return 422;
+    case 425: return 425;
+    case 429: return 429;
+    case 500: return 500;
+    case 501: return 501;
+    case 502: return 502;
+    case 503: return 503;
+    case 504: return 504;
+    default: return null;
+  }
+}
+
 function parseMigrationHistory(value) {
   if (Array.isArray(value)) return value;
   if (typeof value !== 'string') return null;
@@ -379,7 +404,7 @@ export async function retainSupabaseTargetIdentityFailureEvidence(config, error)
 }
 
 export function classifyManagementApiHttpFailure(status) {
-  const httpStatus = Number(status);
+  const httpStatus = normalizeProviderHttpStatus(status);
   if (httpStatus === 401) {
     return {
       status: 'provider-auth-failed',
@@ -392,6 +417,13 @@ export function classifyManagementApiHttpFailure(status) {
       status: 'provider-auth-failed',
       errorCode: 'supabase_access_token_forbidden',
       message: 'Supabase Management API denied SUPABASE_ACCESS_TOKEN with HTTP 403; production schema drift was not evaluated.',
+    };
+  }
+  if (httpStatus === null) {
+    return {
+      status: 'provider-query-failed',
+      errorCode: 'management_api_http_unrecognized',
+      message: 'Supabase read-only production schema verification failed with an unrecognized HTTP status.',
     };
   }
   return {
@@ -473,7 +505,7 @@ export async function verifySupabaseProductionSchema(options = {}) {
     );
   }
 
-  evidence.providerHttpStatus = Number.isInteger(response?.status) ? response.status : null;
+  evidence.providerHttpStatus = normalizeProviderHttpStatus(response?.status);
 
   if (!response.ok) {
     const failure = classifyManagementApiHttpFailure(response.status);
