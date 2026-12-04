@@ -28,7 +28,6 @@ export default function ScrapbookCheckInRoute() {
     <SafeAreaView style={{ flex: 1, backgroundColor: '#09031c' }} edges={['top', 'bottom']}>
       <ScrapbookCompanionScene
         companion={activeCompanion}
-        rainOverride={theme === 'rain'}
         onBack={() => router.replace(TEEN_ROUTES.room as never)}
         onBipPress={openPages}
       />
