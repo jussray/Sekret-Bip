@@ -300,7 +300,7 @@ test('family welcome keeps every actor introduction target unobstructed at narro
     for (const [id, label] of [['dad','Dad'],['mom','Mom'],['sy','Sy'],['night','Night'],['suhana','Suhana'],['cloud','Cloud'],['bip-jr-1','The Spark'],['bip-jr-2','The Giggle'],['bip-jr-3','The Dreamer'],['bip-jr-4','The Explorer']]) {
       const member = stage.getByTestId('family-member-'+id);
       await member.click();
-      await expect(member).toHaveAttribute('aria-selected','true');
+      await expect(member).toHaveAttribute('aria-pressed','true');
       await expect(page.getByTestId('canon-companion-detail')).toContainText(label);
       await page.getByTestId('canon-companion-close').click();
     }
