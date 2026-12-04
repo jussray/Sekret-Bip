@@ -1,5 +1,5 @@
 import fs from 'node:fs/promises';
-import { createHash } from 'node:crypto';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import sharp from 'sharp';
 
@@ -9,7 +9,9 @@ const outputDirectory = new URL('../assets/generated/family-scene/', import.meta
 export const familyManifest = JSON.parse(await fs.readFile(new URL('../assets/family-scene/actors.json', import.meta.url), 'utf8'));
 const IDS = ["dad","mom","sy","suhana","night","bip-jr-1","bip-jr-2","bip-jr-3","bip-jr-4","cloud"];
 export async function buildFamilyActors(bytes) {
-  if (createHash('sha256').update(bytes).digest('hex') !== 'd6f1f653f2a3fc19c7ba1c2cc3ede867d09ffc634c4785fa26f51bbc23f454e7') throw new Error('FAMILY_REFERENCE_HASH_MISMATCH');
+  // The public reference digest is pinned here; the manifest cannot replace it.
+  const expectedDigest = Buffer.from('d6f1f653f2a3fc19c7ba1c2cc3ede867d09ffc634c4785fa26f51bbc23f454e7', 'hex');
+  if (!timingSafeEqual(createHash('sha256').update(bytes).digest(), expectedDigest)) throw new Error('FAMILY_REFERENCE_HASH_MISMATCH');
   const meta = await sharp(bytes).metadata();
   if (meta.width !== 941 || meta.height !== 885) throw new Error('FAMILY_REFERENCE_SIZE_MISMATCH');
   if (Object.keys(familyManifest.actors).length !== IDS.length || IDS.some(id => !Object.hasOwn(familyManifest.actors,id))) throw new Error('FAMILY_ACTOR_SET_INVALID');

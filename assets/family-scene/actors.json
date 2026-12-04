@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "source": {
     "path": "assets/images/family-hero-approved-20261203.jpg",
-    "sha256": "d6f1f653f2a3fc19c7ba1c2cc3ede867d09ffc634c4785fa26f51bbc23f454e7",
+    "integrityPolicy": "generator-pinned-sha256",
     "width": 941,
     "height": 885,
     "authority": "composition reference only; no identity promotion"
