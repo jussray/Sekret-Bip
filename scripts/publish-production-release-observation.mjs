@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {REQUIRED_CLOUDFLARE_CHECKS} from './verify-cloudflare-native-deploy.mjs';
+import {REQUIRED_CLOUDFLARE_CHECKS} from './production-release-checks.mjs';
 
 export const RELEASE_OBSERVATION_MARKER = '<!-- sekret-production-release-observation -->';
 export const RELEASE_BLOCKER_MARKER = '<!-- sekret-production-release-blocker -->';
