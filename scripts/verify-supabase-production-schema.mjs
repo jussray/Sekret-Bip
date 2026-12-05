@@ -665,19 +665,14 @@ async function main() {
     throw new Error(classifySupabaseTargetIdentityFailure(error).errorCode);
   }
 
-  const evidence = await verifySupabaseProductionSchema({ supabaseIdentity });
-  process.stdout.write(
-    `Supabase production schema verified at ${evidence.expectedVersion}; `
-    + `pgjwt policy verified at ${evidence.pgjwtVersion}; `
-    + `Circle authenticated-only policies ${evidence.circleAuthCount}/${evidence.circleAuthExpected}; `
-    + `PUBLIC-role policies ${evidence.publicRoleCount}/${evidence.publicRoleExpected}; `
-    + `target fingerprint ${supabaseIdentity.fingerprint}.\n`,
-  );
+  await verifySupabaseProductionSchema({ supabaseIdentity });
+  // Detailed witness data stays in the retained evidence file, not CI logs.
+  console.log('SUPABASE_PRODUCTION_SCHEMA_VERIFY_PASSED');
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   main().catch(() => {
-    process.stderr.write('SUPABASE_PRODUCTION_SCHEMA_VERIFY_FAILED\n');
+    console.error('SUPABASE_PRODUCTION_SCHEMA_VERIFY_FAILED');
     process.exitCode = 1;
   });
 }
