@@ -1,1 +1,32 @@
-import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport { readFileSync } from 'node:fs';\n\nconst workflow = readFileSync(new URL('../.github/workflows/product-design-playwright-proof.yml', import.meta.url), 'utf8');\n\nfunction namedStepBlock(name) {\n  const marker = '- name: ' + name;\n  const start = workflow.indexOf(marker);\n  assert.notEqual(start, -1, 'missing workflow step: ' + name);\n  const rest = workflow.slice(start + marker.length);\n  const nextNamed = rest.search(/\n\s*- name: /);\n  return nextNamed >= 0 ? workflow.slice(start, start + marker.length + nextNamed) : workflow.slice(start);\n}\n\nfor (const name of ['Verify Product Design contracts', 'Run Product Design Playwright proof']) {\n  test(name + ' has exactly one run command', () => {\n    const block = namedStepBlock(name);\n    const runKeys = block.match(/^\s+run:/gm) ?? [];\n    assert.equal(runKeys.length, 1, name + ' must not contain duplicate YAML run keys');\n  });\n}\n\ntest('merged Product Design coverage preserves both scrapbook and front-door canon proofs', () => {\n  const contracts = namedStepBlock('Verify Product Design contracts');\n  assert.match(contracts, /test\/scrapbook-ui-contract\.test\.mjs/);\n  assert.match(contracts, /test\/front-door-final-canon\.test\.mjs/);\n\n  const playwright = namedStepBlock('Run Product Design Playwright proof');\n  assert.match(playwright, /e2e\/scrapbook-companion-check-in\.spec\.ts/);\n  assert.match(playwright, /e2e\/front-door-final-canon\.spec\.ts/);\n});\n
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const workflow = readFileSync(new URL('../.github/workflows/product-design-playwright-proof.yml', import.meta.url), 'utf8');
+
+function namedStepBlock(name) {
+  const marker = '- name: ' + name;
+  const start = workflow.indexOf(marker);
+  assert.notEqual(start, -1, 'missing workflow step: ' + name);
+  const rest = workflow.slice(start + marker.length);
+  const nextNamed = rest.search(/\n\s*- name: /);
+  return nextNamed >= 0 ? workflow.slice(start, start + marker.length + nextNamed) : workflow.slice(start);
+}
+
+for (const name of ['Verify Product Design contracts', 'Run Product Design Playwright proof']) {
+  test(name + ' has exactly one run command', () => {
+    const block = namedStepBlock(name);
+    const runKeys = block.match(/^\s+run:/gm) ?? [];
+    assert.equal(runKeys.length, 1, name + ' must not contain duplicate YAML run keys');
+  });
+}
+
+test('merged Product Design coverage preserves both scrapbook and front-door canon proofs', () => {
+  const contracts = namedStepBlock('Verify Product Design contracts');
+  assert.match(contracts, /test\/scrapbook-ui-contract\.test\.mjs/);
+  assert.match(contracts, /test\/front-door-final-canon\.test\.mjs/);
+
+  const playwright = namedStepBlock('Run Product Design Playwright proof');
+  assert.match(playwright, /e2e\/scrapbook-companion-check-in\.spec\.ts/);
+  assert.match(playwright, /e2e\/front-door-final-canon\.spec\.ts/);
+});
