@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import ts from 'typescript';
@@ -45,6 +45,13 @@ export function auditStaticImages(root) {
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const result = auditStaticImages(resolve(import.meta.dirname, '..'));
-  console.log(JSON.stringify(result, null, 2));
-  if (!result.checked || result.missing.length) process.exitCode = 1;
+  const reportPath = resolve(import.meta.dirname, '../artifacts/static-image-imports.json');
+  mkdirSync(dirname(reportPath), { recursive: true });
+  writeFileSync(reportPath, JSON.stringify(result, null, 2) + '\n');
+  if (!result.checked || result.missing.length) {
+    console.error('STATIC_IMAGE_IMPORT_AUDIT_BLOCKED');
+    process.exitCode = 1;
+  } else {
+    console.log('STATIC_IMAGE_IMPORT_AUDIT_CLEAR');
+  }
 }

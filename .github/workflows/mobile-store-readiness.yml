@@ -94,6 +94,14 @@ jobs:
       - run: node --test test/static-image-imports.test.mjs
       - name: Check every static runtime image import before export
         run: node scripts/check-static-image-imports.mjs
+      - name: Retain static image import evidence
+        if: ${{ !cancelled() && hashFiles('artifacts/static-image-imports.json') != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: mobile-static-image-audit-${{ env.EXPECTED_HEAD_SHA }}
+          path: artifacts/static-image-imports.json
+          if-no-files-found: error
+          retention-days: 14
       - run: node --check scripts/verify-mobile-store-release.mjs
       - run: node scripts/verify-mobile-store-release.mjs
       - run: npm run type-check
