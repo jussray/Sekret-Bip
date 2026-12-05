@@ -1,20 +1,13 @@
 import { Audio } from 'expo-av';
+import { playLoadedSound } from './oneShotLifecycle.mjs';
 
 /**
  * One-shot helper for simple playback without a hook.
  * For UI with progress tracking, use useAudioPlayer instead.
  */
 export async function playOnce(uri: string): Promise<void> {
-  await Audio.setAudioModeAsync({
-    playsInSilentModeIOS: true,
-    allowsRecordingIOS: false,
-  });
-  const { sound } = await Audio.Sound.createAsync({ uri }, { shouldPlay: true });
-  sound.setOnPlaybackStatusUpdate((status) => {
-    if (status.isLoaded && status.didJustFinish) {
-      sound.unloadAsync().catch(() => {});
-    }
-  });
+  // Leave recording/session mode unchanged. Callers already own microphone mode.
+  await playLoadedSound(() => Audio.Sound.createAsync({ uri }, { shouldPlay: false }));
 }
 
 /**
