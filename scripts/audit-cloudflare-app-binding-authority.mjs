@@ -188,9 +188,12 @@ export async function auditCloudflareAppBindingAuthority({
     broadWorkerRoutes: [],
     runtime: null,
     backend: null,
+    probeFailures: { runtime: null, backend: null },
     failure: null,
   };
 
+  let providerFailed = false;
+  let providerError;
   if (!token || !accountId || !zoneId) {
     receipt.status = 'configuration-missing';
     receipt.failure = {
@@ -198,72 +201,94 @@ export async function auditCloudflareAppBindingAuthority({
       status: null,
       providerCodes: [],
     };
-    await writeEvidence(evidencePath, receipt);
-    throw new Error('Cloudflare app binding audit requires API token, account ID, and zone ID.');
-  }
+    providerFailed = true;
+    providerError = new Error('Cloudflare app binding audit requires API token, account ID, and zone ID.');
+  } else {
+    try {
+      const zone = await requestJson(token, `/zones/${zoneId}`, fetchImpl);
+      if (clean(zone?.name).toLowerCase() !== zoneName.toLowerCase()) {
+        throw new Error('ZONE_IDENTITY_MISMATCH');
+      }
+      if (clean(zone?.account?.id) !== accountId) {
+        throw new Error('ZONE_ACCOUNT_ID_MISMATCH');
+      }
+      receipt.providerIdentityVerified = true;
 
-  try {
-    const zone = await requestJson(token, `/zones/${zoneId}`, fetchImpl);
-    if (clean(zone?.name).toLowerCase() !== zoneName.toLowerCase()) {
-      throw new Error('ZONE_IDENTITY_MISMATCH');
-    }
-    if (clean(zone?.account?.id) !== accountId) {
-      throw new Error('ZONE_ACCOUNT_ID_MISMATCH');
-    }
-    receipt.providerIdentityVerified = true;
+      const pagesDomains = await requestJson(
+        token,
+        `/accounts/${accountId}/pages/projects/${encodeURIComponent(pagesProject)}/domains`,
+        fetchImpl,
+      );
+      const matchingPagesDomains = (Array.isArray(pagesDomains) ? pagesDomains : [])
+        .filter((domain) => clean(domain?.name).toLowerCase() === hostname.toLowerCase());
+      if (matchingPagesDomains.length === 1) {
+        receipt.pagesDomain = summarizePagesDomain(matchingPagesDomains[0]);
+      } else if (matchingPagesDomains.length > 1) {
+        throw new Error('MULTIPLE_PAGES_DOMAIN_MATCHES');
+      }
 
-    const pagesDomains = await requestJson(
-      token,
-      `/accounts/${accountId}/pages/projects/${encodeURIComponent(pagesProject)}/domains`,
-      fetchImpl,
-    );
-    const matchingPagesDomains = (Array.isArray(pagesDomains) ? pagesDomains : [])
-      .filter((domain) => clean(domain?.name).toLowerCase() === hostname.toLowerCase());
-    if (matchingPagesDomains.length === 1) {
-      receipt.pagesDomain = summarizePagesDomain(matchingPagesDomains[0]);
-    } else if (matchingPagesDomains.length > 1) {
-      throw new Error('MULTIPLE_PAGES_DOMAIN_MATCHES');
-    }
+      const workerDomains = await requestJson(
+        token,
+        `/accounts/${accountId}/workers/domains?hostname=${encodeURIComponent(hostname)}`,
+        fetchImpl,
+      );
+      receipt.exactWorkerDomains = (Array.isArray(workerDomains) ? workerDomains : [])
+        .filter((domain) => clean(domain?.hostname).toLowerCase() === hostname.toLowerCase())
+        .map(summarizeWorkerDomain);
 
-    const workerDomains = await requestJson(
-      token,
-      `/accounts/${accountId}/workers/domains?hostname=${encodeURIComponent(hostname)}`,
-      fetchImpl,
-    );
-    receipt.exactWorkerDomains = (Array.isArray(workerDomains) ? workerDomains : [])
-      .filter((domain) => clean(domain?.hostname).toLowerCase() === hostname.toLowerCase())
-      .map(summarizeWorkerDomain);
+      const workerRoutes = await requestJson(token, `/zones/${zoneId}/workers/routes`, fetchImpl);
+      const routes = Array.isArray(workerRoutes) ? workerRoutes : [];
+      receipt.exactWorkerRoutes = routes
+        .filter((route) => routePatternTargetsExactHost(route?.pattern, hostname))
+        .map(summarizeRoute);
+      receipt.broadWorkerRoutes = routes
+        .filter((route) => (
+          !routePatternTargetsExactHost(route?.pattern, hostname)
+          && routePatternMayMatchHost(route?.pattern, hostname)
+        ))
+        .map(summarizeRoute);
 
-    const workerRoutes = await requestJson(token, `/zones/${zoneId}/workers/routes`, fetchImpl);
-    const routes = Array.isArray(workerRoutes) ? workerRoutes : [];
-    receipt.exactWorkerRoutes = routes
-      .filter((route) => routePatternTargetsExactHost(route?.pattern, hostname))
-      .map(summarizeRoute);
-    receipt.broadWorkerRoutes = routes
-      .filter((route) => (
-        !routePatternTargetsExactHost(route?.pattern, hostname)
-        && routePatternMayMatchHost(route?.pattern, hostname)
-      ))
-      .map(summarizeRoute);
-
-    receipt.runtime = await probeRuntime(appUrl, fetchImpl);
-    receipt.backend = await probeBackend(apiHealthUrl, fetchImpl);
-    receipt.status = 'audited';
-    await writeEvidence(evidencePath, receipt);
-    console.log(
-      `CLOUDFLARE_APP_BINDING_AUDIT_COMPLETE pages=${receipt.pagesDomain?.status || 'missing'} worker_domains=${receipt.exactWorkerDomains.length} exact_routes=${receipt.exactWorkerRoutes.length} broad_routes=${receipt.broadWorkerRoutes.length} runtime=${receipt.runtime.classification}`,
-    );
-    return receipt;
-  } catch (error) {
-    if (!receipt.failure) {
+    } catch (error) {
       receipt.failure = error?.providerStatus !== undefined
         ? minimalFailure(error, 'provider-read')
         : { stage: 'contract', status: null, providerCodes: [] };
+      receipt.status = 'audit-failed';
+      providerFailed = true;
+      providerError = error;
     }
-    receipt.status = 'audit-failed';
-    await writeEvidence(evidencePath, receipt);
-    throw error;
   }
+
+  // Anonymous observations are independent of provider credentials and of
+  // each other. A blocked witness never upgrades the overall audit.
+  const [runtime, backend] = await Promise.allSettled([
+    probeRuntime(appUrl, fetchImpl),
+    probeBackend(apiHealthUrl, fetchImpl),
+  ]);
+  for (const [key, result, stage] of [
+    ['runtime', runtime, 'public-runtime-probe'],
+    ['backend', backend, 'backend-runtime-probe'],
+  ]) {
+    if (result.status === 'fulfilled') receipt[key] = result.value;
+    else receipt.probeFailures[key] = { stage, status: null, providerCodes: [] };
+  }
+
+  if (providerFailed) {
+    await writeEvidence(evidencePath, receipt);
+    throw providerError;
+  }
+  if (receipt.probeFailures.runtime || receipt.probeFailures.backend) {
+    receipt.status = 'audit-failed';
+    receipt.failure = receipt.probeFailures.runtime || receipt.probeFailures.backend;
+    await writeEvidence(evidencePath, receipt);
+    throw new Error('Independent anonymous runtime probe failed.');
+  }
+
+  receipt.status = 'audited';
+  await writeEvidence(evidencePath, receipt);
+  console.log(
+    `CLOUDFLARE_APP_BINDING_AUDIT_COMPLETE pages=${receipt.pagesDomain?.status || 'missing'} worker_domains=${receipt.exactWorkerDomains.length} exact_routes=${receipt.exactWorkerRoutes.length} broad_routes=${receipt.broadWorkerRoutes.length} runtime=${receipt.runtime.classification}`,
+  );
+  return receipt;
 }
 
 const invokedDirectly = process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url;
