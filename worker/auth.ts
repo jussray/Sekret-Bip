@@ -102,7 +102,7 @@ export async function authenticate(request: Request, env: AuthEnv): Promise<Auth
   const sharedToken = env.SEKRET_CLIENT_TOKEN?.trim() ?? '';
   const hasJwtVerifier = Boolean(env.SUPABASE_URL?.trim());
   const hostname = new URL(request.url).hostname;
-  const loopback = hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]';
+  const loopback = hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]'; // DevSkim: ignore DS162092 — explicit loopback-only development auth boundary
   const devOpen = env.SEKRET_AUTH_MODE === 'dev-open' && loopback;
 
   if (token && hasJwtVerifier && looksLikeJwt(token)) {
