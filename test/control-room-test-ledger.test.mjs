@@ -7,6 +7,8 @@ import {
   classifyObservation,
   classifyProviderAuthority,
   githubActionsJobId,
+  fetchAllCheckRuns,
+  CheckSnapshotUnstableError,
   githubJson,
   isRetryableGithubResponse,
   isRetryableGithubStatus,
@@ -509,4 +511,51 @@ test('bounded retries still fail closed when transient provider errors persist',
 
   assert.equal(calls, 3);
   assert.deepEqual(delays, [5, 10]);
+});
+
+test('enumerates a complete provider snapshot and refuses incomplete, duplicate or malformed pages', async () => {
+  const args = {repository: 'jussray/Sekret-Bip', sha: SHA, token: 'synthetic', sleepImpl: async () => {}};
+  const row = (id) => ({id});
+  assert.deepEqual(await fetchAllCheckRuns({...args, getJson: async () => ({
+    total_count: 2, check_runs: [row(1), row(2)],
+  })}), [row(1), row(2)]);
+  await assert.rejects(fetchAllCheckRuns({...args, getJson: async () => ({
+    total_count: 2, check_runs: [row(1)],
+  })}), CheckSnapshotUnstableError);
+  await assert.rejects(fetchAllCheckRuns({...args, getJson: async () => ({
+    total_count: 2, check_runs: [row(1), row(1)],
+  })}), /duplicate IDs/);
+  await assert.rejects(fetchAllCheckRuns({...args, getJson: async () => ({
+    check_runs: [],
+  })}), /invalid or incomplete shape/);
+});
+
+test('re-enumerates moving page boundaries rather than deduplicating partial proof', async () => {
+  const row = (id) => ({id});
+  const firstPage = Array.from({length: 100}, (_, i) => row(i + 1));
+  let calls = 0;
+  const result = await fetchAllCheckRuns({
+    repository: 'jussray/Sekret-Bip', sha: SHA, token: 'synthetic',
+    sleepImpl: async () => {},
+    getJson: async (url) => {
+      calls += 1;
+      if (calls === 1) return {total_count: 101, check_runs: firstPage};
+      if (calls === 2) return {total_count: 102, check_runs: [row(100), row(101)]};
+      if (url.searchParams.get('page') === '1') return {total_count: 101, check_runs: firstPage};
+      return {total_count: 101, check_runs: [row(101)]};
+    },
+  });
+  assert.equal(calls, 4);
+  assert.equal(result.length, 101);
+  assert.equal(new Set(result.map((item) => item.id)).size, 101);
+});
+
+test('incomplete provider snapshots cannot satisfy ledger acceptance even with stale green checks', () => {
+  const ledger = buildTestLedger({
+    repository: 'jussray/Sekret-Bip', sha: SHA, branch: 'main', runId: 'synthetic',
+    checks: selectLatestChecks([check()], SHA),
+    observerState: 'stable', snapshotComplete: false,
+  });
+  assert.equal(ledger.source.includesAllDiscoveredChecks, false);
+  assert.throws(() => assertLedgerMergeReady(ledger), /snapshot is incomplete/);
 });
