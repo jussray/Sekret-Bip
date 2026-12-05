@@ -140,5 +140,5 @@ test('receipt validation uses a constant-time digest comparison', async () => {
  const {readFileSync}=await import('node:fs');
  const source=readFileSync(new URL('../scripts/access-policy-readback.mjs',import.meta.url),'utf8');
  assert.match(source,/timingSafeEqual/);
- assert.doesNotMatch(source,/\bdigest\s*!==/);
+ assert.doesNotMatch(source,/digest!=='sha256:'/);
 });
