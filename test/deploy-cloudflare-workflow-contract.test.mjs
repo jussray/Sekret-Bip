@@ -83,13 +83,18 @@ test('production verification preserves independent evidence after current-main 
   const cloudflare = workflowStepBlock('Wait for exact frontend and backend Worker checks plus release marker');
   const releaseIdentity = workflowStepBlock('Verify exact deployed release identity with Playwright');
 
-  for (const block of [schema, transport, backend, chromium]) {
+  for (const block of [schema, transport, backend]) {
     assert.match(
       block,
       /if: \$\{\{ !cancelled\(\) && steps\.trusted_current_main\.outcome == 'success' \}\}/u,
       'independent proof planes must continue observing after exact-current-main trust is established',
     );
   }
+  assert.match(
+    chromium,
+    /if: \$\{\{ !cancelled\(\) && steps\.trusted_current_main\.outcome == 'success' && steps\.release_transport\.outcome == 'success' \}\}/u,
+    'Chromium requires successful frontend transport; Supabase and backend continue independently',
+  );
   assert.match(schema, /id: supabase_schema/u);
   assert.match(
     schema,
@@ -99,10 +104,10 @@ test('production verification preserves independent evidence after current-main 
 
   assert.match(
     browserObservation,
-    /if: \$\{\{ !cancelled\(\) && steps\.chromium\.outcome == 'success' \}\}/u,
-    'public browser observation must remain independent of Cloudflare release convergence',
+    /if: \$\{\{ !cancelled\(\) && steps\.chromium\.outcome == 'success' && steps\.release_transport\.outcome == 'success' \}\}/u,
+    'public browser observation requires safe transport and remains independent of Cloudflare release convergence',
   );
-  assert.doesNotMatch(browserObservation, /steps\.cloudflare_release\.outcome/u);
+  assert.doesNotMatch(browserObservation, /steps\.(?:cloudflare_release|supabase_schema|backend_health)\.outcome/u);
 
   assert.match(
     cloudflare,

@@ -256,13 +256,13 @@ jobs:
 
       - name: Install Chromium
         id: chromium
-        if: ${{ !cancelled() && steps.trusted_current_main.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.trusted_current_main.outcome == 'success' && steps.release_transport.outcome == 'success' }}
         timeout-minutes: 15
         run: npx playwright install --with-deps chromium
 
       - name: Observe public production browser journeys independently
         id: production_browser_observation
-        if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.chromium.outcome == 'success' && steps.release_transport.outcome == 'success' }}
         timeout-minutes: 30
         run: >-
           npx playwright test

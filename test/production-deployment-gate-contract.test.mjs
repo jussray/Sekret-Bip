@@ -4,6 +4,7 @@ import test from 'node:test';
 
 import {
   buildCloudflareAccessBlockerEvidence,
+  buildFrontendRuntimeBlockerEvidence,
   classifyEndpointProbe,
   collectProductionReleaseEndpointEvidence,
   probeJsonEndpoint,
@@ -45,9 +46,11 @@ test('Attack 2000 observes independent production planes before long release con
 
   assert.doesNotMatch(backend, /steps\.cloudflare_release\.outcome/);
   assert.doesNotMatch(supabaseRuntime, /steps\.backend_health\.outcome/);
+  assert.match(chromium, /steps\.release_transport\.outcome == 'success'/);
   assert.doesNotMatch(chromium, /steps\.supabase_health\.outcome/);
 
   assert.match(browserObservation, /steps\.chromium\.outcome == 'success'/);
+  assert.match(browserObservation, /steps\.release_transport\.outcome == 'success'/);
   assert.doesNotMatch(
     browserObservation,
     /steps\.supabase_schema\.outcome|steps\.cloudflare_release\.outcome|steps\.backend_health\.outcome|steps\.supabase_health\.outcome/,
@@ -100,6 +103,7 @@ test('production release transport evidence may inspect Access HTML but never re
   assert.match(releaseProbe, /jsonState/);
   assert.match(releaseProbe, /releaseSha/);
   assert.match(releaseProbe, /CLOUDFLARE_ACCESS_INTERCEPTED/);
+  assert.match(releaseProbe, /FRONTEND_RUNTIME_MISMATCH/);
   assert.doesNotMatch(releaseProbe, /bodyText/);
   assert.doesNotMatch(releaseProbe, /set-cookie|authorization/i);
 
@@ -147,6 +151,69 @@ test('release transport probe classifies non-OK responses without reading their 
   assert.equal(evidence.releaseSha, null);
   assert.equal(evidence.classification, 'http-error');
 });
+
+test('frontend 405 is classified as a deterministic wrong-runtime blocker without reading the body', async () => {
+  let jsonCalled = false;
+  const evidence = await probeJsonEndpoint('https://app.sekretbip.net/.well-known/sekret-release.json', {
+    fetchImpl: async () => ({
+      ok: false,
+      status: 405,
+      url: 'https://app.sekretbip.net/.well-known/sekret-release.json',
+      redirected: false,
+      headers: {get: () => 'application/json'},
+      json: async () => {
+        jsonCalled = true;
+        return {error: 'must-not-be-read'};
+      },
+    }),
+  });
+
+  assert.equal(jsonCalled, false);
+  assert.equal(evidence.status, 405);
+  assert.equal(evidence.jsonState, 'skipped-non-ok');
+  assert.equal(evidence.classification, 'method-not-allowed');
+});
+
+test('frontend runtime mismatch preserves healthy backend identity in a separate blocker receipt', async () => {
+  const expectedSha = '582f123f0ccdf177158c6b5052e47ecafd640250';
+  const fetchImpl = async (url) => {
+    const hostname = new URL(url).hostname;
+    if (hostname === 'app.sekretbip.net') {
+      return {
+        ok: false,
+        status: 405,
+        url: String(url),
+        redirected: false,
+        headers: {get: () => 'application/json'},
+        json: async () => ({error: 'must-not-be-read'}),
+      };
+    }
+    return {
+      ok: true,
+      status: 200,
+      url: String(url),
+      redirected: false,
+      headers: {get: () => 'application/json'},
+      json: async () => ({ok: true, releaseSha: expectedSha}),
+    };
+  };
+
+  const evidence = await collectProductionReleaseEndpointEvidence({expectedSha, fetchImpl});
+  assert.equal(evidence.version, 3);
+  assert.equal(evidence.status, 'frontend-runtime-mismatch');
+  assert.deepEqual(evidence.blockedByRuntime, ['frontend']);
+  assert.deepEqual(evidence.blockedByChallenge, []);
+  assert.equal(evidence.backend.releaseSha, expectedSha);
+
+  const blocker = buildFrontendRuntimeBlockerEvidence(evidence);
+  assert.equal(blocker.version, 5);
+  assert.equal(blocker.readinessState, 'frontend-runtime-mismatch');
+  assert.deepEqual(blocker.transportBlocker.blockedSurfaces, ['frontend']);
+  assert.equal(blocker.transportBlocker.frontendStatus, 405);
+  assert.equal(blocker.workerRuntime.releaseSha, expectedSha);
+  assert.equal(blocker.workerRuntime.healthOk, true);
+});
+
 
 test('release transport probe retains only public identity fields from JSON', async () => {
   const evidence = await probeJsonEndpoint('https://api.sekretbip.net/health', {
