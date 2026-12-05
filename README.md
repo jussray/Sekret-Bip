@@ -5,13 +5,19 @@
 
 🌐 **Official site:** https://sekretbip.net
 
-Se’kret Bip is built for teens and the families who support them. It combines private reflection, journaling, voice, comfort tools, companions, relationship-aware family experiences, and expressive social spaces without turning parent access into surveillance.
+Se’kret Bip is built for teens and the families who support them. It combines private reflection, journaling, voice, comfort tools, companions, relationship-aware family experiences, and expressive social spaces without turning parent access into surveillance. The product centers privacy-first emotional growth and self-expression while preserving clear family and safety boundaries.
 
 > **Boundary:** Se’kret Bip is not a medical, therapy, crisis, or emergency service. It does not diagnose users or replace professional or emergency care.
 
 Copyright © 2024–2026 Juss Ray. All rights reserved. Proprietary software; see `LICENSE`.
 
 ## What the product is trying to protect
+
+The public Worker front door treats malformed rate-limiter results as a retryable
+503 protection outage. Only an explicit boolean success permits continuation;
+an explicit denial returns 429. Limiter exceptions emit a fixed event code
+without the raw exception payload. Deployment and real-account behavior require
+their own current evidence.
 
 Se’kret Bip is designed around a simple principle: connection should not require giving up privacy.
 
@@ -41,6 +47,8 @@ Bip Jr experiences are part of the broader family product direction and remain s
 ## Character world
 
 Se’kret Bip’s visual world is part of the experience, but character art is **not** the product architecture.
+
+Cosmic and character art is visual DNA and atmosphere, not product architecture.
 
 The approved canonical character family currently includes:
 
@@ -81,9 +89,11 @@ A preferred future topology delegates companion requests from `sekret-backend` t
 
 Privileged secrets such as `SUPABASE_SERVICE_ROLE_KEY` must not be duplicated into the companion Worker merely for convenience.
 
-## Truth boundary
+## Live truth boundary
 
 This README documents **durable product and architecture contracts**, not a live deployment verdict.
+
+This README does **not** declare the live release SHA.
 
 Do not use README prose alone to claim the current production SHA, Cloudflare routing, Supabase runtime state, open/closed issue state, or launch readiness. Resolve current truth from fresh evidence:
 
@@ -147,6 +157,16 @@ npm run verify:prepush
 ```
 
 A committed Playwright test is not proof that the deployed production path passed. Production claims require an executed run against the intended release plus the resulting evidence.
+
+
+### Read-only Cloudflare Access observation
+
+The control-room Access readback CLI, `scripts/access-policy-readback.mjs`, is evidence-only and requires two runtime inputs when it is explicitly executed:
+
+- `CF_ACCOUNT_ID` — the target Cloudflare account identifier. It must match the 32-character account ID format expected by the adapter.
+- `CF_ACCESS_READ_TOKEN` — a dedicated Cloudflare API token scoped only to **read/list Access applications and Access policies** for that account. Do not grant edit/write permissions, reuse a broad administrative token, or expose the token in client code, logs, artifacts, issues, or receipts.
+
+These values are runtime configuration, not repository defaults. A missing or invalid value blocks the readback. A clean readback is still non-authorizing evidence: it cannot close an incident, mutate Access policy, merge code, or deploy a release.
 
 ## Canonical operating references
 
