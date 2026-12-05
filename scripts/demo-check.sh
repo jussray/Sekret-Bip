@@ -50,7 +50,7 @@ header "Step 3 — Live Deployment Health"
 
 # wrangler.toml sets workers_dev=false. Only the canonical custom domain is live.
 CUSTOM_URL="https://api.sekretbip.net/health"
-RELEASE_URL="https://sekretbip.net/release.json"
+RELEASE_URL="https://sekretbip.net/.well-known/sekret-release.json"
 
 check_url() {
   local url="$1" label="$2"
@@ -67,18 +67,20 @@ check_url() {
 }
 
 check_url "$CUSTOM_URL" "Worker health (api.sekretbip.net)"
-check_url "$RELEASE_URL" "Pages release marker"
-
-# Verify commit SHA matches
-if command -v jq &>/dev/null; then
-  REMOTE_SHA=$(curl -s --max-time 10 "$RELEASE_URL" 2>/dev/null | jq -r '.commitSha // .commit // empty' 2>/dev/null || echo "")
-  LOCAL_SHA=$(git rev-parse HEAD 2>/dev/null || echo "")
-  if [ -n "$REMOTE_SHA" ] && [ "$REMOTE_SHA" = "$LOCAL_SHA" ]; then
-    pass "Deployed commit matches local HEAD ($REMOTE_SHA)"
-  elif [ -n "$REMOTE_SHA" ]; then
-    warn "Deployed commit ($REMOTE_SHA) differs from local HEAD ($LOCAL_SHA) — may be expected if CI is still running"
+# Fetch the canonical marker once; never use a legacy fallback.
+if ! marker=$(curl --fail --silent --max-time 10 "$RELEASE_URL" 2>/dev/null); then
+  fail "Canonical Pages release marker is unavailable"
+elif ! command -v jq &>/dev/null; then
+  warn "jq unavailable — cannot verify the deployed commit"
+else
+  REMOTE_SHA=$(printf '%s' "$marker" | jq -er '.commitSha | strings | select(test("^[a-f0-9]{40}$"))' 2>/dev/null || true)
+  LOCAL_SHA=$(git rev-parse HEAD 2>/dev/null || true)
+  if [[ -n "$REMOTE_SHA" && "$REMOTE_SHA" == "$LOCAL_SHA" ]]; then
+    pass "Canonical Pages marker matches local HEAD ($REMOTE_SHA)"
+  elif [[ -n "$REMOTE_SHA" && -n "$LOCAL_SHA" ]]; then
+    warn "Canonical Pages marker differs from local HEAD"
   else
-    warn "Could not read commit SHA from release.json — verify manually"
+    warn "Cannot verify an exact commit from the canonical Pages marker"
   fi
 fi
 
@@ -101,18 +103,6 @@ if npm run test --silent 2>/dev/null; then
   pass "Unit tests"
 else
   fail "Unit tests failed or not configured — fix before demo"
-fi
-
-# ── Step 5: Custom domain status ─────────────────────────────────────
-header "Step 5 — Custom Domain (api.sekretbip.net)"
-
-CUSTOM_STATUS=$(curl -s -o /dev/null -w "%{http_code}" --max-time 10 "https://api.sekretbip.net/health" 2>/dev/null || true)
-CUSTOM_STATUS=${CUSTOM_STATUS:-000}
-if [ "$CUSTOM_STATUS" = "200" ]; then
-  pass "api.sekretbip.net is live and routing correctly"
-else
-  warn "api.sekretbip.net not yet live (HTTP $CUSTOM_STATUS) — add custom domain in CF Dashboard:"
-  warn "  Workers & Pages → sekret-backend → Settings → Triggers → Custom Domains → api.sekretbip.net"
 fi
 
 # ── Final Summary ─────────────────────────────────────────────────────

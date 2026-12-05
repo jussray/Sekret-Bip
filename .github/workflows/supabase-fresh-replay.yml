@@ -3,6 +3,8 @@ name: Supabase PR Preview
 on:
   pull_request:
     branches: [main]
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -71,10 +73,32 @@ jobs:
             test/l3-l4-memory-safety.test.mjs \
             test/l3-memory-activation-gate.test.mjs
 
-      - name: Set up Supabase CLI
-        uses: supabase/setup-cli@ab058987d8d6c725971f6cf9d0b5c98467e30bd1
-        with:
-          version: 2.113.0
+      # Official, pinned CLI release with checksum verification and bounded
+      # retry; a transient release API 504 must not hide the real SQL replay.
+      - name: Install verified Supabase CLI
+        shell: bash
+        timeout-minutes: 7
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          asset='supabase_2.113.0_linux_amd64.tar.gz'
+          archive="$RUNNER_TEMP/$asset"
+          installed=0
+          for attempt in 1 2 3; do
+            if gh release download v2.113.0 --repo supabase/cli --pattern "$asset" --dir "$RUNNER_TEMP" --clobber; then
+              installed=1
+              break
+            fi
+            sleep "$((attempt * 5))"
+          done
+          test "$installed" -eq 1
+          printf '%s  %s\n' '14659e7148ad17b77e69e5c36b27be572110519c76c796da1b53c07c3590f593' "$archive" | sha256sum --check --status  # DevSkim: ignore DS173237 — official public Supabase CLI v2.113.0 SHA-256 checksum, not a credential
+          mkdir -p "$RUNNER_TEMP/supabase-cli"
+          tar --no-same-owner -xzf "$archive" -C "$RUNNER_TEMP/supabase-cli" supabase
+          test -x "$RUNNER_TEMP/supabase-cli/supabase"
+          "$RUNNER_TEMP/supabase-cli/supabase" --version
+          echo "$RUNNER_TEMP/supabase-cli" >> "$GITHUB_PATH"
 
       - name: Initialize ephemeral local Supabase config
         shell: bash
@@ -88,7 +112,7 @@ jobs:
           for attempt in 1 2 3 4 5; do
             log_file="$(mktemp)"
             set +e
-            supabase start -x "$excluded_services" 2>&1 | tee "$log_file"
+            env -u SUPABASE_INTERNAL_IMAGE_REGISTRY supabase start -x "$excluded_services" 2>&1 | tee "$log_file"
             status=${PIPESTATUS[0]}
             set -e
 
@@ -113,13 +137,28 @@ jobs:
             sleep "$((attempt * 30))"
           done
 
+      - name: Resolve ephemeral local database URL
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Read the local stack's connection string from the Supabase CLI at
+          # runtime instead of hardcoding the CLI's public default password.
+          # The value only ever addresses the throwaway 127.0.0.1 stack this
+          # job started; masking keeps it out of logs.
+          db_url="$(supabase status -o env | grep -E '^DB_URL=' | head -n1 | cut -d= -f2- | tr -d '"')"
+          if [[ -z "$db_url" ]]; then
+            echo 'Could not resolve DB_URL from `supabase status -o env`.' >&2
+            exit 1
+          fi
+          echo "::add-mask::$db_url"
+          echo "SUPABASE_DB_URL=$db_url" >> "$GITHUB_ENV"
+
       - name: Prove L3 memory owner and anonymous denial
         shell: bash
         run: |
           set -euo pipefail
           command -v psql >/dev/null
-          PGPASSWORD=postgres psql \
-            'postgresql://postgres:postgres@127.0.0.1:54322/postgres' \
+          psql "$SUPABASE_DB_URL" \
             -v ON_ERROR_STOP=1 \
             -f supabase/probes/agent_memories_l3_phase1.sql
 
@@ -128,8 +167,7 @@ jobs:
         run: |
           set -euo pipefail
           command -v psql >/dev/null
-          PGPASSWORD=postgres psql \
-            'postgresql://postgres:postgres@127.0.0.1:54322/postgres' \
+          psql "$SUPABASE_DB_URL" \
             -v ON_ERROR_STOP=1 \
             -f supabase/probes/family_account_authority_phase1.sql
 
@@ -138,10 +176,18 @@ jobs:
         run: |
           set -euo pipefail
           command -v psql >/dev/null
-          PGPASSWORD=postgres psql \
-            'postgresql://postgres:postgres@127.0.0.1:54322/postgres' \
+          psql "$SUPABASE_DB_URL" \
             -v ON_ERROR_STOP=1 \
             -f supabase/probes/parent_link_receiver_authority_phase1.sql
+
+      - name: Prove parent form rollout authorization
+        shell: bash
+        run: |
+          set -euo pipefail
+          command -v psql >/dev/null
+          psql "$SUPABASE_DB_URL" \
+            -v ON_ERROR_STOP=1 \
+            -f supabase/probes/parent_form_feature_gates_phase1.sql
 
       - name: Stop ephemeral Supabase
         if: always()

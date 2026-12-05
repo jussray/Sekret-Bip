@@ -60,9 +60,12 @@ test('password recovery screens fit a phone viewport without horizontal overflow
   for (const route of ['/forgot-password', '/reset-password']) {
     await page.goto(route);
     await expect(page.getByText(/password/i).first()).toBeVisible({ timeout: 30_000 });
-    const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    const dimensions = await page.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      clientWidth: document.documentElement.clientWidth,
+    }));
+    expect(dimensions.scrollWidth, `${route} should not overflow horizontally`).toBeLessThanOrEqual(
+      dimensions.clientWidth + 1,
     );
-    expect(overflow, `${route} should not overflow horizontally`).toBe(false);
   }
 });

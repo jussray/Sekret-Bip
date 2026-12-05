@@ -8,7 +8,6 @@ const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url))
 const CHECKOUT_SHA = '11d5960a326750d5838078e36cf38b85af677262';
 const SETUP_NODE_SHA = '49933ea5288caeca8642d1e84afbd3f7d6820020';
 const UPLOAD_ARTIFACT_SHA = 'ea165f8d65b6e75b540449e92b4886f43607fa02';
-const SUPABASE_SETUP_SHA = 'ab058987d8d6c725971f6cf9d0b5c98467e30bd1';
 
 function workflow(name) {
   return fs.readFileSync(path.join(repositoryRoot, '.github/workflows', name), 'utf8');
@@ -48,8 +47,12 @@ test('Supabase fresh replay uses immutable workflow dependencies and no checkout
 
   assert.match(content, new RegExp(`actions/checkout@${CHECKOUT_SHA}`));
   assert.match(content, /persist-credentials: false/);
-  assert.match(content, new RegExp(`supabase/setup-cli@${SUPABASE_SETUP_SHA}`));
-  assert.match(content, /version: 2\.113\.0/);
+  assert.match(content, /gh release download v2\.113\.0 --repo supabase\/cli/);
+  assert.match(content, /supabase_2\.113\.0_linux_amd64\.tar\.gz/);
+  assert.match(content, /14659e7148ad17b77e69e5c36b27be572110519c76c796da1b53c07c3590f593/);
+  assert.match(content, /sha256sum --check --status/);
+  assert.match(content, /for attempt in 1 2 3/);
+  assert.match(content, /\$GITHUB_PATH/);
   assert.doesNotMatch(content, /(?:actions\/checkout|supabase\/setup-cli)@v\d+/);
 });
 
@@ -73,4 +76,14 @@ test('Supabase fresh replay serializes container-heavy PR proof across the repos
 
   assert.match(content, /group: supabase-fresh-replay-\$\{\{ github\.repository \}\}/);
   assert.match(content, /cancel-in-progress: false/);
+});
+
+
+test('Supabase fresh replay restores registry fallbacks when setup-cli exports GHCR', () => {
+  const content = workflow('supabase-fresh-replay.yml');
+
+  // The action exports SUPABASE_INTERNAL_IMAGE_REGISTRY=ghcr.io. Passing this
+  // override to the CLI disables its built-in alternate registry candidates.
+  assert.ok(content.includes('env -u SUPABASE_INTERNAL_IMAGE_REGISTRY supabase start -x "$excluded_services"'));
+  assert.ok(!content.includes('SUPABASE_INTERNAL_IMAGE_REGISTRY: ghcr.io'));
 });

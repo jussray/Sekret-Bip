@@ -18,11 +18,11 @@ class DemoReadinessShellTest(unittest.TestCase):
         self.assertTrue(self.script.is_file())
         commands = {
             "wrangler": "#!/bin/sh\nprintf 'OPENAI_API_KEY\\nSEKRET_CLIENT_TOKEN\\n'\n",
-            "curl": ("#!/bin/sh\ncase \"$*\" in *workers.dev*) exit 99;; esac\n"
-                     "case \"$*\" in *-w*) printf '200';; *) printf '{\"commitSha\":\"deadbeef\"}';; esac\n"),
+            "curl": ("#!/bin/sh\ncase \"$*\" in *workers.dev*) exit 99;; *sekretbip.net/release.json*) exit 98;; esac\n"
+                     "case \"$*\" in *-w*) printf '200';; *) printf '{\"commitSha\":\"0123456789abcdef0123456789abcdef01234567\"}';; esac\n"),
             "npm": "#!/bin/sh\nexit 0\n",
-            "jq": "#!/bin/sh\nprintf 'deadbeef\\n'\n",
-            "git": "#!/bin/sh\nprintf 'deadbeef\\n'\n",
+            "jq": "#!/bin/sh\nprintf '0123456789abcdef0123456789abcdef01234567\\n'\n",
+            "git": "#!/bin/sh\nprintf '0123456789abcdef0123456789abcdef01234567\\n'\n",
         }
         for name, script in commands.items():
             executable = self.bin_dir / name
@@ -40,7 +40,20 @@ class DemoReadinessShellTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("DEMO READY", result.stdout)
         self.assertNotIn("workers.dev", result.stdout)
-        self.assertIn("9 passed", result.stdout)
+        self.assertIn("7 passed", result.stdout)
+
+    def test_canonical_marker_failure_blocks_without_legacy_fallback(self):
+        curl = self.bin_dir / "curl"
+        curl.write_text(
+            "#!/bin/sh\ncase \"$*\" in "
+            "*api.sekretbip.net/health*) printf '200';; "
+            "*sekretbip.net/.well-known/sekret-release.json*) exit 22;; "
+            "*) exit 99;; esac\n", encoding="utf-8"
+        )
+        curl.chmod(0o755)
+        result = self.run_gate()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("Canonical Pages release marker is unavailable", result.stdout)
 
     def test_canonical_health_failure_blocks(self):
         curl = self.bin_dir / "curl"
