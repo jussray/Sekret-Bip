@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import failureIdentity from './control-room-failure-identity.cjs';
+import { classifyCompletedAttempt, validateExactAttemptEvidence } from './control-room-github-failure-classification.mjs';
 
 const { buildFailureIdentity, canonicalFailureKey } = failureIdentity;
 const root = process.cwd();
@@ -12,6 +13,7 @@ const githubToken = process.env.GH_TOKEN || process.env.GITHUB_TOKEN;
 const requestedPr = process.env.CONTROL_ROOM_GITHUB_PR || null;
 const requestedHeadSha = process.env.CONTROL_ROOM_GITHUB_HEAD_SHA || null;
 const requestedRunId = process.env.CONTROL_ROOM_GITHUB_RUN_ID || null;
+const requestedRunAttempt = process.env.CONTROL_ROOM_GITHUB_RUN_ATTEMPT || null;
 const mainBranch = process.env.CONTROL_ROOM_GITHUB_MAIN_BRANCH || 'main';
 const shouldIngest = process.env.CONTROL_ROOM_GITHUB_INGEST === '1';
 
@@ -225,8 +227,8 @@ async function pullForRun(repo, run) {
   return githubRequest(`/repos/${repo}/pulls/${number}`);
 }
 
-async function failureFromRun(repo, run, pull = null) {
-  const jobResponse = await githubRequest(`/repos/${repo}/actions/runs/${run.id}/jobs?per_page=100`);
+async function failureFromRun(repo, run, pull = null, providedJobResponse = null) {
+  const jobResponse = providedJobResponse || await githubRequest(`/repos/${repo}/actions/runs/${run.id}/jobs?per_page=100`);
   const jobs = Array.isArray(jobResponse?.jobs) ? jobResponse.jobs : [];
   if (!isFailedRun(run, jobs)) return null;
 
@@ -235,6 +237,10 @@ async function failureFromRun(repo, run, pull = null) {
   if (!headSha || (requestedHeadSha && requestedHeadSha !== headSha)) return null;
 
   const failureClass = classifyRun(run, jobs);
+  const classification = classifyCompletedAttempt(run, {
+    total_count: Number.isSafeInteger(jobResponse?.total_count) ? jobResponse.total_count : jobs.length,
+    jobs,
+  });
   return {
     repository: repo,
     pr_number: resolvedPull?.number || null,
@@ -255,9 +261,27 @@ async function failureFromRun(repo, run, pull = null) {
     created_at: run.created_at,
     updated_at: run.updated_at,
     failure_class: failureClass,
+    evidence_disposition: classification.disposition,
+    recommended_owner: classification.recommendedOwner,
+    mutation_authorized: false,
+    retry_authorized: false,
+    merge_authorized: false,
+    deploy_authorized: false,
+    current_blocker: null,
     severity: severityFor(failureClass),
     jobs: summarizeJobs(jobs),
   };
+}
+
+async function currentHeadForRun(repo, run, pull = null) {
+  if (pull?.head?.sha) return pull.head.sha;
+  if (!run?.head_branch) return null;
+  try {
+    const branch = await githubRequest(`/repos/${repo}/branches/${encodeURIComponent(run.head_branch)}`);
+    return branch?.commit?.sha || null;
+  } catch {
+    return null;
+  }
 }
 
 async function collectRequestedRun(repo) {
@@ -266,9 +290,49 @@ async function collectRequestedRun(repo) {
   if (!Number.isInteger(runId) || runId <= 0) {
     throw new Error('CONTROL_ROOM_GITHUB_RUN_ID must be a positive workflow run id.');
   }
-  const run = await githubRequest(`/repos/${repo}/actions/runs/${runId}`);
-  const failure = await failureFromRun(repo, run);
-  return failure ? [failure] : [];
+
+  const latestRun = await githubRequest(`/repos/${repo}/actions/runs/${runId}`);
+  const requestedAttempt = requestedRunAttempt ? Number(requestedRunAttempt) : Number(latestRun?.run_attempt || 0);
+  if (!Number.isInteger(requestedAttempt) || requestedAttempt <= 0) {
+    throw new Error('CONTROL_ROOM_GITHUB_RUN_ATTEMPT must be a positive workflow run attempt.');
+  }
+
+  const attemptRun = await githubRequest(`/repos/${repo}/actions/runs/${runId}/attempts/${requestedAttempt}`);
+  const jobResponse = await githubRequest(`/repos/${repo}/actions/runs/${runId}/attempts/${requestedAttempt}/jobs?per_page=100`);
+  const resolvedPull = await pullForRun(repo, attemptRun);
+  const currentHeadSha = await currentHeadForRun(repo, attemptRun, resolvedPull);
+  const validation = validateExactAttemptEvidence({
+    requestedRunId: runId,
+    requestedAttempt,
+    requestedHeadSha: requestedHeadSha || attemptRun?.head_sha,
+    attemptRun,
+    latestRun,
+    jobsPage: jobResponse,
+    currentHeadSha,
+  });
+
+  const failure = await failureFromRun(repo, attemptRun, resolvedPull, jobResponse);
+  if (!failure) return [];
+
+  const currentDispositions = new Set([
+    'security-or-authority-review',
+    'payment-review',
+    'executed-failure-review',
+    'interrupted-review',
+    'conditional-job-review',
+    'zero-step-failure-review',
+    'workflow-no-jobs',
+  ]);
+  return [{
+    ...failure,
+    evidence_disposition: validation.disposition,
+    recommended_owner: validation.recommendedOwner,
+    exact_attempt_verified: validation.exactAttemptVerified === true,
+    current_head_sha: currentHeadSha,
+    current_blocker: validation.headCurrent === true &&
+      validation.exactAttemptVerified === true &&
+      currentDispositions.has(validation.disposition),
+  }];
 }
 
 async function collectPullRequestFailures(repo) {
@@ -342,6 +406,10 @@ function runMetadata(item) {
     event: item.event,
     conclusion: item.conclusion,
     failure_class: item.failure_class,
+    evidence_disposition: item.evidence_disposition ?? null,
+    recommended_owner: item.recommended_owner ?? null,
+    current_blocker: item.current_blocker ?? null,
+    exact_attempt_verified: item.exact_attempt_verified ?? null,
   };
 }
 
@@ -418,6 +486,7 @@ const ingested = [];
 
 if (shouldIngest) {
   for (const failure of failures) {
+    if (requestedRunId && failure.current_blocker !== true) continue;
     for (const receipt of failureReceipts(failure)) {
       ingested.push(await ingestReceipt(failure, receipt));
     }
@@ -432,6 +501,7 @@ const report = {
   requested_pr: requestedPr,
   requested_head_sha: requestedHeadSha,
   requested_run_id: requestedRunId,
+  requested_run_attempt: requestedRunAttempt,
   main_branch: mainBranch,
   failure_count: failures.length,
   receipt_count: receipts.length,
@@ -439,12 +509,15 @@ const report = {
   main_push_failure_count: failures.filter((item) => !item.pr_number && item.event === 'push').length,
   infrastructure_failure_count: failures.filter((item) => item.failure_class !== 'workflow_step_failure').length,
   code_failure_count: failures.filter((item) => item.failure_class === 'workflow_step_failure').length,
+  current_blocker_count: failures.filter((item) => item.current_blocker === true).length,
+  historical_or_superseded_count: failures.filter((item) => item.current_blocker === false).length,
   ingested_count: ingested.length,
   failures,
   receipts,
   guardrails: [
     'Founder Control Room is the first escalation surface whenever GitHub fails.',
     'A run with no executed steps or logs is infrastructure evidence, not proof of a code regression.',
+    'Automatic workflow-run routing re-reads the exact run attempt and current branch or PR head before calling a failure current.',
     'Each failing GitHub job or step keeps its own non-authorizing proof receipt; compatible local and GitHub receipts may share only the source-neutral incident fingerprint.',
     'GitHub and Supabase credentials are read only from server-side environment variables and are never written to reports or issue metadata.',
     'This scanner cannot merge, deploy, alter repository code, or apply database migrations.',

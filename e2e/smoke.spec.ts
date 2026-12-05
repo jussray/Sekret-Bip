@@ -28,8 +28,8 @@ test('rollback front door exposes bounded working actions and canonical identity
   await expect(page.getByTestId('web-welcome-hero-teen')).toHaveAccessibleName(/Suhana centered, Sy and Night facing outward/);
   const companions = page.getByTestId('family-composition').getByRole('button');
   await expect(companions).toHaveCount(10);
-  for (const [index, name] of ['Dad', 'Mom', 'Sy', 'Night', 'Suhana', 'Cloud', 'Bip Jr. 1', 'Bip Jr. 2', 'Bip Jr. 3', 'Bip Jr. 4'].entries()) {
-    await expect(companions.nth(index)).toHaveAccessibleName(new RegExp('Meet ' + name + ','));
+  for (const [id, name] of [['dad','Dad'],['mom','Mom'],['sy','Sy'],['night','Night'],['suhana','Suhana'],['cloud','Cloud'],['bip-jr-1','The Spark'],['bip-jr-2','The Giggle'],['bip-jr-3','The Dreamer'],['bip-jr-4','The Explorer']]) {
+    await expect(page.getByTestId('family-member-'+id)).toHaveAccessibleName(id.startsWith('bip-jr-') ? 'Meet '+name : new RegExp('^Meet '+name+','));
   }
   await expect(page.getByTestId('web-welcome-about')).toBeVisible();
   await expect(page.getByTestId('web-welcome-enter')).toBeVisible();
