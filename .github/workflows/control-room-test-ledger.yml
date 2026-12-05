@@ -71,6 +71,12 @@ jobs:
       - name: Verify runtime-state invalidation contract
         run: node --test test/control-room-runtime-state.test.mjs
 
+      - name: Verify Access policy readback contract (no credentials)
+        run: node --test test/access-policy-readback.test.mjs
+
+      - name: Verify exact-attempt GitHub failure classification contract
+        run: node --test test/control-room-github-failure-classification.test.mjs
+
   publish-ledger:
     name: Publish exact-head test ledger
     needs: ledger-contract
@@ -134,9 +140,13 @@ jobs:
         if: ${{ !cancelled() && steps.normalize-proof.outcome == 'success' && steps.upload-proof.outcome == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
         timeout-minutes: 2
         shell: bash
+        env:
+          CLOUDFLARE_ACCESS_CLIENT_ID: ${{ secrets.CLOUDFLARE_ACCESS_CLIENT_ID }}
+          CLOUDFLARE_ACCESS_CLIENT_SECRET: ${{ secrets.CLOUDFLARE_ACCESS_CLIENT_SECRET }}
         run: |
           node --input-type=module <<'NODE'
           import fs from 'node:fs';
+          import { resolveCloudflareAccessServiceAuth } from './scripts/cloudflare-access-service-auth.mjs';
 
           const required = [
             'ACTIONS_ID_TOKEN_REQUEST_URL',
@@ -160,17 +170,25 @@ jobs:
           });
           const oidcText = await oidcResponse.text();
           if (!oidcResponse.ok) {
-            throw new Error(`GitHub OIDC request failed (${oidcResponse.status}): ${oidcText.slice(0, 300)}`);
+            throw new Error(`GITHUB_OIDC_HTTP_${oidcResponse.status}`);
           }
-          const oidcPayload = JSON.parse(oidcText);
+          let oidcPayload;
+          try { oidcPayload = JSON.parse(oidcText); }
+          catch { throw new Error('GITHUB_OIDC_INVALID_JSON'); }
           if (typeof oidcPayload.value !== 'string' || !oidcPayload.value) {
             throw new Error('GitHub OIDC response omitted token value');
+          }
+
+          const accessAuth = resolveCloudflareAccessServiceAuth(process.env);
+          if (!accessAuth.configured) {
+            throw new Error('FCR_PROOF_RELAY_ACCESS_SERVICE_AUTH_REQUIRED');
           }
 
           const proof = fs.readFileSync(process.env.CONTROL_ROOM_JUSS_PROOF_PATH, 'utf8');
           const relayResponse = await fetch(process.env.FCR_BIP_PROOF_URL, {
             method: 'POST',
             headers: {
+              ...accessAuth.headers,
               Authorization: `Bearer ${oidcPayload.value}`,
               'Content-Type': 'application/json; charset=utf-8',
             },
@@ -178,9 +196,11 @@ jobs:
           });
           const relayText = await relayResponse.text();
           if (!relayResponse.ok) {
-            throw new Error(`FCR proof relay failed (${relayResponse.status}): ${relayText.slice(0, 500)}`);
+            throw new Error(`FCR_PROOF_RELAY_HTTP_${relayResponse.status}`);
           }
-          const relay = JSON.parse(relayText);
+          let relay;
+          try { relay = JSON.parse(relayText); }
+          catch { throw new Error('FCR_PROOF_RELAY_INVALID_JSON'); }
           if (relay.accepted !== true || relay.sourceRevision !== process.env.EXPECTED_HEAD_SHA) {
             throw new Error('FCR proof relay response did not bind to the exact expected head');
           }

@@ -145,3 +145,16 @@ test('cancelled GitHub jobs retain a non-authorizing receipt without demanding m
   assert.match(scanner, /if \(!logScanComplete\)/);
   assert.match(scanner, /GITHUB_JOB_LOG_UNAVAILABLE/);
 });
+
+
+test('GitHub skip scanner binds observations to the exact run attempt and current head', () => {
+  const scanner = read('scripts/control-room-ingest-github-test-skips.mjs');
+  assert.match(scanner, /CONTROL_ROOM_GITHUB_RUN_ATTEMPT/);
+  assert.match(scanner, /actions\/runs\/\$\{id\}\/attempts\/\$\{attempt\}/);
+  assert.match(scanner, /attempts\/\$\{attempt\}\/jobs\?per_page=100&page=\$\{page\}/);
+  assert.match(scanner, /currentHeadForRun/);
+  assert.match(scanner, /requested_run_attempt/);
+  assert.match(scanner, /current_blocker/);
+  assert.match(scanner, /if \(shouldIngest && currentBlocker\)/);
+  assert.match(scanner, /latestRun\.run_attempt > attempt/);
+});

@@ -11,23 +11,68 @@ const ENTRY = fileURLToPath(new URL('../scripts/control-room-ingest-github-test-
 
 // Stub only the external GitHub transport; execute the actual scanner and report writer.
 function stubGitHub({ firstStatus, totalCount, cancellation, pagination }) {
+  // This function is serialized with toString() and executed in a separate
+  // child-process import. Keep every fixture dependency inside its own scope.
+  const fixtureHead = 'a'.repeat(40);
+  const bindJob = (job) => ({ run_id: 123, run_attempt: 1, head_sha: fixtureHead, status: 'completed', steps: [], ...job });
   const jobs = [
-    { id: 1, name: 'first', conclusion: 'failure' },
-    { id: 2, name: 'second', conclusion: 'success' },
-    { id: 3, name: 'known skip', conclusion: 'skipped' },
+    bindJob({ id: 1, name: 'first', conclusion: 'failure' }),
+    bindJob({ id: 2, name: 'second', conclusion: 'success' }),
+    bindJob({ id: 3, name: 'known skip', conclusion: 'skipped' }),
   ];
-  if (cancellation) jobs.push({ id: 4, name: 'cancelled proof', conclusion: 'cancelled', ...(cancellation === 'unknown' ? {} : { steps: cancellation === 'empty' ? [] : [{ name: 'executed', conclusion: 'cancelled' }] }) });
+  if (cancellation) jobs.push(bindJob({
+    id: 4,
+    name: 'cancelled proof',
+    conclusion: 'cancelled',
+    ...(cancellation === 'unknown'
+      ? { steps: undefined }
+      : { steps: cancellation === 'empty' ? [] : [{ number: 1, name: 'executed', status: 'completed', conclusion: 'cancelled' }] }),
+  }));
   globalThis.fetch = async (url) => {
     const requestUrl = new URL(url);
     const pathname = requestUrl.pathname;
     if (pathname.endsWith('/actions/runs/123')) {
-      return Response.json({ id: 123, name: 'CI', head_sha: 'a'.repeat(40), conclusion: 'failure' });
+      return Response.json({
+        id: 123,
+        workflow_id: 77,
+        run_attempt: 1,
+        name: 'CI',
+        head_branch: 'fixture-branch',
+        head_sha: fixtureHead,
+        status: 'completed',
+        conclusion: 'failure',
+        pull_requests: [],
+      });
     }
-    if (pathname.endsWith('/actions/runs/123/jobs')) {
+    if (pathname.endsWith('/actions/runs/123/attempts/1')) {
+      return Response.json({
+        id: 123,
+        workflow_id: 77,
+        run_attempt: 1,
+        name: 'CI',
+        head_branch: 'fixture-branch',
+        head_sha: fixtureHead,
+        status: 'completed',
+        conclusion: 'failure',
+        pull_requests: [],
+      });
+    }
+    if (pathname.endsWith('/branches/fixture-branch')) {
+      return Response.json({ commit: { sha: fixtureHead } });
+    }
+    if (pathname.endsWith('/actions/runs/123/attempts/1/jobs')) {
       if (pagination) {
-        const firstPage = [...jobs, ...Array.from({ length: 97 }, (_, index) => ({ id: index + 4, name: `proof ${index + 4}`, conclusion: 'success' }))];
+        const firstPage = [
+          ...jobs,
+          ...Array.from({ length: 97 }, (_, index) => bindJob({ id: index + 4, name: `proof ${index + 4}`, conclusion: 'success' })),
+        ];
         const page = requestUrl.searchParams.get('page');
-        return Response.json({ total_count: 101, jobs: page === '2' ? (pagination === 'duplicate' ? firstPage : [{ id: 101, name: 'last proof', conclusion: 'success' }]) : firstPage });
+        return Response.json({
+          total_count: 101,
+          jobs: page === '2'
+            ? (pagination === 'duplicate' ? firstPage : [bindJob({ id: 101, name: 'last proof', conclusion: 'success' })])
+            : firstPage,
+        });
       }
       return Response.json({ total_count: totalCount, jobs });
     }
@@ -58,7 +103,15 @@ function runScanner(firstStatus, totalCount = 3, cancellation = null, pagination
     const fixture = `(${stubGitHub.toString()})(${JSON.stringify({ firstStatus, totalCount, cancellation, pagination })})`;
     const result = spawnSync(process.execPath, ['--import', `data:text/javascript,${encodeURIComponent(fixture)}`, ENTRY], {
       cwd: root,
-      env: { ...process.env, GITHUB_REPOSITORY: 'jussray/Sekret-Bip', GH_TOKEN: 'synthetic-fixture', CONTROL_ROOM_GITHUB_RUN_ID: '123', CONTROL_ROOM_GITHUB_HEAD_SHA: HEAD, CONTROL_ROOM_GITHUB_INGEST: '0' },
+      env: {
+        ...process.env,
+        GITHUB_REPOSITORY: 'jussray/Sekret-Bip',
+        GH_TOKEN: 'synthetic-fixture',
+        CONTROL_ROOM_GITHUB_RUN_ID: '123',
+        CONTROL_ROOM_GITHUB_RUN_ATTEMPT: '1',
+        CONTROL_ROOM_GITHUB_HEAD_SHA: HEAD,
+        CONTROL_ROOM_GITHUB_INGEST: '0',
+      },
       encoding: 'utf8',
       timeout: 15000,
     });
