@@ -266,14 +266,38 @@ jobs:
           writeFileSync(path, JSON.stringify(config, null, 2) + '\n');
           NODE
           npx --no-install expo install --fix
+      - name: Rehearse SDK 57 native-module deduplication and TypeScript configuration
+        id: sdk57_followup
+        if: ${{ !cancelled() && steps.resolve.outcome == 'success' }}
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFileSync, writeFileSync } from 'node:fs';
+          const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
+          if (pkg.dependencies.expo !== '^57.0.9' || pkg.devDependencies.typescript !== '~6.0.3') {
+            throw new Error('SDK_RECOVERY_UNEXPECTED_VERSION');
+          }
+          const path = 'tsconfig.json';
+          const config = JSON.parse(readFileSync(path, 'utf8'));
+          if (config.compilerOptions.baseUrl !== '.' || config.compilerOptions.ignoreDeprecations !== '5.0') {
+            throw new Error('SDK_RECOVERY_UNEXPECTED_TYPESCRIPT_CONFIG');
+          }
+          // All configured path targets are explicit relative paths. Rehearse
+          // removing the deprecated baseUrl; type-check must still pass.
+          delete config.compilerOptions.baseUrl;
+          delete config.compilerOptions.ignoreDeprecations;
+          writeFileSync(path, JSON.stringify(config, null, 2) + '\n');
+          NODE
+          npm install --save-exact @expo/log-box@57.0.5
+          npm dedupe
       - name: Capture candidate dependency changes
         if: ${{ !cancelled() && steps.resolve.outcome != 'skipped' }}
         shell: bash
         run: |
           mkdir -p sdk-recovery-evidence
-          git diff --binary -- package.json package-lock.json app.json > sdk-recovery-evidence/dependencies.patch
+          git diff --binary -- package.json package-lock.json app.json tsconfig.json > sdk-recovery-evidence/dependencies.patch
           printf '%s\n' "$EXPECTED_HEAD_SHA" > sdk-recovery-evidence/base-sha.txt
-          printf '%s\n' 'Uncommitted dependency candidate only. Review lockfile, audio migration, security and CI before adoption.' > sdk-recovery-evidence/limits.txt
+          printf '%s\n' 'Uncommitted dependency candidate only. Review lockfile, TypeScript configuration, audio migration, security and CI before adoption.' > sdk-recovery-evidence/limits.txt
       - name: Reinstall candidate lockfile
         run: npm ci
       - name: Candidate Expo Doctor
