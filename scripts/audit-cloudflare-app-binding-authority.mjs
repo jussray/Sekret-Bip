@@ -193,7 +193,7 @@ export async function auditCloudflareAppBindingAuthority({
   };
 
   let providerFailed = false;
-  let providerError;
+
   if (!token || !accountId || !zoneId) {
     receipt.status = 'configuration-missing';
     receipt.failure = {
@@ -202,7 +202,7 @@ export async function auditCloudflareAppBindingAuthority({
       providerCodes: [],
     };
     providerFailed = true;
-    providerError = new Error('Cloudflare app binding audit requires API token, account ID, and zone ID.');
+
   } else {
     try {
       const zone = await requestJson(token, `/zones/${zoneId}`, fetchImpl);
@@ -254,7 +254,7 @@ export async function auditCloudflareAppBindingAuthority({
         : { stage: 'contract', status: null, providerCodes: [] };
       receipt.status = 'audit-failed';
       providerFailed = true;
-      providerError = error;
+
     }
   }
 
@@ -274,7 +274,10 @@ export async function auditCloudflareAppBindingAuthority({
 
   if (providerFailed) {
     await writeEvidence(evidencePath, receipt);
-    throw providerError;
+    if (receipt.status === 'configuration-missing') {
+      throw new Error('CLOUDFLARE_APP_BINDING_CONFIGURATION_MISSING');
+    }
+    throw new Error('CLOUDFLARE_APP_BINDING_PROVIDER_READ_FAILED');
   }
   if (receipt.probeFailures.runtime || receipt.probeFailures.backend) {
     receipt.status = 'audit-failed';
@@ -285,9 +288,7 @@ export async function auditCloudflareAppBindingAuthority({
 
   receipt.status = 'audited';
   await writeEvidence(evidencePath, receipt);
-  console.log(
-    `CLOUDFLARE_APP_BINDING_AUDIT_COMPLETE pages=${receipt.pagesDomain?.status || 'missing'} worker_domains=${receipt.exactWorkerDomains.length} exact_routes=${receipt.exactWorkerRoutes.length} broad_routes=${receipt.broadWorkerRoutes.length} runtime=${receipt.runtime.classification}`,
-  );
+  console.log('CLOUDFLARE_APP_BINDING_AUDIT_COMPLETE');
   return receipt;
 }
 

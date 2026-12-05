@@ -192,7 +192,7 @@ test('fails closed and writes sanitized evidence when the binding credential can
         });
       },
     }),
-    /Cloudflare read failed/,
+    { message: 'CLOUDFLARE_APP_BINDING_PROVIDER_READ_FAILED' },
   );
 
   const retained = fs.readFileSync(evidencePath, 'utf8');
@@ -236,7 +236,7 @@ test('missing provider configuration still observes each anonymous runtime indep
         }
         assert.fail('Unexpected request');
       },
-    }), /requires API token/);
+    }), { message: 'CLOUDFLARE_APP_BINDING_CONFIGURATION_MISSING' });
     const retained = fs.readFileSync(evidencePath, 'utf8');
     const receipt = JSON.parse(retained);
     assert.equal(receipt.status, 'configuration-missing');
@@ -255,4 +255,15 @@ test('missing provider configuration still observes each anonymous runtime indep
     assert.equal(receipt.probeFailures[sibling], null);
     assert.doesNotMatch(retained, /PRIVATE_MARKER/);
   }
+});
+
+test('provider transport errors are never propagated to callers or retained in receipts', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sekret-app-sanitized-'));
+  const evidencePath = path.join(dir, 'evidence.json');
+  await assert.rejects(() => auditCloudflareAppBindingAuthority({
+    env: { CLOUDFLARE_API_TOKEN: TOKEN, CLOUDFLARE_ACCOUNT_ID: ACCOUNT_ID, CLOUDFLARE_ZONE_ID: ZONE_ID },
+    evidencePath,
+    fetchImpl: async () => { throw new Error('PRIVATE_MARKER'); },
+  }), { message: 'CLOUDFLARE_APP_BINDING_PROVIDER_READ_FAILED' });
+  assert.doesNotMatch(fs.readFileSync(evidencePath, 'utf8'), /PRIVATE_MARKER/);
 });
