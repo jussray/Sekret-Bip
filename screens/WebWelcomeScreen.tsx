@@ -604,6 +604,16 @@ export function WebWelcomeScreen({
           )}
 
           <Pressable
+            testID="web-welcome-parent-side"
+            accessibilityRole="link"
+            accessibilityLabel="Open the independent Se’kret Bip Parent Side"
+            onPress={() => { void Linking.openURL('https://parents.sekretbip.net/'); }}
+            style={({ pressed }) => [styles.findDoorwayButton, pressed && styles.controlPressed]}
+          >
+            <Text style={styles.findDoorwayText}>Parents &amp; guardians: Open Parent Side →</Text>
+          </Pressable>
+
+          <Pressable
             testID="web-welcome-site-map"
             accessibilityRole="link"
             accessibilityLabel="Open the public Se'kret Bip site map"

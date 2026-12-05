@@ -33,12 +33,12 @@ test('public family scene is presentation only and preserves private route prote
   assert.doesNotMatch(scene, /router\.push|AsyncStorage|supabase/);
   assert.match(scene, /onContinue/);
   assert.match(scene, /motionEnabled/);
-  assert.match(scene, /family-hero-approved-20261203\.jpg/);
+  assert.doesNotMatch(scene, /family-hero-approved/);
 });
 
 test('Cloud floating portrait keeps a nonzero width inside the centered family group', () => {
   const scene = read('components/companions/CanonCompanionShowcase.tsx');
-  assert.match(scene, /cloud: \[/);
-  assert.match(scene, /source=\{FAMILY_HERO\}/);
+  assert.match(scene, /'cloud': require/);
+  assert.match(scene, /source=\{ACTORS\[id\]\}/);
   assert.doesNotMatch(scene, /portraitFrame|familyRow/);
 });
