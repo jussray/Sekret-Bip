@@ -46,3 +46,18 @@ test('client transport contains no guest bearer fallback and extras cannot overr
   assert.match(resolver, /catch\s*\{[^}]*console\.warn\('BACKEND_SESSION_LOOKUP_FAILED'\);\s*return '';\s*\}/);
   assert.match(builder,/name.toLowerCase\(\) !== 'authorization'/);
 });
+
+
+test('development auth keeps an exact loopback allowlist with a line-scoped DevSkim waiver', async () => {
+  const {readFileSync}=await import('node:fs');
+  const auth=readFileSync(new URL('../worker/auth.ts',import.meta.url),'utf8');
+  assert.match(auth, /hostname === 'localhost' \|\| hostname === '127\.0\.0\.1' \|\| hostname === '\[::1\]'; \/\/ DevSkim: ignore DS162092 — explicit loopback-only development auth boundary/);
+  assert.doesNotMatch(auth, /hostname\.startsWith\('127\.'\)|\/\^127\\\./);
+  const dev={...env,SEKRET_AUTH_MODE:'dev-open'};
+  for (const host of ['http://localhost:8787','http://127.0.0.1:8787','http://[::1]:8787']) {
+    assert.equal((await authenticate(req(sharedCredential,host),dev)).principal?.kind,'shared-token',host);
+  }
+  for (const host of ['http://127.0.0.2:8787','http://192.168.1.8:8787','https://synthetic.invalid']) {
+    assert.equal((await authenticate(req(sharedCredential,host),dev)).status,403,host);
+  }
+});
