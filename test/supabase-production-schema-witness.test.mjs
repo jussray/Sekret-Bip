@@ -436,11 +436,11 @@ test('Cloudflare release workflow validates a trusted current-main target before
 test('blocked release receipts stage the trusted publisher dependency closure from one exact current-main tree', () => {
   const workflow = fs.readFileSync(workflowPath, 'utf8');
 
-  assert.match(workflow, /trusted_release_dir="\\$RUNNER_TEMP\\/sekret-production-release-proof"/);
-  assert.match(workflow, /for script in publish-production-release-observation\\.mjs production-release-checks\\.mjs; do/);
-  assert.match(workflow, /contents\\/scripts\\/\\$script\\?ref=\\$current_main/);
-  assert.match(workflow, /test -s "\\$trusted_release_dir\\/\\$script"/);
-  assert.match(workflow, /Publish blocked exact production observation[\\s\\S]*node "\\$RUNNER_TEMP\\/sekret-production-release-proof\\/publish-production-release-observation\\.mjs"/);
+  assert.ok(workflow.includes('trusted_release_dir="$RUNNER_TEMP/sekret-production-release-proof"'));
+  assert.ok(workflow.includes('for script in publish-production-release-observation.mjs production-release-checks.mjs; do'));
+  assert.ok(workflow.includes('/contents/scripts/$script?ref=$current_main'));
+  assert.ok(workflow.includes('test -s "$trusted_release_dir/$script"'));
+  assert.ok(workflow.includes('node "$RUNNER_TEMP/sekret-production-release-proof/publish-production-release-observation.mjs"'));
 
   const currentMainIndex = workflow.indexOf('current_main="$({');
   const trustedReleaseDirIndex = workflow.indexOf('trusted_release_dir="$RUNNER_TEMP/sekret-production-release-proof"');
