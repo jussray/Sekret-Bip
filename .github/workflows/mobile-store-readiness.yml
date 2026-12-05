@@ -11,9 +11,20 @@ on:
       - eas.json
       - package.json
       - package-lock.json
-      - app/(parent)/_layout.tsx
+      - 'app/**'
+      - 'src/**'
+      - 'screens/**'
+      - 'hooks/**'
+      - 'services/**'
+      - 'components/**'
+      - 'assets/**'
+      - tsconfig.json
+      - babel.config.js
+      - metro.config.js
       - e2e/smoke.spec.ts
       - scripts/verify-mobile-store-release.mjs
+      - scripts/check-static-image-imports.mjs
+      - test/static-image-imports.test.mjs
       - .github/workflows/eas-build.yml
       - .github/workflows/mobile-store-readiness.yml
   pull_request:
@@ -23,9 +34,20 @@ on:
       - eas.json
       - package.json
       - package-lock.json
-      - app/(parent)/_layout.tsx
+      - 'app/**'
+      - 'src/**'
+      - 'screens/**'
+      - 'hooks/**'
+      - 'services/**'
+      - 'components/**'
+      - 'assets/**'
+      - tsconfig.json
+      - babel.config.js
+      - metro.config.js
       - e2e/smoke.spec.ts
       - scripts/verify-mobile-store-release.mjs
+      - scripts/check-static-image-imports.mjs
+      - test/static-image-imports.test.mjs
       - .github/workflows/eas-build.yml
       - .github/workflows/mobile-store-readiness.yml
   workflow_dispatch:
@@ -40,6 +62,8 @@ permissions:
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
   CI: true
+  EXPO_NO_TELEMETRY: '1'
+  EXPECTED_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
 
 jobs:
   contract:
@@ -48,10 +72,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ env.EXPECTED_HEAD_SHA }}
           persist-credentials: false
 
+      - name: Verify exact candidate
+        shell: bash
+        run: |
+          actual="$(git rev-parse HEAD)"
+          printf 'expected=%s\nactual=%s\n' "$EXPECTED_HEAD_SHA" "$actual"
+          test "$actual" = "$EXPECTED_HEAD_SHA"
+
       - name: Report exact proof subject
-        run: echo "proof_subject=${GITHUB_SHA}"
+        run: echo "proof_subject=${EXPECTED_HEAD_SHA}"
 
       - uses: actions/setup-node@v4
         with:
@@ -59,6 +91,17 @@ jobs:
           cache: npm
 
       - run: npm ci
+      - run: node --test test/static-image-imports.test.mjs
+      - name: Check every static runtime image import before export
+        run: node scripts/check-static-image-imports.mjs
+      - name: Retain static image import evidence
+        if: ${{ !cancelled() && hashFiles('artifacts/static-image-imports.json') != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: mobile-static-image-audit-${{ env.EXPECTED_HEAD_SHA }}
+          path: artifacts/static-image-imports.json
+          if-no-files-found: error
+          retention-days: 14
       - run: node --check scripts/verify-mobile-store-release.mjs
       - run: node scripts/verify-mobile-store-release.mjs
       - run: npm run type-check
@@ -70,7 +113,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ env.EXPECTED_HEAD_SHA }}
           persist-credentials: false
+
+      - name: Verify exact candidate
+        shell: bash
+        run: |
+          actual="$(git rev-parse HEAD)"
+          printf 'expected=%s\nactual=%s\n' "$EXPECTED_HEAD_SHA" "$actual"
+          test "$actual" = "$EXPECTED_HEAD_SHA"
 
       - uses: actions/setup-node@v4
         with:
@@ -85,9 +136,190 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: mobile-store-playwright-${{ github.sha }}
+          name: mobile-store-playwright-${{ env.EXPECTED_HEAD_SHA }}
           path: |
             playwright-report
             test-results
           if-no-files-found: ignore
           retention-days: 30
+
+  dependency-diagnostics:
+    name: Expo Doctor and dependency alignment
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.EXPECTED_HEAD_SHA }}
+          persist-credentials: false
+      - name: Verify exact candidate
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD_SHA"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Install locked dependencies
+        id: install_dependencies
+        run: npm ci
+      - run: npx --yes expo-doctor
+      - name: Check Expo dependency alignment independently
+        if: ${{ !cancelled() && steps.install_dependencies.outcome == 'success' }}
+        run: npx --no-install expo install --check
+
+  unit-regression:
+    name: Full unit regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.EXPECTED_HEAD_SHA }}
+          persist-credentials: false
+      - name: Verify exact candidate
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD_SHA"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Upload unit skip receipt (not passing proof)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mobile-unit-skips-${{ env.EXPECTED_HEAD_SHA }}
+          path: reports/control-room/test-skips-latest.json
+          if-no-files-found: warn
+          retention-days: 14
+
+  platform-export:
+    name: Bundle export (${{ matrix.variant }}, ${{ matrix.platform }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [teen, parent]
+        platform: [ios, android, web]
+    env:
+      APP_VARIANT: ${{ matrix.variant }}
+      EXPO_PUBLIC_APP_VARIANT: ${{ matrix.variant }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.EXPECTED_HEAD_SHA }}
+          persist-credentials: false
+      - name: Verify exact candidate
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD_SHA"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - name: Export JavaScript and assets (not a signed native build)
+        run: npx --no-install expo export --platform ${{ matrix.platform }} --output-dir mobile-proof-dist
+      - name: Require nonempty export
+        shell: bash
+        run: |
+          test -d mobile-proof-dist
+          test -n "$(find mobile-proof-dist -type f -size +0c -print -quit)"
+          printf 'Bundle export only; native compilation, signing and real-account proof remain separate.\n' >> "$GITHUB_STEP_SUMMARY"
+
+  sdk-upgrade-rehearsal:
+    name: SDK recovery candidate (not release proof)
+    needs: dependency-diagnostics
+    if: ${{ !cancelled() && needs.dependency-diagnostics.result == 'failure' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.EXPECTED_HEAD_SHA }}
+          persist-credentials: false
+      - name: Verify rehearsal baseline
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD_SHA"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - name: Resolve SDK recovery candidate
+        id: resolve
+        shell: bash
+        run: |
+          # Retry only the observed dynamic-config refusal, in this disposable checkout.
+          if npx --no-install expo install 'expo@^57.0.9' --fix 2>&1 | tee "$RUNNER_TEMP/sdk-recovery-first-attempt.log"; then
+            exit 0
+          fi
+          grep -Fq 'Cannot automatically write to dynamic config at: app.config.ts' "$RUNNER_TEMP/sdk-recovery-first-attempt.log"
+          grep -Fq '"expo-font"' "$RUNNER_TEMP/sdk-recovery-first-attempt.log"
+          grep -Fq '"expo-status-bar"' "$RUNNER_TEMP/sdk-recovery-first-attempt.log"
+          node --input-type=module <<'NODE'
+          import { readFileSync, writeFileSync } from 'node:fs';
+          const path = 'app.json';
+          const config = JSON.parse(readFileSync(path, 'utf8'));
+          if (!Array.isArray(config.expo?.plugins)) throw new Error('Unexpected Expo plugin configuration');
+          const plugins = config.expo.plugins;
+          for (const name of ['expo-font', 'expo-status-bar']) {
+            if (!plugins.some(plugin => plugin === name || (Array.isArray(plugin) && plugin[0] === name))) plugins.push(name);
+          }
+          writeFileSync(path, JSON.stringify(config, null, 2) + '\n');
+          NODE
+          npx --no-install expo install --fix
+      - name: Rehearse SDK 57 native-module deduplication and TypeScript configuration
+        id: sdk57_followup
+        if: ${{ !cancelled() && steps.resolve.outcome == 'success' }}
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFileSync, writeFileSync } from 'node:fs';
+          const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
+          if (pkg.dependencies.expo !== '^57.0.9' || pkg.devDependencies.typescript !== '~6.0.3') {
+            throw new Error('SDK_RECOVERY_UNEXPECTED_VERSION');
+          }
+          const path = 'tsconfig.json';
+          const config = JSON.parse(readFileSync(path, 'utf8'));
+          if (config.compilerOptions.baseUrl !== '.' || config.compilerOptions.ignoreDeprecations !== '5.0') {
+            throw new Error('SDK_RECOVERY_UNEXPECTED_TYPESCRIPT_CONFIG');
+          }
+          // All configured path targets are explicit relative paths. Rehearse
+          // removing the deprecated baseUrl; type-check must still pass.
+          delete config.compilerOptions.baseUrl;
+          delete config.compilerOptions.ignoreDeprecations;
+          writeFileSync(path, JSON.stringify(config, null, 2) + '\n');
+          NODE
+          npm install --save-exact @expo/log-box@57.0.5
+          npm dedupe
+      - name: Capture candidate dependency changes
+        if: ${{ !cancelled() && steps.resolve.outcome != 'skipped' }}
+        shell: bash
+        run: |
+          mkdir -p sdk-recovery-evidence
+          git diff --binary -- package.json package-lock.json app.json tsconfig.json > sdk-recovery-evidence/dependencies.patch
+          printf '%s\n' "$EXPECTED_HEAD_SHA" > sdk-recovery-evidence/base-sha.txt
+          printf '%s\n' 'Uncommitted dependency candidate only. Review lockfile, TypeScript configuration, audio migration, security and CI before adoption.' > sdk-recovery-evidence/limits.txt
+      - name: Reinstall candidate lockfile
+        run: npm ci
+      - name: Candidate Expo Doctor
+        id: doctor
+        run: npx --yes expo-doctor
+      - name: Candidate dependency alignment
+        if: ${{ !cancelled() && steps.resolve.outcome == 'success' }}
+        run: npx --no-install expo install --check
+      - name: Candidate store configuration for both variants
+        if: ${{ !cancelled() && steps.resolve.outcome == 'success' }}
+        run: node scripts/verify-mobile-store-release.mjs
+      - name: Candidate type check
+        if: ${{ !cancelled() && steps.resolve.outcome == 'success' }}
+        run: npm run type-check
+      - name: Candidate unit regression
+        if: ${{ !cancelled() && steps.resolve.outcome == 'success' }}
+        run: npm test
+      - name: Retain recovery candidate for explicit review
+        if: ${{ always() && hashFiles('sdk-recovery-evidence/base-sha.txt') != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: sdk-recovery-candidate-${{ env.EXPECTED_HEAD_SHA }}
+          path: sdk-recovery-evidence/
+          if-no-files-found: error
+          retention-days: 14

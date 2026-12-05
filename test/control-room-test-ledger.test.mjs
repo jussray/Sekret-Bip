@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   aggregateTestLedger,
+  CheckSnapshotUnstableError,
+  fetchAllCheckRuns,
+  observeExactHeadChecks,
   assertLedgerMergeReady,
   buildTestLedger,
   classifyObservation,
@@ -509,4 +512,169 @@ test('bounded retries still fail closed when transient provider errors persist',
 
   assert.equal(calls, 3);
   assert.deepEqual(delays, [5, 10]);
+});
+
+test('newer queued check attempt supersedes an older completed check on the same exact head', () => {
+  const older = check({id: '9007199254740992', completed_at: '2026-08-04T20:10:00Z'});
+  const newer = check({id: '9007199254740993', status: 'queued', conclusion: null, started_at: null, completed_at: null});
+  for (const runs of [[older, newer], [newer, older]]) {
+    const checks = selectLatestChecks(runs, SHA);
+    assert.equal(checks.length, 1);
+    assert.equal(checks[0].id, newer.id);
+    assert.equal(checks[0].state, 'queued');
+    assert.equal(aggregateTestLedger(checks).state, 'pending');
+  }
+});
+
+test('newer failed check supersedes older success regardless of completion order', () => {
+  const older = check({id: 101, completed_at: '2026-08-04T20:15:00Z'});
+  const newer = check({id: 102, conclusion: 'failure', completed_at: '2026-08-04T20:10:00Z'});
+  for (const runs of [[older, newer], [newer, older]]) {
+    const checks = selectLatestChecks(runs, SHA);
+    assert.equal(checks[0].id, '102');
+    assert.equal(checks[0].state, 'failed');
+  }
+});
+
+test('paginates complete check-run snapshots and preserves all provider IDs', async () => {
+  const runs = Array.from({ length: 101 }, (_, i) => check({ id: i + 1 }));
+  const fetched = await fetchAllCheckRuns({
+    repository: 'jussray/Sekret-Bip', sha: SHA, token: 'test-token',
+    getJson: async (url) => ({
+      total_count: runs.length,
+      check_runs: url.searchParams.get('page') === '1' ? runs.slice(0, 100) : runs.slice(100),
+    }),
+  });
+  assert.equal(fetched.length, 101);
+  assert.equal(new Set(fetched.map(({ id }) => id)).size, 101);
+});
+
+test('refuses partial, duplicate, malformed, and saturated check-run snapshots', async () => {
+  const base = { repository: 'jussray/Sekret-Bip', sha: SHA, token: 'test-token', sleepImpl: async () => {} };
+  await assert.rejects(fetchAllCheckRuns({
+    ...base, getJson: async () => ({ total_count: 3, check_runs: [check({ id: 1 })] }),
+  }), /incomplete/u);
+  await assert.rejects(fetchAllCheckRuns({
+    ...base, getJson: async () => ({ check_runs: [check({ id: 1 })] }),
+  }), /invalid or incomplete shape/u);
+  const first = Array.from({ length: 100 }, (_, i) => check({ id: i + 1 }));
+  await assert.rejects(fetchAllCheckRuns({
+    ...base,
+    getJson: async (url) => ({
+      total_count: 101,
+      check_runs: url.searchParams.get('page') === '1' ? first : [check({ id: 1 })],
+    }),
+  }), /duplicate IDs/u);
+  await assert.rejects(fetchAllCheckRuns({
+    ...base, getJson: async () => ({
+      total_count: 1000, check_runs: first,
+    }),
+  }), /1000-record limit/u);
+});
+
+test('re-enumerates all pages after a transient duplicate from a moving GitHub check set', async () => {
+  const first = Array.from({length: 100}, (_, i) => check({id: i + 1}));
+  let snapshot = 0;
+  const delays = [];
+  const fetched = await fetchAllCheckRuns({
+    repository: 'jussray/Sekret-Bip', sha: SHA, token: 'test-token',
+    getJson: async (url) => {
+      if (url.searchParams.get('page') === '1') {
+        snapshot += 1;
+        return {total_count: 101, check_runs: first};
+      }
+      return {total_count: 101, check_runs: [check({id: snapshot === 1 ? 100 : 101})]};
+    },
+    sleepImpl: async (ms) => { delays.push(ms); },
+  });
+  assert.equal(snapshot, 2);
+  assert.deepEqual(delays, [250]);
+  assert.equal(fetched.length, 101);
+  assert.equal(new Set(fetched.map(({id}) => id)).size, 101);
+});
+
+test('does not accept changing provider totals across pages as an exact-head snapshot', async () => {
+  const first = Array.from({length: 100}, (_, i) => check({id: i + 1}));
+  let snapshot = 0;
+  const delays = [];
+  const fetched = await fetchAllCheckRuns({
+    repository: 'jussray/Sekret-Bip', sha: SHA, token: 'test-token',
+    getJson: async (url) => {
+      if (url.searchParams.get('page') === '1') {
+        snapshot += 1;
+        return {total_count: 101, check_runs: first};
+      }
+      return {total_count: snapshot === 1 ? 102 : 101, check_runs: [check({id: 101})]};
+    },
+    sleepImpl: async (ms) => { delays.push(ms); },
+  });
+  assert.equal(snapshot, 2);
+  assert.deepEqual(delays, [250]);
+  assert.equal(fetched.length, 101);
+});
+
+test('an unstable final snapshot invalidates prior green evidence and fails closed', async () => {
+  let clock = 0;
+  let reads = 0;
+  const receipts = [];
+  await assert.rejects(observeExactHeadChecks({
+    GITHUB_REPOSITORY: 'jussray/Sekret-Bip', EXPECTED_HEAD_SHA: SHA,
+    GITHUB_TOKEN: 'fixture', CONTROL_ROOM_LEDGER_TIMEOUT_MS: '30',
+    CONTROL_ROOM_LEDGER_POLL_MS: '10', CONTROL_ROOM_LEDGER_MINIMUM_MS: '0',
+  }, {
+    now: () => clock, sleepImpl: async ms => { clock += ms; },
+    fetchRuns: async () => {
+      if (++reads === 1) return [check()];
+      throw new CheckSnapshotUnstableError('moving page boundary');
+    },
+    reconcileRuns: async runs => runs,
+    writeLedgerImpl: (_path, ledger) => receipts.push(ledger),
+  }), /No complete current exact-head snapshot/);
+  assert.equal(receipts.at(-1).aggregate.state, 'unknown');
+  assert.equal(receipts.at(-1).source.includesAllDiscoveredChecks, false);
+  assert.deepEqual(receipts.at(-1).checks, []);
+});
+
+test('a complete snapshot must be observed again after unstable pagination', async () => {
+  let clock = 0;
+  let reads = 0;
+  const receipts = [];
+  const result = await observeExactHeadChecks({
+    GITHUB_REPOSITORY: 'jussray/Sekret-Bip', EXPECTED_HEAD_SHA: SHA,
+    GITHUB_TOKEN: 'fixture', CONTROL_ROOM_LEDGER_TIMEOUT_MS: '100',
+    CONTROL_ROOM_LEDGER_POLL_MS: '10', CONTROL_ROOM_LEDGER_MINIMUM_MS: '0',
+  }, {
+    now: () => clock, sleepImpl: async ms => { clock += ms; },
+    fetchRuns: async () => {
+      if (++reads === 2) throw new CheckSnapshotUnstableError('moving page boundary');
+      return [check()];
+    },
+    reconcileRuns: async runs => runs,
+    writeLedgerImpl: (_path, ledger) => receipts.push(ledger),
+  });
+  assert.equal(reads, 4);
+  assert.equal(receipts[1].aggregate.state, 'unknown');
+  assert.equal(result.runner.observerState, 'stable');
+  assert.equal(result.aggregate.state, 'passed');
+});
+
+test('non-retryable snapshot failure also overwrites previous evidence before propagating', async () => {
+  let clock = 0;
+  let reads = 0;
+  const receipts = [];
+  await assert.rejects(observeExactHeadChecks({
+    GITHUB_REPOSITORY: 'jussray/Sekret-Bip', EXPECTED_HEAD_SHA: SHA,
+    GITHUB_TOKEN: 'fixture', CONTROL_ROOM_LEDGER_TIMEOUT_MS: '100',
+    CONTROL_ROOM_LEDGER_POLL_MS: '10', CONTROL_ROOM_LEDGER_MINIMUM_MS: '0',
+  }, {
+    now: () => clock, sleepImpl: async ms => { clock += ms; },
+    fetchRuns: async () => {
+      if (++reads === 1) return [check()];
+      throw new Error('invalid provider response');
+    },
+    reconcileRuns: async runs => runs,
+    writeLedgerImpl: (_path, ledger) => receipts.push(ledger),
+  }), /invalid provider response/);
+  assert.equal(receipts.at(-1).aggregate.state, 'unknown');
+  assert.equal(receipts.at(-1).source.includesAllDiscoveredChecks, false);
 });
