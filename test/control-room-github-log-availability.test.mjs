@@ -11,7 +11,10 @@ const ENTRY = fileURLToPath(new URL('../scripts/control-room-ingest-github-test-
 
 // Stub only the external GitHub transport; execute the actual scanner and report writer.
 function stubGitHub({ firstStatus, totalCount, cancellation, pagination }) {
-  const bindJob = (job) => ({ run_id: 123, run_attempt: 1, head_sha: HEAD, status: 'completed', steps: [], ...job });
+  // This function is serialized with toString() and executed in a separate
+  // child-process import. Keep every fixture dependency inside its own scope.
+  const fixtureHead = 'a'.repeat(40);
+  const bindJob = (job) => ({ run_id: 123, run_attempt: 1, head_sha: fixtureHead, status: 'completed', steps: [], ...job });
   const jobs = [
     bindJob({ id: 1, name: 'first', conclusion: 'failure' }),
     bindJob({ id: 2, name: 'second', conclusion: 'success' }),
@@ -35,7 +38,7 @@ function stubGitHub({ firstStatus, totalCount, cancellation, pagination }) {
         run_attempt: 1,
         name: 'CI',
         head_branch: 'fixture-branch',
-        head_sha: HEAD,
+        head_sha: fixtureHead,
         status: 'completed',
         conclusion: 'failure',
         pull_requests: [],
@@ -48,14 +51,14 @@ function stubGitHub({ firstStatus, totalCount, cancellation, pagination }) {
         run_attempt: 1,
         name: 'CI',
         head_branch: 'fixture-branch',
-        head_sha: HEAD,
+        head_sha: fixtureHead,
         status: 'completed',
         conclusion: 'failure',
         pull_requests: [],
       });
     }
     if (pathname.endsWith('/branches/fixture-branch')) {
-      return Response.json({ commit: { sha: HEAD } });
+      return Response.json({ commit: { sha: fixtureHead } });
     }
     if (pathname.endsWith('/actions/runs/123/attempts/1/jobs')) {
       if (pagination) {
