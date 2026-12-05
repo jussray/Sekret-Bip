@@ -139,3 +139,14 @@ test('safety scan logs fixed event codes without alert severity or provider deta
   assert.doesNotMatch(source, /console\.log\(\`\[safety-scan\][^\`]*\$\{severity\}/);
   assert.doesNotMatch(source, /console\.error\('\[safety-scan\] public-source alert insert failed'\)/);
 });
+
+test('production schema witness emits fixed event codes, keeping proof data out of CI logs', () => {
+  const file = 'scripts/verify-supabase-production-schema.mjs';
+  const source = read(file);
+  const lines = source.split('\n');
+  const fullSourceDiff = '+++ b/' + file + '\n@@ -0,0 +1,' + lines.length + ' @@\n'
+    + lines.map(line => '+' + line).join('\n');
+  assert.deepEqual(auditAddedDiff(fullSourceDiff, { [file]: source }), []);
+  assert.match(source, /console\.log\('SUPABASE_PRODUCTION_SCHEMA_VERIFY_PASSED'\)/);
+  assert.match(source, /console\.error\('SUPABASE_PRODUCTION_SCHEMA_VERIFY_FAILED'\)/);
+});

@@ -4,6 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
+import { assertReadOnlySql } from './helpers/assert-read-only-sql.mjs';
+
 import {
   PRODUCTION_HISTORY_ACCEPTED_ALIASES,
   PRODUCTION_HISTORY_AUTHORITY_FLOOR,
@@ -98,6 +100,8 @@ test('production history authority starts at the accepted issue 502 identity-syn
 
 test('accepted production aliases are explicit evidence-backed receipt pairs', () => {
   assert.deepEqual(PRODUCTION_HISTORY_ACCEPTED_ALIASES, {
+    '20260718035000': '20260723203050',
+    '20260718035500': '20260723203116',
     '20260805170500': '20260806020640',
     '20260806024500': '20260808073044',
     '20260808222500': '20260808221720',
@@ -139,7 +143,7 @@ test('read-only witness queries full live migration identity history', () => {
   assert.match(query, /jsonb_agg/i);
   assert.match(query, /jsonb_build_object\('version', version, 'name', name\)/i);
   assert.match(query, /from supabase_migrations\.schema_migrations/i);
-  assert.doesNotMatch(query, /\b(insert|update|delete|alter|drop|create|grant|revoke)\b/i);
+  assertReadOnlySql(query);
 });
 
 test('row normalization accepts Management API response wrappers', () => {
