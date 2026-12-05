@@ -12,7 +12,7 @@ test('public bypass remains open even with an Allow policy',()=>{
  assert.equal(r.status,'review_required');assert.equal(r.findings[0].kind,'unrestricted_bypass');assert.equal(r.canClose,false);
 });
 test('Everyone allow is flagged',()=>assert.equal(assess(snapshot([app('a',[policy('p','allow',[everyone])])])).findings[0].kind,'unrestricted_allow'));
-test('malformed email selectors are flagged without exposing addresses',()=>{const r=assess(snapshot([],[policy('p','allow',[{email:{email:'a@example.org b@example.org'}}])]));assert.equal(r.findings[0].kind,'malformed_email');assert.ok(!JSON.stringify(r).includes('example.org'));});
+test('malformed email selectors are flagged without exposing addresses',()=>{const r=assess(snapshot([],[policy('p','allow',[{email:{email:'a@example.org b@example.org'}}])]));assert.deepEqual(r.findings,[{appId:null,policyId:'p',kind:'malformed_email'}]);});
 test('unused broad domain is review only',()=>assert.equal(assess(snapshot([],[policy('p','allow',[{email_domain:{domain:'gmail.com'}}],0)])).findings[0].kind,'unused_consumer_domain'));
 test('clean inventory is not closure authorization',()=>{const r=assess(snapshot([app('a',[policy('p','allow',[{email:{email:'a@example.org'}}])])]));assert.equal(r.status,'no_listed_conditions');assert.equal(r.canClose,false);});
 test('missing policy data fails closed',()=>assert.throws(()=>assess(snapshot([{id:'a'}]))));
