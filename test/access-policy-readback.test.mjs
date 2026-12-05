@@ -135,3 +135,10 @@ test('relay error paths keep provider bodies private and fail closed', async () 
  assert.match(relay,/github\.event_name == 'push' && github\.ref == 'refs\/heads\/main'/);
  assert.doesNotMatch(relay,/continue-on-error:\s*true/);
 });
+
+test('receipt validation uses a constant-time digest comparison', async () => {
+ const {readFileSync}=await import('node:fs');
+ const source=readFileSync(new URL('../scripts/access-policy-readback.mjs',import.meta.url),'utf8');
+ assert.match(source,/timingSafeEqual/);
+ assert.doesNotMatch(source,/\bdigest\s*!==/);
+});
