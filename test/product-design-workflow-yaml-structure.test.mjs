@@ -13,7 +13,7 @@ function namedStepBlock(name) {
   return nextNamed >= 0 ? workflow.slice(start, start + marker.length + nextNamed) : workflow.slice(start);
 }
 
-for (const name of ['Verify Product Design contracts', 'Run Product Design Playwright proof']) {
+for (const name of ['Verify Product Design contracts', 'Capture exact-head Product Design evidence']) {
   test(name + ' has exactly one run command', () => {
     const block = namedStepBlock(name);
     const runKeys = block.match(/^\s+run:/gm) ?? [];
@@ -26,7 +26,7 @@ test('merged Product Design coverage preserves both scrapbook and front-door can
   assert.match(contracts, /test\/scrapbook-ui-contract\.test\.mjs/);
   assert.match(contracts, /test\/front-door-final-canon\.test\.mjs/);
 
-  const playwright = namedStepBlock('Run Product Design Playwright proof');
+  const playwright = namedStepBlock('Capture exact-head Product Design evidence');
   assert.match(playwright, /e2e\/scrapbook-companion-check-in\.spec\.ts/);
   assert.match(playwright, /e2e\/front-door-final-canon\.spec\.ts/);
 });
