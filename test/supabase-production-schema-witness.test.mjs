@@ -507,3 +507,36 @@ test('production verifier serializes release checks and revalidates current main
     'The Production token must remain scoped to the schema-witness step only',
   );
 });
+
+test('post-apply Open Bip witness requires a true catalog result and records no raw metadata', async (t) => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sekret-open-bip-catalog-'));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const evidencePath = path.join(tmp, 'evidence.json');
+  const migrations = [{ version: CURRENT_MAIN_SCHEMA_HEAD, name: 'latest' }];
+  for (const value of [undefined, null, false, 'true', true]) {
+    const run = verifySupabaseProductionSchema({
+      config: { token: 'synthetic-test-token', projectRef: 'tbsevonvegdnlyjgplmm', evidencePath },
+      repositoryMigrations: migrations,
+      requireOpenBipCatalog: true,
+      fetchImpl: async (url, request) => {
+        assert.match(url, /\/database\/query$/);
+        const body = JSON.parse(request.body);
+        assert.equal(body.read_only, true);
+        assert.match(body.query, /as open_bip_catalog_verified/);
+        return fakeResponse({ body: [{
+          ...historyRow(migrations),
+          open_bip_catalog_verified: value,
+          raw_fixture: 'redacted-fixture-row',
+        }] });
+      },
+    });
+    if (value === true) assert.equal((await run).verified, true);
+    else await assert.rejects(run, /SUPABASE_OPEN_BIP_CATALOG_AUTHORIZATION_DRIFT/);
+    const text = fs.readFileSync(evidencePath, 'utf8');
+    const result = JSON.parse(text);
+    assert.equal(result.openBipCatalogRequired, true);
+    assert.equal(result.openBipCatalogVerified, value === true);
+    assert.equal(result.verified, value === true);
+    assert.doesNotMatch(text, /redacted-fixture-row|synthetic-test-token/);
+  }
+});

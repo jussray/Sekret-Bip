@@ -73,6 +73,31 @@ function errorMessage(error) {
   return error instanceof Error ? error.message : String(error);
 }
 
+export function normalizeProviderHttpStatus(status) {
+  if (typeof status !== 'number' || !Number.isInteger(status)) return null;
+  switch (status) {
+    case 200: return 200;
+    case 400: return 400;
+    case 401: return 401;
+    case 403: return 403;
+    case 404: return 404;
+    case 405: return 405;
+    case 408: return 408;
+    case 409: return 409;
+    case 413: return 413;
+    case 415: return 415;
+    case 422: return 422;
+    case 425: return 425;
+    case 429: return 429;
+    case 500: return 500;
+    case 501: return 501;
+    case 502: return 502;
+    case 503: return 503;
+    case 504: return 504;
+    default: return null;
+  }
+}
+
 function parseMigrationHistory(value) {
   if (Array.isArray(value)) return value;
   if (typeof value !== 'string') return null;
@@ -138,7 +163,37 @@ export function evaluateSocialGuardPolicies(row, options = {}) {
   };
 }
 
-export function buildReadOnlyQuery() {
+// Same catalog boundary as open_bip_blocking_production_verify.sql. Return only
+// one boolean, not function bodies, privilege details, or application rows.
+function openBipCatalogWitness() {
+  const block = "to_regprocedure('public.block_public_circle_author_from_post(bigint)')";
+  const feed = "to_regprocedure('public.get_public_circle_feed(integer)')";
+  const clauses = [
+    `${block} is not null`,
+    `${feed} is not null`,
+    "to_regclass('public.blocked_users') is not null",
+    "to_regclass('public.blocked_users_id_seq') is not null",
+  ];
+  for (const rpc of [block, feed]) {
+    clauses.push(`not has_function_privilege('anon', ${rpc}, 'EXECUTE')`);
+    clauses.push(`has_function_privilege('authenticated', ${rpc}, 'EXECUTE')`);
+  }
+  for (const role of ['anon', 'authenticated']) {
+    clauses.push(`not has_table_privilege('${role}', to_regclass('public.blocked_users'), 'SELECT, INSERT, UPDATE, DELETE')`);
+    clauses.push(`not has_sequence_privilege('${role}', to_regclass('public.blocked_users_id_seq'), 'USAGE, SELECT')`);
+  }
+  for (const [rpc, markers] of [
+    [feed, ['cp.public_id', 'left join public.circle_profiles cp', 'blocked_users', 'p.safety_flagged is false']],
+    [block, ['auth.uid()', 'auth.jwt()', 'p.safety_flagged is false', 'blocked_users', 'security definer', 'search_path']],
+  ]) {
+    for (const marker of markers) {
+      clauses.push(`position('${marker}' in lower(pg_get_functiondef(${rpc}))) > 0`);
+    }
+  }
+  return `,\n  coalesce((${clauses.join('\n    and ')}), false) as open_bip_catalog_verified`;
+}
+
+export function buildReadOnlyQuery({ requireOpenBipCatalog = false } = {}) {
   return `select
   coalesce(max(version), '') as live_max_version,
   coalesce(
@@ -190,7 +245,7 @@ export function buildReadOnlyQuery() {
       and p.qual like '%IS FALSE%'
       and p.with_check like '%IS FALSE%'
       and tbl.relrowsecurity
-  ) as social_guard_policy_count
+  ) as social_guard_policy_count${requireOpenBipCatalog ? openBipCatalogWitness() : ''}
 from supabase_migrations.schema_migrations;`;
 }
 
@@ -310,7 +365,7 @@ export async function retainSupabaseTargetIdentityFailureEvidence(config, error)
 }
 
 export function classifyManagementApiHttpFailure(status) {
-  const httpStatus = Number(status);
+  const httpStatus = normalizeProviderHttpStatus(status);
   if (httpStatus === 401) {
     return {
       status: 'provider-auth-failed',
@@ -325,6 +380,13 @@ export function classifyManagementApiHttpFailure(status) {
       message: 'Supabase Management API denied SUPABASE_ACCESS_TOKEN with HTTP 403; production schema drift was not evaluated.',
     };
   }
+  if (httpStatus === null) {
+    return {
+      status: 'provider-query-failed',
+      errorCode: 'management_api_http_unrecognized',
+      message: 'Supabase read-only production schema verification failed with an unrecognized HTTP status.',
+    };
+  }
   return {
     status: 'provider-query-failed',
     errorCode: `management_api_http_${httpStatus}`,
@@ -335,7 +397,11 @@ export function classifyManagementApiHttpFailure(status) {
 export async function verifySupabaseProductionSchema(options = {}) {
   const config = options.config ?? core.configFromEnv(options.env);
   const fetchImpl = options.fetchImpl ?? fetch;
+  const requireOpenBipCatalog = options.requireOpenBipCatalog === true;
   const evidence = initialEvidence(config, options.supabaseIdentity ?? null);
+
+  evidence.openBipCatalogRequired = requireOpenBipCatalog;
+  evidence.openBipCatalogVerified = null;
 
   let expectedVersion;
   let repositoryMigrations;
@@ -391,7 +457,7 @@ export async function verifySupabaseProductionSchema(options = {}) {
           Authorization: `Bearer ${config.token}`,
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ query: buildReadOnlyQuery(), read_only: true }),
+        body: JSON.stringify({ query: buildReadOnlyQuery({ requireOpenBipCatalog }), read_only: true }),
       },
     );
   } catch (error) {
@@ -404,7 +470,7 @@ export async function verifySupabaseProductionSchema(options = {}) {
     );
   }
 
-  evidence.providerHttpStatus = Number.isInteger(response?.status) ? response.status : null;
+  evidence.providerHttpStatus = normalizeProviderHttpStatus(response?.status);
 
   if (!response.ok) {
     const failure = classifyManagementApiHttpFailure(response.status);
@@ -472,11 +538,13 @@ export async function verifySupabaseProductionSchema(options = {}) {
   evidence.acceptedAliasVersions = evaluated.acceptedAliasVersions;
   evidence.missingCanonicalVersions = evaluated.missingCanonicalVersions;
   evidence.unexpectedRecentVersions = evaluated.unexpectedRecentVersions;
-  evidence.verified = evaluated.verified && policy.verified && socialGuard.verified;
+  if (requireOpenBipCatalog) evidence.openBipCatalogVerified = row?.open_bip_catalog_verified === true;
+  const openBipSatisfied = !requireOpenBipCatalog || evidence.openBipCatalogVerified;
+  evidence.verified = evaluated.verified && policy.verified && socialGuard.verified && openBipSatisfied;
   evidence.status = !evaluated.verified
     ? 'schema-drift'
     : (!policy.verified ? 'extension-policy-drift'
-      : (socialGuard.verified ? 'verified' : 'authorization-drift'));
+      : (socialGuard.verified && openBipSatisfied ? 'verified' : 'authorization-drift'));
   evidence.checkedAt = new Date().toISOString();
   await writeEvidence(config.evidencePath, evidence);
 
@@ -508,6 +576,8 @@ export async function verifySupabaseProductionSchema(options = {}) {
     );
   }
 
+  if (!openBipSatisfied) throw new Error('SUPABASE_OPEN_BIP_CATALOG_AUTHORIZATION_DRIFT');
+
   return evidence;
 }
 
@@ -532,7 +602,10 @@ async function main() {
     throw new Error(classifySupabaseTargetIdentityFailure(error).errorCode);
   }
 
-  const evidence = await verifySupabaseProductionSchema({ supabaseIdentity });
+  const evidence = await verifySupabaseProductionSchema({
+    supabaseIdentity,
+    requireOpenBipCatalog: process.env.REQUIRE_OPEN_BIP_CATALOG === 'true',
+  });
   process.stdout.write(
     `Supabase production schema verified at ${evidence.expectedVersion}; `
     + `pgjwt policy verified at ${evidence.pgjwtVersion}; `
