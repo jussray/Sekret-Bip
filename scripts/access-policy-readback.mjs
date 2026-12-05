@@ -1,4 +1,4 @@
-import {createHash} from 'node:crypto';
+import {createHash,timingSafeEqual} from 'node:crypto';
 import {mkdirSync,writeFileSync} from 'node:fs';
 import {dirname} from 'node:path';
 import {pathToFileURL} from 'node:url';
@@ -63,8 +63,11 @@ function validateReceipt(receipt){
     !countOk(data.appCount)||!countOk(data.reusableCount)||!Array.isArray(data.findings)||
     data.status!==(data.findings.length?'review_required':'no_listed_conditions')||
     !data.findings.every(f=>f&&idOk(f.policyId)&&(f.appId===null||idOk(f.appId))&&findingKinds.has(f.kind))||
-    typeof data.observedAt!=='string'||!Number.isFinite(Date.parse(data.observedAt))||new Date(data.observedAt).toISOString()!==data.observedAt||
-    digest!=='sha256:'+createHash('sha256').update(JSON.stringify(data)).digest('hex'))throw Error('READBACK_RECEIPT_INVALID');
+    typeof data.observedAt!=='string'||!Number.isFinite(Date.parse(data.observedAt))||new Date(data.observedAt).toISOString()!==data.observedAt)throw Error('READBACK_RECEIPT_INVALID');
+ const expectedDigest=createHash('sha256').update(JSON.stringify(data)).digest();
+ if(typeof digest!=='string'||!/^sha256:[a-f0-9]{64}$/.test(digest))throw Error('READBACK_RECEIPT_INVALID');
+ const observedDigest=Buffer.from(digest.slice('sha256:'.length),'hex');
+ if(!timingSafeEqual(observedDigest,expectedDigest))throw Error('READBACK_RECEIPT_INVALID');
 }
 export function summarize(receipt,subject){
  validateSubject(subject);validateReceipt(receipt);
