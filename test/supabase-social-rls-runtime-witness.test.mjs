@@ -115,15 +115,20 @@ test('remaining identity-bound public policies are migrated to authenticated-onl
     .find((name) => name.endsWith('_harden_remaining_public_identity_policy_roles.sql'));
   assert.ok(migrationName, 'expected hardening migration for remaining identity-bound PUBLIC policies');
   const sql = fs.readFileSync(`supabase/migrations/${migrationName}`, 'utf8');
+  const legacyOnly = new Set([
+    'bip_points_self', 'circle_posts_self', 'crew_check_ins_self',
+    'parent_circle_posts_self', 'founder_ideas_owner',
+  ]);
   for (const [table, policy] of IDENTITY_PUBLIC_ROLE_POLICIES) {
-    const expected = `alter policy "${policy}" on public."${table}" to authenticated;`;
-    assert.ok(
-      sql.includes(expected),
-      `${table} / ${policy} must be authenticated-only`,
-    );
+    const expected = `('${table}', '${policy}', ${legacyOnly.has(policy)})`;
+    assert.ok(sql.includes(expected), `${table} / ${policy} has an incorrect replay contract`);
   }
   assert.equal(IDENTITY_PUBLIC_ROLE_POLICIES.length, 32);
-  assert.doesNotMatch(sql, /\\bto\\s+(?:anon|public)\\b/iu);
+  assert.equal([...sql.matchAll(/\('[^']+', '[^']+', (?:true|false)\)/gu)].length, 32);
+  assert.match(sql, /alter policy %I on public\.%I to authenticated/u);
+  assert.match(sql, /Required policy missing/u);
+  assert.match(sql, /RLS disabled on migration target table/u);
+  assert.doesNotMatch(sql.replace(/^\s*--.*$/gmu, ''), /\b(?:create policy|grant|to\s+(?:anon|public))\b/iu);
 });
 
 test('production witness reads the four Circle policies as authenticated-only metadata', () => {
