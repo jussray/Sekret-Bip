@@ -519,9 +519,13 @@ export async function observeExactHeadChecks(env = process.env, {
   const excludedCheckNames = loadManifestExcludedChecks();
 
   while (now() - startedAt < timeoutMs) {
-    let runs;
     try {
-      runs = await fetchRuns({repository, sha, token});
+      const runs = await fetchRuns({repository, sha, token});
+      // Fetch and reconciliation are one observation. Neither can independently
+      // authorize the previously written snapshot as the current one.
+      const reconciledRuns = await reconcileRuns(runs, {repository, token});
+      if (!Array.isArray(reconciledRuns)) throw new Error('CONTROL_ROOM_RECONCILIATION_INVALID');
+      checks = selectLatestChecks(reconciledRuns, sha, observerCheckName, excludedCheckNames);
     } catch (error) {
       // Invalidate earlier evidence before retrying or propagating a provider failure.
       snapshotComplete = false;
@@ -536,9 +540,6 @@ export async function observeExactHeadChecks(env = process.env, {
       continue;
     }
     snapshotComplete = true;
-    // Reconcile real provider job status, then apply the canonical exclusion list.
-    const reconciledRuns = await reconcileRuns(runs, {repository, token});
-    checks = selectLatestChecks(reconciledRuns, sha, observerCheckName, excludedCheckNames);
     writeLedgerImpl(outputPath, buildTestLedger({runtimeState, repository, sha, branch, runId, checks, observedAt: new Date(now())}));
 
     const fingerprint = JSON.stringify(checks.map((check) => [
