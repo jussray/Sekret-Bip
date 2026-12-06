@@ -13,7 +13,7 @@ export * from './verify-supabase-production-schema-core.mjs';
 export const PRODUCTION_HISTORY_RUNTIME_ALIASES = Object.freeze({
   ...core.PRODUCTION_HISTORY_ALL_ACCEPTED_ALIASES,
   '20260822060000': '20260824004706',
-  '20260824223800': '20260826065736',
+  '20260824223800': Object.freeze(['20260826065736', '20261204225624']),
   '20260826012500': '20260905233953',
   '20260827060000': '20260905234133',
   '20260827061000': '20260905234009',
@@ -54,12 +54,16 @@ export function excludeProductionReceiptMarkers(
   );
   const receiptVersions = new Set();
 
-  for (const [canonicalVersion, receiptVersion] of Object.entries(acceptedAliases ?? {})) {
+  for (const [canonicalVersion, receiptValue] of Object.entries(acceptedAliases ?? {})) {
     const canonical = byVersion.get(canonicalVersion);
-    const receipt = byVersion.get(receiptVersion);
-    if (!canonical || !receipt) continue;
-    if (!canonical.name || canonical.name !== receipt.name) continue;
-    receiptVersions.add(receiptVersion);
+    if (!canonical) continue;
+    const receiptVersionsForCanonical = Array.isArray(receiptValue) ? receiptValue : [receiptValue];
+    for (const receiptVersion of receiptVersionsForCanonical) {
+      const receipt = byVersion.get(receiptVersion);
+      if (!receipt) continue;
+      if (!canonical.name || canonical.name !== receipt.name) continue;
+      receiptVersions.add(receiptVersion);
+    }
   }
 
   return migrations.filter((migration) => !receiptVersions.has(migration.version));
@@ -163,6 +167,41 @@ export function evaluateSocialGuardPolicies(row, options = {}) {
   };
 }
 
+export const CIRCLE_AUTH_POLICY_REQUIREMENTS = Object.freeze([
+  ['circles', 'circles select owner or member'],
+  ['circles', 'circles insert own'],
+  ['posts', 'posts select by circle visibility'],
+  ['posts', 'posts insert by author'],
+]);
+
+export function evaluateCircleAuthPolicies(row, options = {}) {
+  const rawCount = row?.circle_authenticated_policy_count ?? row?.circleAuthenticatedPolicyCount;
+  const observed = rawCount !== null && rawCount !== undefined;
+  const count = observed ? Number(rawCount) : null;
+  return {
+    observed,
+    count: Number.isInteger(count) ? count : null,
+    expected: CIRCLE_AUTH_POLICY_REQUIREMENTS.length,
+    verified: observed
+      ? Number.isInteger(count) && count === CIRCLE_AUTH_POLICY_REQUIREMENTS.length
+      : Boolean(options.allowInjectedFallback),
+  };
+}
+
+export function evaluatePublicRolePolicies(row, options = {}) {
+  const rawCount = row?.public_role_policy_count ?? row?.publicRolePolicyCount;
+  const observed = rawCount !== null && rawCount !== undefined;
+  const count = observed ? Number(rawCount) : null;
+  return {
+    observed,
+    count: Number.isInteger(count) ? count : null,
+    expected: 0,
+    verified: observed
+      ? Number.isInteger(count) && count === 0
+      : Boolean(options.allowInjectedFallback),
+  };
+}
+
 // Same catalog boundary as open_bip_blocking_production_verify.sql. Return only
 // one boolean, not function bodies, privilege details, or application rows.
 function openBipCatalogWitness() {
@@ -245,7 +284,31 @@ export function buildReadOnlyQuery({ requireOpenBipCatalog = false } = {}) {
       and p.qual like '%IS FALSE%'
       and p.with_check like '%IS FALSE%'
       and tbl.relrowsecurity
-  ) as social_guard_policy_count${requireOpenBipCatalog ? openBipCatalogWitness() : ''}
+  ) as social_guard_policy_count,
+  (
+    select count(*)
+    from pg_policies p
+    where p.schemaname = 'public'
+      and (
+        (p.tablename = 'circles' and p.policyname = any(array[
+          'circles select owner or member',
+          'circles insert own'
+        ]))
+        or
+        (p.tablename = 'posts' and p.policyname = any(array[
+          'posts select by circle visibility',
+          'posts insert by author'
+        ]))
+      )
+      and cardinality(p.roles) = 1
+      and 'authenticated' = any(p.roles)
+  ) as circle_authenticated_policy_count,
+  (
+    select count(*)
+    from pg_policies p
+    where p.schemaname = 'public'
+      and 'public' = any(p.roles)
+  ) as public_role_policy_count${requireOpenBipCatalog ? openBipCatalogWitness() : ''}
 from supabase_migrations.schema_migrations;`;
 }
 
@@ -283,6 +346,12 @@ function initialEvidence(config, supabaseIdentity = null) {
     socialGuardObserved: false,
     socialGuardCount: null,
     socialGuardExpected: SOCIAL_GUARD_EXPECTED_TABLES.length,
+    circleAuthObserved: false,
+    circleAuthCount: null,
+    circleAuthExpected: CIRCLE_AUTH_POLICY_REQUIREMENTS.length,
+    publicRoleObserved: false,
+    publicRoleCount: null,
+    publicRoleExpected: 0,
     requiredCanonicalVersions: [],
     representedCanonicalVersions: [],
     acceptedAliasVersions: [],
@@ -399,7 +468,6 @@ export async function verifySupabaseProductionSchema(options = {}) {
   const fetchImpl = options.fetchImpl ?? fetch;
   const requireOpenBipCatalog = options.requireOpenBipCatalog === true;
   const evidence = initialEvidence(config, options.supabaseIdentity ?? null);
-
   evidence.openBipCatalogRequired = requireOpenBipCatalog;
   evidence.openBipCatalogVerified = null;
 
@@ -524,6 +592,14 @@ export async function verifySupabaseProductionSchema(options = {}) {
     // Synthetic API fixtures may omit the catalog readback; actual CLI/provider runs may not.
     allowInjectedFallback: Boolean(options.fetchImpl) && options.requireSocialGuardState !== true,
   });
+  const circleAuth = evaluateCircleAuthPolicies(row, {
+    // Production provider runs must observe this catalog readback. Synthetic fixtures may opt out.
+    allowInjectedFallback: Boolean(options.fetchImpl) && options.requireCircleAuthState !== true,
+  });
+  const publicRoles = evaluatePublicRolePolicies(row, {
+    // Production provider runs must prove no public-schema policy targets PostgreSQL PUBLIC.
+    allowInjectedFallback: Boolean(options.fetchImpl) && options.requirePublicRoleState !== true,
+  });
 
   evidence.authorityFloorVersion = evaluated.authorityFloorVersion;
   evidence.expectedVersion = evaluated.expectedVersion;
@@ -533,6 +609,10 @@ export async function verifySupabaseProductionSchema(options = {}) {
   evidence.pgjwtVersion = policy.version;
   evidence.socialGuardObserved = socialGuard.observed;
   evidence.socialGuardCount = socialGuard.count;
+  evidence.circleAuthObserved = circleAuth.observed;
+  evidence.circleAuthCount = circleAuth.count;
+  evidence.publicRoleObserved = publicRoles.observed;
+  evidence.publicRoleCount = publicRoles.count;
   evidence.requiredCanonicalVersions = evaluated.requiredCanonicalVersions;
   evidence.representedCanonicalVersions = evaluated.representedCanonicalVersions;
   evidence.acceptedAliasVersions = evaluated.acceptedAliasVersions;
@@ -540,11 +620,16 @@ export async function verifySupabaseProductionSchema(options = {}) {
   evidence.unexpectedRecentVersions = evaluated.unexpectedRecentVersions;
   if (requireOpenBipCatalog) evidence.openBipCatalogVerified = row?.open_bip_catalog_verified === true;
   const openBipSatisfied = !requireOpenBipCatalog || evidence.openBipCatalogVerified;
-  evidence.verified = evaluated.verified && policy.verified && socialGuard.verified && openBipSatisfied;
+  evidence.verified = evaluated.verified
+    && policy.verified
+    && socialGuard.verified
+    && circleAuth.verified
+    && publicRoles.verified
+    && openBipSatisfied;
   evidence.status = !evaluated.verified
     ? 'schema-drift'
     : (!policy.verified ? 'extension-policy-drift'
-      : (socialGuard.verified && openBipSatisfied ? 'verified' : 'authorization-drift'));
+      : (socialGuard.verified && circleAuth.verified && publicRoles.verified && openBipSatisfied ? 'verified' : 'authorization-drift'));
   evidence.checkedAt = new Date().toISOString();
   await writeEvidence(config.evidencePath, evidence);
 
@@ -576,6 +661,22 @@ export async function verifySupabaseProductionSchema(options = {}) {
     );
   }
 
+  if (!circleAuth.verified) {
+    throw new Error(
+      'SUPABASE_CIRCLE_POLICY_ROLE_DRIFT: '
+      + `observed=${circleAuth.observed}, authenticated_only=${circleAuth.count ?? 'unknown'}, `
+      + `required=${circleAuth.expected}; production release remains blocked.`,
+    );
+  }
+
+  if (!publicRoles.verified) {
+    throw new Error(
+      'SUPABASE_PUBLIC_POLICY_ROLE_DRIFT: '
+      + `observed=${publicRoles.observed}, public_role_policies=${publicRoles.count ?? 'unknown'}, `
+      + 'required=0; production release remains blocked.',
+    );
+  }
+
   if (!openBipSatisfied) throw new Error('SUPABASE_OPEN_BIP_CATALOG_AUTHORIZATION_DRIFT');
 
   return evidence;
@@ -602,20 +703,17 @@ async function main() {
     throw new Error(classifySupabaseTargetIdentityFailure(error).errorCode);
   }
 
-  const evidence = await verifySupabaseProductionSchema({
+  await verifySupabaseProductionSchema({
     supabaseIdentity,
     requireOpenBipCatalog: process.env.REQUIRE_OPEN_BIP_CATALOG === 'true',
   });
-  process.stdout.write(
-    `Supabase production schema verified at ${evidence.expectedVersion}; `
-    + `pgjwt policy verified at ${evidence.pgjwtVersion}; `
-    + `target fingerprint ${supabaseIdentity.fingerprint}.\n`,
-  );
+  // Detailed witness data stays in the retained evidence file, not CI logs.
+  console.log('SUPABASE_PRODUCTION_SCHEMA_VERIFY_PASSED');
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   main().catch(() => {
-    process.stderr.write('SUPABASE_PRODUCTION_SCHEMA_VERIFY_FAILED\n');
+    console.error('SUPABASE_PRODUCTION_SCHEMA_VERIFY_FAILED');
     process.exitCode = 1;
   });
 }

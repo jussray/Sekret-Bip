@@ -55,3 +55,11 @@ test('public teen first paint matches the preserved welcome composition copy', (
   assert.doesNotMatch(welcome, /eyebrow: 'PUBLIC PREVIEW'/);
   assert.match(index, /const publicWelcomeSide: AccountSide = previewSide \?\? buildSide \?\? 'teen';/);
 });
+
+test('parent side has a dedicated public link to the independent parent deployment', () => {
+  const link = welcome.match(/<Pressable\s+testID="web-welcome-parent-side"[\s\S]*?<\/Pressable>/)?.[0];
+  assert.ok(link, 'dedicated parent entry is missing');
+  assert.match(link, /accessibilityRole="link"/);
+  assert.match(link, /Linking\.openURL\('https:\/\/parents\.sekretbip\.net\/'\)/);
+  assert.doesNotMatch(link, /router\.push|onEnter\(|setActiveAudience/);
+});

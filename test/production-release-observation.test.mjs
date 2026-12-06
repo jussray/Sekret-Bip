@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import {spawnSync} from 'node:child_process';
+import os from 'node:os';
+import path from 'node:path';
 import fs from 'node:fs';
 import test from 'node:test';
 import {
@@ -314,4 +317,24 @@ test('rejects a mutable or malformed expected release identifier', () => {
     workerRuntime: {...releaseEvidence().workerRuntime, releaseSha: invalid, expectedSha: invalid},
   });
   assert.throws(() => validateReleaseEvidence(evidence, invalid), /Expected release SHA/);
+});
+
+test('trusted blocked publisher starts using only its pinned two-file import graph', () => {
+  const staging = fs.mkdtempSync(path.join(os.tmpdir(), 'sekret-release-blocked-'));
+  try {
+    for (const name of ['publish-production-release-observation.mjs', 'production-release-checks.mjs']) {
+      fs.copyFileSync(new URL('../scripts/' + name, import.meta.url), path.join(staging, name));
+    }
+    const result = spawnSync(process.execPath, [path.join(staging, 'publish-production-release-observation.mjs')], {
+      cwd: staging,
+      env: { RELEASE_OBSERVATION_MODE: 'blocked', EXPECTED_RELEASE_SHA: SHA },
+      encoding: 'utf8',
+    });
+    assert.equal(result.status, 1);
+    // No token or network request is permitted; reaching this guard proves the blocked path initialized.
+    assert.match(result.stderr, /GITHUB_TOKEN is required/);
+    assert.doesNotMatch(result.stderr, /ERR_MODULE_NOT_FOUND/);
+  } finally {
+    fs.rmSync(staging, { recursive: true, force: true });
+  }
 });
