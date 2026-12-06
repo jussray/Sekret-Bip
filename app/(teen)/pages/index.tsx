@@ -39,7 +39,8 @@ import {
   View,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
-import { Audio, ResizeMode, Video } from 'expo-av';
+import { ResizeMode, Video } from 'expo-av';
+import { playOnce } from '../../../services/audio/audioPlayback';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -549,8 +550,7 @@ export default function TeenPagesRoute() {
         uri = `data:${audio.contentType};base64,${audio.audioBase64}`;
         audioCache.current[key] = uri;
       }
-      const { sound } = await Audio.Sound.createAsync({ uri });
-      await sound.playAsync();
+      await playOnce(uri);
     } finally {
       setVoiceLoading(false);
     }
