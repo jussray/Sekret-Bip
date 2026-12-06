@@ -48,8 +48,20 @@ test('Figma foundation covers the terminal verification states the guard routes 
   assert.match(source, /route: '\/\(auth\)\/suspended'/);
 });
 
+test('tracked Figma package is installable without ignored scratch files', async () => {
+  const manifest = JSON.parse(await read('tools/figma-plugin/manifest.json'));
+  assert.equal(manifest.id, 'bip-vibe-system-001');
+  assert.equal(manifest.main, 'code.js');
+  assert.deepEqual(manifest.editorType, ['figma']);
+  assert.match(await read('tools/figma-plugin/character-canon.svg'), /<svg\b/);
+  await assert.rejects(read('figma/code.js'), { code: 'ENOENT' });
+  await assert.rejects(read('figma/manifest.json'), { code: 'ENOENT' });
+});
+
 test('local Figma plugin builds the terminal-state frames matching the contract', async () => {
-  const plugin = await read('figma/code.js');
+  const manifest = JSON.parse(await read('tools/figma-plugin/manifest.json'));
+  assert.equal(manifest.main, 'code.js');
+  const plugin = await read(`tools/figma-plugin/${manifest.main}`);
   // Frame names mirror FIGMA_FRAME_SPECS so design output maps to the contract.
   assert.match(plugin, /Bip \/ Safety \/ Manual Review \/ Night/);
   assert.match(plugin, /Bip \/ Auth \/ Suspended \/ Night/);
