@@ -91,13 +91,28 @@ async function resolveZone({ token, accountId, targetZone }, fetchImpl) {
   return zoneId;
 }
 
+export function providerList(payload) {
+  if (payload?.success !== true || !Array.isArray(payload.result)) {
+    throw new Error('CLOUDFLARE_LIST_RESPONSE_INVALID');
+  }
+  const pages = payload.result_info?.total_pages;
+  if (pages !== undefined && (!Number.isInteger(pages) || pages < 0 || pages > 1)) {
+    throw new Error('CLOUDFLARE_LIST_COVERAGE_INCOMPLETE');
+  }
+  return payload.result;
+}
+export function policyCoverageStatus(coverage) {
+  return coverage.some(item => item.matchingApplications.some(app => app.policyReadError !== null))
+    ? 'zone-access-policy-read-failed' : 'audited';
+}
+
 async function listZoneApplications(token, zoneId, fetchImpl) {
   const payload = await requestJson(
     token,
     `/zones/${zoneId}/access/apps?per_page=1000`,
     fetchImpl,
   );
-  return Array.isArray(payload?.result) ? payload.result : [];
+  return providerList(payload);
 }
 
 async function listZonePolicies(token, zoneId, appId, fetchImpl) {
@@ -106,7 +121,7 @@ async function listZonePolicies(token, zoneId, appId, fetchImpl) {
     `/zones/${zoneId}/access/apps/${encodeURIComponent(appId)}/policies?per_page=1000`,
     fetchImpl,
   );
-  return Array.isArray(payload?.result) ? payload.result : [];
+  return providerList(payload);
 }
 
 function hostnameFromValue(value) {
@@ -303,7 +318,7 @@ export async function auditCloudflareZoneAccessCoverage({
 
       const appId = clean(app?.id);
       let policies = [];
-      let policyReadError = null;
+      let policyReadError = appId ? null : minimalErrorReceipt(null, providerConfig.source, 'zone-access-policies');
       if (appId) {
         try {
           const observedPolicies = await listZonePolicies(
@@ -322,7 +337,12 @@ export async function auditCloudflareZoneAccessCoverage({
     receipt.coverage.push({ hostname: target, matchingApplications });
   }
 
-  receipt.status = 'audited';
+  receipt.status = policyCoverageStatus(receipt.coverage);
+  if (receipt.status !== 'audited') {
+    receipt.error = 'One or more matching Access application policy reads were incomplete.';
+    await writeEvidence(evidencePath, receipt);
+    throw new Error(receipt.error);
+  }
   await writeEvidence(evidencePath, receipt);
   console.log(
     `CLOUDFLARE_ZONE_ACCESS_AUDIT_COMPLETE zone=${targetZone} zoneIdSource=${receipt.zoneIdSource} apps=${applications.length} matched=${receipt.coverage.reduce((sum, item) => sum + item.matchingApplications.length, 0)} credential=${providerConfig.source}`,

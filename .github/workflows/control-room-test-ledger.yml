@@ -5,17 +5,37 @@ on:
     branches: [main]
   push:
     branches: [main]
+  repository_dispatch:
+    types: [runtime_state_changed]
   workflow_dispatch:
+    inputs:
+      external_state_epoch:
+        description: Non-secret sha256 state epoch from the provider or authority that observed runtime state movement
+        required: false
+        type: string
+      external_state_source:
+        description: Provider or authority identifier for the observed runtime state movement
+        required: false
+        type: string
 
 permissions:
   contents: read
   checks: read
+  actions: read
+  id-token: write
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
   EXPECTED_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
   CONTROL_ROOM_LEDGER_SELF_CHECK: Publish exact-head test ledger
   CONTROL_ROOM_TEST_LEDGER_PATH: artifacts/control-room-test-ledger.json
+  CONTROL_ROOM_RUNTIME_STATE_PATH: artifacts/control-room-runtime-state.json
+  CONTROL_ROOM_EXTERNAL_STATE_ACTION: ${{ github.event.action || '' }}
+  CONTROL_ROOM_EXTERNAL_STATE_EPOCH: ${{ github.event_name == 'repository_dispatch' && github.event.client_payload.external_state_epoch || inputs.external_state_epoch || '' }}
+  CONTROL_ROOM_EXTERNAL_STATE_SOURCE: ${{ github.event_name == 'repository_dispatch' && github.event.client_payload.source || inputs.external_state_source || '' }}
+  CONTROL_ROOM_JUSS_PROOF_PATH: artifacts/control-room-juss-proof.json
+  FCR_BIP_PROOF_URL: https://api.foundercontrolroom.org/ingest/bip-control-room-proof
+  FCR_BIP_OIDC_AUDIENCE: https://api.foundercontrolroom.org/bip-control-room-proof
 
 concurrency:
   group: control-room-test-ledger-${{ github.event.pull_request.number || github.ref }}
@@ -28,9 +48,10 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Check out exact head
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: ${{ env.EXPECTED_HEAD_SHA }}
+          persist-credentials: false
 
       - name: Record and verify exact head
         shell: bash
@@ -40,12 +61,21 @@ jobs:
           test "$actual" = "$EXPECTED_HEAD_SHA"
 
       - name: Set up Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '24'
 
       - name: Run Control Room test-ledger contracts
-        run: node --test test/control-room-test-ledger.test.mjs
+        run: node --test test/control-room-test-ledger.test.mjs test/control-room-test-ledger-workflow-contract.test.mjs test/control-room-juss-proof.test.mjs
+
+      - name: Verify runtime-state invalidation contract
+        run: node --test test/control-room-runtime-state.test.mjs
+
+      - name: Verify Access policy readback contract (no credentials)
+        run: node --test test/access-policy-readback.test.mjs
+
+      - name: Verify exact-attempt GitHub failure classification contract
+        run: node --test test/control-room-github-failure-classification.test.mjs
 
   publish-ledger:
     name: Publish exact-head test ledger
@@ -54,9 +84,10 @@ jobs:
     timeout-minutes: 25
     steps:
       - name: Check out exact head
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: ${{ env.EXPECTED_HEAD_SHA }}
+          persist-credentials: false
 
       - name: Record and verify exact head
         shell: bash
@@ -66,20 +97,118 @@ jobs:
           test "$actual" = "$EXPECTED_HEAD_SHA"
 
       - name: Set up Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '24'
 
+      - name: Record tracked config and runtime-state proof boundary
+        run: node scripts/control-room-runtime-state.mjs
+
       - name: Observe every exact-head check lane
+        id: observe-ledger
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/control-room-test-ledger.mjs
 
+      - name: Normalize ledger to federated proof
+        id: normalize-proof
+        if: ${{ !cancelled() && (steps.observe-ledger.outcome == 'success' || steps.observe-ledger.outcome == 'failure') && hashFiles('artifacts/control-room-test-ledger.json') != '' }}
+        run: node scripts/control-room-juss-proof.mjs
+
       - name: Upload repository-local Control Room ledger
         if: ${{ always() && hashFiles('artifacts/control-room-test-ledger.json') != '' }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: control-room-test-ledger-${{ env.EXPECTED_HEAD_SHA }}
-          path: artifacts/control-room-test-ledger.json
+          path: |
+            artifacts/control-room-test-ledger.json
+            artifacts/control-room-runtime-state.json
           if-no-files-found: error
           retention-days: 14
+
+      - name: Upload sanitized juss-proof receipt
+        id: upload-proof
+        if: ${{ !cancelled() && steps.normalize-proof.outcome == 'success' && hashFiles('artifacts/control-room-juss-proof.json') != '' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: juss-proof-${{ env.EXPECTED_HEAD_SHA }}
+          path: artifacts/control-room-juss-proof.json
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Relay sanitized proof through FCR to Chief
+        if: ${{ !cancelled() && steps.normalize-proof.outcome == 'success' && steps.upload-proof.outcome == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        timeout-minutes: 2
+        shell: bash
+        env:
+          CLOUDFLARE_ACCESS_CLIENT_ID: ${{ secrets.CLOUDFLARE_ACCESS_CLIENT_ID }}
+          CLOUDFLARE_ACCESS_CLIENT_SECRET: ${{ secrets.CLOUDFLARE_ACCESS_CLIENT_SECRET }}
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import { resolveCloudflareAccessServiceAuth } from './scripts/cloudflare-access-service-auth.mjs';
+
+          const required = [
+            'ACTIONS_ID_TOKEN_REQUEST_URL',
+            'ACTIONS_ID_TOKEN_REQUEST_TOKEN',
+            'FCR_BIP_OIDC_AUDIENCE',
+            'FCR_BIP_PROOF_URL',
+            'CONTROL_ROOM_JUSS_PROOF_PATH',
+            'EXPECTED_HEAD_SHA',
+          ];
+          for (const name of required) {
+            if (!process.env[name]) throw new Error(`${name} is required for the FCR proof relay`);
+          }
+
+          const oidcUrl = new URL(process.env.ACTIONS_ID_TOKEN_REQUEST_URL);
+          oidcUrl.searchParams.set('audience', process.env.FCR_BIP_OIDC_AUDIENCE);
+          const oidcResponse = await fetch(oidcUrl, {
+            headers: {
+              Authorization: `Bearer ${process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN}`,
+              Accept: 'application/json',
+            },
+          });
+          const oidcText = await oidcResponse.text();
+          if (!oidcResponse.ok) {
+            throw new Error(`GITHUB_OIDC_HTTP_${oidcResponse.status}`);
+          }
+          let oidcPayload;
+          try { oidcPayload = JSON.parse(oidcText); }
+          catch { throw new Error('GITHUB_OIDC_INVALID_JSON'); }
+          if (typeof oidcPayload.value !== 'string' || !oidcPayload.value) {
+            throw new Error('GitHub OIDC response omitted token value');
+          }
+
+          const accessAuth = resolveCloudflareAccessServiceAuth(process.env);
+          if (!accessAuth.configured) {
+            throw new Error('FCR_PROOF_RELAY_ACCESS_SERVICE_AUTH_REQUIRED');
+          }
+
+          const proof = fs.readFileSync(process.env.CONTROL_ROOM_JUSS_PROOF_PATH, 'utf8');
+          const relayResponse = await fetch(process.env.FCR_BIP_PROOF_URL, {
+            method: 'POST',
+            headers: {
+              ...accessAuth.headers,
+              Authorization: `Bearer ${oidcPayload.value}`,
+              'Content-Type': 'application/json; charset=utf-8',
+            },
+            body: proof,
+          });
+          const relayText = await relayResponse.text();
+          if (!relayResponse.ok) {
+            throw new Error(`FCR_PROOF_RELAY_HTTP_${relayResponse.status}`);
+          }
+          let relay;
+          try { relay = JSON.parse(relayText); }
+          catch { throw new Error('FCR_PROOF_RELAY_INVALID_JSON'); }
+          if (relay.accepted !== true || relay.sourceRevision !== process.env.EXPECTED_HEAD_SHA) {
+            throw new Error('FCR proof relay response did not bind to the exact expected head');
+          }
+          console.log(JSON.stringify({
+            accepted: true,
+            sourceReceiptId: relay.sourceReceiptId,
+            sourceRevision: relay.sourceRevision,
+            chiefReleaseSha: relay.chiefReleaseSha,
+            contract: relay.contract,
+          }));
+          NODE

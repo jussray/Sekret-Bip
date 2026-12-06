@@ -8,35 +8,19 @@ on:
         required: true
         type: string
       mode:
-        description: 'Dry-run previews; apply executes SQL; normalize-alias reconciles one reviewed applied receipt'
+        description: 'Dry-run previews the production migration plan; apply executes pending migration SQL'
         required: true
         default: dry-run
         type: choice
         options:
           - dry-run
           - apply
-          - normalize-alias
       confirm_project:
         description: 'Type the production Supabase project ref to confirm the target'
         required: true
         type: string
       apply_confirmation:
         description: 'For apply only, type APPLY PRODUCTION MIGRATIONS'
-        required: false
-        default: ''
-        type: string
-      canonical_version:
-        description: 'For normalize-alias only, enter the exact canonical 14-digit repository migration version'
-        required: false
-        default: ''
-        type: string
-      execution_version:
-        description: 'For normalize-alias only, enter the exact 14-digit applied execution receipt version'
-        required: false
-        default: ''
-        type: string
-      normalize_confirmation:
-        description: 'For normalize-alias only, type NORMALIZE APPLIED MIGRATION ALIAS'
         required: false
         default: ''
         type: string
@@ -55,7 +39,7 @@ concurrency:
 
 jobs:
   migrate-production:
-    name: ${{ inputs.mode == 'apply' && 'Apply production migrations' || inputs.mode == 'normalize-alias' && 'Normalize applied migration alias' || 'Dry-run production migrations' }}
+    name: ${{ inputs.mode == 'apply' && 'Apply production migrations' || 'Dry-run production migrations' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: production
@@ -68,9 +52,6 @@ jobs:
           MODE: ${{ inputs.mode }}
           CONFIRM_PROJECT: ${{ inputs.confirm_project }}
           APPLY_CONFIRMATION: ${{ inputs.apply_confirmation }}
-          CANONICAL_VERSION: ${{ inputs.canonical_version }}
-          EXECUTION_VERSION: ${{ inputs.execution_version }}
-          NORMALIZE_CONFIRMATION: ${{ inputs.normalize_confirmation }}
         run: |
           set -euo pipefail
           [[ "$TARGET_SHA" =~ ^[0-9a-fA-F]{40}$ ]] || {
@@ -89,24 +70,6 @@ jobs:
                 exit 1
               }
               ;;
-            normalize-alias)
-              [[ "$CANONICAL_VERSION" =~ ^[0-9]{14}$ ]] || {
-                echo 'canonical_version must be an exact 14-digit migration version.' >&2
-                exit 1
-              }
-              [[ "$EXECUTION_VERSION" =~ ^[0-9]{14}$ ]] || {
-                echo 'execution_version must be an exact 14-digit migration version.' >&2
-                exit 1
-              }
-              test "$CANONICAL_VERSION" != "$EXECUTION_VERSION" || {
-                echo 'Canonical and execution versions must differ for alias normalization.' >&2
-                exit 1
-              }
-              test "$NORMALIZE_CONFIRMATION" = 'NORMALIZE APPLIED MIGRATION ALIAS' || {
-                echo 'Alias-normalization confirmation is missing or incorrect.' >&2
-                exit 1
-              }
-              ;;
             *)
               echo "Unsupported migration mode: $MODE" >&2
               exit 1
@@ -114,7 +77,7 @@ jobs:
           esac
 
       - name: Check out exact target
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: ${{ inputs.target_sha }}
           fetch-depth: 1
@@ -138,39 +101,8 @@ jobs:
             exit 1
           }
 
-      - name: Validate reviewed applied alias belongs to exact target
-        if: ${{ inputs.mode == 'normalize-alias' }}
-        shell: bash
-        env:
-          CANONICAL_VERSION: ${{ inputs.canonical_version }}
-          EXECUTION_VERSION: ${{ inputs.execution_version }}
-        run: |
-          set -euo pipefail
-          shopt -s nullglob
-          canonical_matches=(supabase/migrations/"${CANONICAL_VERSION}"_*.sql)
-          execution_matches=(supabase/migrations/"${EXECUTION_VERSION}"_*.sql)
-          test "${#canonical_matches[@]}" -eq 1 || {
-            echo "Canonical version must resolve to exactly one repository migration; found ${#canonical_matches[@]}." >&2
-            exit 1
-          }
-          test "${#execution_matches[@]}" -eq 0 || {
-            echo 'Execution receipt already exists as a local migration; refusing alias normalization.' >&2
-            exit 1
-          }
-          node --input-type=module <<'NODE'
-          import { PRODUCTION_HISTORY_APPLIED_ALIASES } from './scripts/verify-supabase-production-schema.mjs';
-
-          const canonical = process.env.CANONICAL_VERSION;
-          const execution = process.env.EXECUTION_VERSION;
-          if (PRODUCTION_HISTORY_APPLIED_ALIASES[canonical] !== execution) {
-            console.error('Requested canonical/execution pair is not an explicitly reviewed applied-production alias.');
-            process.exit(1);
-          }
-          console.log(`reviewed_alias=${canonical}->${execution}`);
-          NODE
-
       - name: Set up Supabase CLI
-        uses: supabase/setup-cli@v1
+        uses: supabase/setup-cli@ab058987d8d6c725971f6cf9d0b5c98467e30bd1
         with:
           version: 2.113.0
 
@@ -199,8 +131,35 @@ jobs:
           set -euo pipefail
           supabase link --project-ref "$SUPABASE_PROJECT_REF"
 
+      - name: Audit live migration versions without altering history
+        shell: bash
+        env:
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          command -v psql >/dev/null || {
+            echo 'psql is required for the read-only migration ledger check.' >&2
+            exit 1
+          }
+          mkdir -p artifacts
+          ledger="$(mktemp)"
+          trap 'rm -f "$ledger"' EXIT
+          export PGPASSWORD="$SUPABASE_DB_PASSWORD"
+          export PGHOST="aws-1-us-east-1.pooler.supabase.com"
+          export PGPORT=5432
+          export PGDATABASE=postgres
+          export PGUSER="postgres.${SUPABASE_PROJECT_REF}"
+          export PGSSLMODE=require
+          # Read migration versions only. Never invoke repair or apply a missing version.
+          psql --no-psqlrc --quiet --tuples-only --no-align \
+            --set ON_ERROR_STOP=1 \
+            --command "select coalesce(jsonb_agg(jsonb_build_object('version',version) order by version),'[]'::jsonb)::text from supabase_migrations.schema_migrations" \
+            > "$ledger"
+          node scripts/audit-supabase-migration-versions.mjs \
+            --remote-file "$ledger" \
+            --output artifacts/supabase-migration-version-live-audit.json
+
       - name: Preview production migration plan
-        if: ${{ inputs.mode != 'normalize-alias' }}
         shell: bash
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
@@ -210,8 +169,8 @@ jobs:
           mkdir -p artifacts
           supabase db push --linked --dry-run 2>&1 | tee artifacts/supabase-db-push-dry-run.txt
 
-      - name: Verify production schema before alias normalization
-        if: ${{ inputs.mode == 'normalize-alias' }}
+      - name: Verify production schema before mutation
+        if: ${{ inputs.mode == 'apply' }}
         shell: bash
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
@@ -220,19 +179,8 @@ jobs:
           mkdir -p artifacts
           node scripts/verify-supabase-production-schema.mjs
 
-      - name: Capture migration history before alias normalization
-        if: ${{ inputs.mode == 'normalize-alias' }}
-        shell: bash
-        env:
-          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
-        run: |
-          set -euo pipefail
-          mkdir -p artifacts
-          supabase migration list --linked 2>&1 | tee artifacts/supabase-migration-list-before-normalize.txt
-
       - name: Re-verify current main immediately before mutation
-        if: ${{ inputs.mode == 'apply' || inputs.mode == 'normalize-alias' }}
+        if: ${{ inputs.mode == 'apply' }}
         shell: bash
         env:
           TARGET_SHA: ${{ inputs.target_sha }}
@@ -257,53 +205,8 @@ jobs:
           mkdir -p artifacts
           supabase db push --linked 2>&1 | tee artifacts/supabase-db-push-apply.txt
 
-      - name: Normalize canonical applied migration receipt
-        if: ${{ inputs.mode == 'normalize-alias' }}
-        shell: bash
-        env:
-          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
-          CANONICAL_VERSION: ${{ inputs.canonical_version }}
-        run: |
-          set -euo pipefail
-          mkdir -p artifacts
-          supabase migration repair "$CANONICAL_VERSION" --status applied --linked 2>&1 | tee artifacts/supabase-migration-normalize-canonical.txt
-
-      - name: Remove superseded execution receipt
-        if: ${{ inputs.mode == 'normalize-alias' }}
-        shell: bash
-        env:
-          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
-          EXECUTION_VERSION: ${{ inputs.execution_version }}
-        run: |
-          set -euo pipefail
-          mkdir -p artifacts
-          supabase migration repair "$EXECUTION_VERSION" --status reverted --linked 2>&1 | tee artifacts/supabase-migration-normalize-execution.txt
-
-      - name: Capture migration history after alias normalization
-        if: ${{ inputs.mode == 'normalize-alias' }}
-        shell: bash
-        env:
-          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
-        run: |
-          set -euo pipefail
-          mkdir -p artifacts
-          supabase migration list --linked 2>&1 | tee artifacts/supabase-migration-list-after-normalize.txt
-
-      - name: Verify normalized history matches repository migration plan
-        if: ${{ inputs.mode == 'normalize-alias' }}
-        shell: bash
-        env:
-          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
-        run: |
-          set -euo pipefail
-          supabase db push --linked --dry-run 2>&1 | tee artifacts/supabase-db-push-dry-run.txt
-
       - name: Verify exact production schema after mutation
-        if: ${{ inputs.mode == 'apply' || inputs.mode == 'normalize-alias' }}
+        if: ${{ inputs.mode == 'apply' }}
         shell: bash
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
@@ -313,16 +216,13 @@ jobs:
 
       - name: Retain migration evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: supabase-production-migration-${{ inputs.mode }}-${{ inputs.target_sha }}
           path: |
+            artifacts/supabase-migration-version-live-audit.json
             artifacts/supabase-db-push-dry-run.txt
             artifacts/supabase-db-push-apply.txt
-            artifacts/supabase-migration-list-before-normalize.txt
-            artifacts/supabase-migration-normalize-canonical.txt
-            artifacts/supabase-migration-normalize-execution.txt
-            artifacts/supabase-migration-list-after-normalize.txt
             artifacts/supabase-production-schema.json
           if-no-files-found: warn
           retention-days: 30
