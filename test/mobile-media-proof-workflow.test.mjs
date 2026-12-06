@@ -19,3 +19,9 @@ for (const [job, command] of [
     assert.doesNotMatch(block, /continue-on-error:\s*true/);
   });
 }
+
+test('SDK media prerequisites still execute after a failed Doctor diagnostic', () => {
+  const block = workflow.split('\n  sdk-upgrade-rehearsal:\n')[1];
+  assert.match(block, /name: Require FFmpeg and FFprobe for media tests\n\s+id: media_tools\n\s+if: \$\{\{ !cancelled\(\) && steps\.resolve\.outcome == 'success' \}\}/);
+  assert.match(block, /name: Candidate unit regression\n\s+if: \$\{\{ !cancelled\(\) && steps\.resolve\.outcome == 'success' && steps\.media_tools\.outcome == 'success' \}\}/);
+});

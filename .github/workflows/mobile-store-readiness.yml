@@ -325,6 +325,8 @@ jobs:
         if: ${{ !cancelled() && steps.resolve.outcome == 'success' }}
         run: npm run type-check
       - name: Require FFmpeg and FFprobe for media tests
+        id: media_tools
+        if: ${{ !cancelled() && steps.resolve.outcome == 'success' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -335,7 +337,7 @@ jobs:
           ffmpeg -version
           ffprobe -version
       - name: Candidate unit regression
-        if: ${{ !cancelled() && steps.resolve.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.resolve.outcome == 'success' && steps.media_tools.outcome == 'success' }}
         run: npm test
       - name: Retain recovery candidate for explicit review
         if: ${{ always() && hashFiles('sdk-recovery-evidence/base-sha.txt') != '' }}
