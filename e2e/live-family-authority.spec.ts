@@ -62,7 +62,7 @@ async function restRows<T>(session: ProviderSession, pathAndQuery: string): Prom
 
 async function signIn(page: Page, side: 'teen' | 'parent', email: string, password: string) {
   await page.goto(`/login?side=${side}`);
-  await page.getByPlaceholder('Phone number, username or email').fill(email);
+  await page.getByPlaceholder('Email address').fill(email);
   await page.getByPlaceholder('Password').fill(password);
   await page.getByRole('button', { name: /log in/i }).click();
   await page.waitForLoadState('networkidle', { timeout: 45_000 }).catch(() => null);
@@ -112,7 +112,7 @@ test('exact preview preserves permanent identity, Circle pseudonymity, Teen-cont
   await page.goto('/age');
   await expect(page.getByText('How old are you?')).toBeVisible({ timeout: 30_000 });
   await page.getByRole('button', { name: /13\s*[–-]\s*15/ }).click();
-  await page.getByRole('button', { name: /Continue with teen setup/i }).click();
+  await page.getByRole('button', { name: /Continue to sign up/i }).click();
 
   await expect(page.getByText('Your choices should be clear.')).toBeVisible({ timeout: 30_000 });
   const consentBoxes = page.getByRole('checkbox');

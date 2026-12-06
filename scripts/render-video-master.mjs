@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { verifyProductionAdmission } from './verify-production-admission.mjs';
 import { createHash } from 'node:crypto';
 import { copyFile, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
@@ -62,6 +63,14 @@ export function probeBipVideoRenderer() {
   };
 }
 
+// FFmpeg 4.4 exposes the global -vsync option; newer releases expose
+// the per-stream -fps_mode option. Keep constant frame rate on both.
+export function constantFrameRateArgs(help) {
+  if (/^\s*-fps_mode(?:\s|\[|:)/m.test(help)) return ['-fps_mode', 'cfr'];
+  if (/^\s*-vsync\s/m.test(help)) return ['-vsync', 'cfr'];
+  fail('FFMPEG_CFR_MODE_UNSUPPORTED', 'BIP_VIDEO_RENDER_FAILED');
+}
+
 function probeMedia(path) {
   const result = spawnSync(process.env.FFPROBE_BIN || 'ffprobe', [
     '-v', 'error', '-print_format', 'json', '-show_format', '-show_streams', path,
@@ -110,6 +119,11 @@ export async function renderBipVideoMaster({ manifest, sources, outputPath, rece
     verifiedSources.push({ shot, path: source.path, sha256: actualSha256, probe });
   }
 
+  if (manifest.productionProfile !== undefined && manifest.productionProfile !== 'youtube-short-60s') fail('PRODUCTION_PROFILE_UNKNOWN');
+  const productionAdmission = manifest.productionProfile === 'youtube-short-60s'
+    ? await verifyProductionAdmission({ manifest, sources, audioPath })
+    : null;
+
   const workDir = await mkdtemp(join(tmpdir(), 'sekret-bip-video-'));
   try {
     const localSources = [];
@@ -129,20 +143,28 @@ export async function renderBipVideoMaster({ manifest, sources, outputPath, rece
       `scale=${master.width}:${master.height}:force_original_aspect_ratio=increase`,
       `crop=${master.width}:${master.height}`,
       `fps=${master.fps}`,
-      `tpad=stop_mode=clone:stop_duration=${duration}`,
+      ...(productionAdmission ? [] : [`tpad=stop_mode=clone:stop_duration=${duration}`]),
       `trim=duration=${duration}`,
       'setpts=PTS-STARTPTS',
       'format=yuv420p',
     ].join(',');
 
     const args = ['-nostdin', '-y', '-f', 'concat', '-safe', '1', '-i', concatPath];
-    if (audioPath) args.push('-stream_loop', '-1', '-i', audioPath);
+    if (audioPath) {
+      if (!productionAdmission) args.push('-stream_loop', '-1');
+      args.push('-i', audioPath);
+    }
     else args.push('-f', 'lavfi', '-i', 'anullsrc=channel_layout=stereo:sample_rate=48000');
+    const help = spawnSync(process.env.FFMPEG_BIN || 'ffmpeg', ['-hide_banner', '-h', 'full'], {
+      encoding: 'utf8', maxBuffer: 16 * 1024 * 1024,
+    });
+    if (help.status !== 0) fail('FFMPEG_OPTION_PROBE_FAILED', 'BIP_VIDEO_RENDER_FAILED');
+    const cfrArgs = constantFrameRateArgs(help.stdout + '\n' + help.stderr);
     args.push(
       '-t', String(duration),
       '-map', '0:v:0', '-map', '1:a:0',
       '-vf', videoFilter,
-      '-r', String(master.fps), '-fps_mode', 'cfr',
+      '-r', String(master.fps), ...cfrArgs,
       '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p',
       '-c:a', 'aac', '-b:a', '160k', '-ar', '48000',
       '-movflags', '+faststart',
@@ -172,7 +194,8 @@ export async function renderBipVideoMaster({ manifest, sources, outputPath, rece
         durationSeconds: outputProbe.durationSeconds,
         codec: outputProbe.codec,
       },
-      sourceApprovalVerified: true,
+      sourceApprovalVerified: productionAdmission ? false : true,
+      productionAdmission,
       sourceShots: verifiedSources.map(({ shot, sha256: sourceSha256 }) => ({ shot, sha256: sourceSha256 })),
       identityRegenerationUsed: false,
       inventedCharactersUsed: false,
