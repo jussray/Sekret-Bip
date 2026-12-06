@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { runInNewContext } from 'node:vm';
 
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 
@@ -75,4 +76,22 @@ test('design system documents privacy boundaries', async () => {
   assert.match(source, /No open stranger DMs/);
   assert.match(source, /Public Circle identity never falls back to real account identity/);
   assert.match(source, /Parents never receive journal text/);
+});
+
+test('Figma plugin reports a fixed failure and closes without exposing the original error', async () => {
+  const source = await read('tools/figma-plugin/code.js');
+  const messages = [];
+  const diagnostics = [];
+  let closes = 0;
+  await runInNewContext(source, {
+    figma: {
+      createFrame() { throw new Error('private fixture detail'); },
+      notify(message) { messages.push(message); },
+      closePlugin() { closes++; },
+    },
+    console: { error(message) { diagnostics.push(message); } },
+  });
+  assert.deepEqual(messages, ['Could not create Bip frames. Try running the plugin again.']);
+  assert.deepEqual(diagnostics, ['BIP_FIGMA_FRAME_BUILD_FAILED']);
+  assert.equal(closes, 1);
 });
