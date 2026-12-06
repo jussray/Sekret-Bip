@@ -68,3 +68,24 @@ test('unloaded start status fails and releases the sound', async () => {
   await assert.rejects(playLoadedSound(f.create));
   assert.equal(f.unloaded, 1);
 });
+
+test('reports both cleanup failures without replacing a playback error or exposing native messages', async (t) => {
+  const diagnostics = t.mock.method(console, 'warn', () => {});
+  const playbackError = new Error('playback unavailable');
+  let unloads = 0;
+  await assert.rejects(playLoadedSound(async () => ({
+    status: { isLoaded: true },
+    sound: {
+      setOnPlaybackStatusUpdate(next) {
+        if (next === null) throw new Error('private listener details');
+      },
+      async playAsync() { throw playbackError; },
+      async unloadAsync() { unloads++; throw new Error('private sound details'); },
+    },
+  })), error => error === playbackError);
+  assert.equal(unloads, 1);
+  assert.deepEqual(diagnostics.mock.calls.map(call => call.arguments), [
+    ['AUDIO_ONE_SHOT_LISTENER_RELEASE_FAILED'],
+    ['AUDIO_ONE_SHOT_RESOURCE_RELEASE_FAILED'],
+  ]);
+});

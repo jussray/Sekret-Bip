@@ -5,8 +5,16 @@ export async function playLoadedSound(createSound) {
   async function release() {
     if (released) return;
     released = true;
-    try { sound.setOnPlaybackStatusUpdate(null); } catch { /* still unload */ }
-    try { await sound.unloadAsync(); } catch { /* native object may already be released */ }
+    try {
+      sound.setOnPlaybackStatusUpdate(null);
+    } catch {
+      console.warn('AUDIO_ONE_SHOT_LISTENER_RELEASE_FAILED');
+    }
+    try {
+      await sound.unloadAsync();
+    } catch {
+      console.warn('AUDIO_ONE_SHOT_RESOURCE_RELEASE_FAILED');
+    }
   }
   try {
     if (!status?.isLoaded) throw new Error('AUDIO_LOAD_FAILED');
