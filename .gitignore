@@ -3,6 +3,9 @@
 .env.local
 .env.*.local
 .dev.vars
+.env.*
+!.env.example
+!.env.*.example
 
 # ── MCP config (may contain project refs / tokens) ────────────────────────
 .mcp.json

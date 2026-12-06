@@ -28,7 +28,10 @@ on:
       - 'supabase/migrations/20260919190800_teen_age_assurance_authority.sql'
       - 'supabase/migrations/20260919191000_bip_jr_managed_child_profiles.sql'
       - 'scripts/live-signup-mailbox.mjs'
+      - 'scripts/live-auth-provider-proof.mjs'
       - 'test/live-onboarding-email-gate.test.mjs'
+      - 'test/live-family-proof-receipt.test.mjs'
+      - 'scripts/verify-live-family-proof.mjs'
       - 'test/family-account-authority.test.mjs'
       - 'test/humane-retention-loops.test.mjs'
   workflow_dispatch:
@@ -446,31 +449,50 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Check family receipt verifier unit tests
+        run: node --test test/live-family-proof-receipt.test.mjs
+
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
 
       - name: Prove exact-preview browser readiness without account write
+        id: readiness
         env:
           LIVE_ONBOARDING_PHASE: readiness
         run: npx playwright test --config=playwright.live-onboarding.config.ts
 
       - name: Prepare disposable guest identity and mailbox
+        id: mailbox
         if: steps.opt_in.outputs.enabled == 'true'
         run: node scripts/live-signup-mailbox.mjs create
 
+      - name: Require complete disposable signup fixture
+        if: steps.opt_in.outputs.enabled == 'true'
+        id: fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "${LIVE_ONBOARDING_EMAIL:-}" || -z "${LIVE_ONBOARDING_PASSWORD:-}" || -z "${LIVE_ONBOARDING_USERNAME:-}" ]]; then
+            echo "CONTROLLED_SIGNUP_FIXTURE_MISSING" >&2
+            exit 78
+          fi
+
       - name: Create disposable account through exact preview UI
+        id: signup
         if: steps.opt_in.outputs.enabled == 'true'
         env:
           LIVE_ONBOARDING_PHASE: signup
         run: npx playwright test --config=playwright.live-onboarding.config.ts
 
       - name: Prove unverified signup cannot sign in
+        id: unverified
         if: steps.opt_in.outputs.enabled == 'true'
         env:
           LIVE_ONBOARDING_PHASE: unverified
         run: npx playwright test --config=playwright.live-onboarding.config.ts
 
       - name: Confirm disposable signup email
+        id: confirmation
         if: steps.opt_in.outputs.enabled == 'true'
         env:
           LIVE_MAILBOX_TIMEOUT_MS: '120000'
@@ -478,6 +500,7 @@ jobs:
         run: node scripts/live-signup-mailbox.mjs confirm
 
       - name: Prove returning-user sign in
+        id: signin
         if: steps.opt_in.outputs.enabled == 'true'
         env:
           LIVE_ONBOARDING_PHASE: signin
@@ -486,6 +509,7 @@ jobs:
         run: npx playwright test --config=playwright.live-onboarding.config.ts
 
       - name: Prove exact-preview family authority boundaries
+        id: family
         if: steps.family_opt_in.outputs.enabled == 'true'
         shell: bash
         env:
@@ -500,9 +524,49 @@ jobs:
           fi
           npx playwright test e2e/live-family-authority.spec.ts --config=playwright.live-onboarding.config.ts
 
+      - name: Validate complete private family proof receipt
+        if: steps.family_opt_in.outputs.enabled == 'true'
+        env:
+          LIVE_ONBOARDING_PHASE: family
+        run: node scripts/verify-live-family-proof.mjs
+
       - name: Remove disposable mailbox
+        id: cleanup
         if: always() && steps.opt_in.outputs.enabled == 'true'
         run: node scripts/live-signup-mailbox.mjs cleanup
+
+      - name: Distinguish readiness from executed account checks
+        if: always()
+        shell: bash
+        env:
+          WRITE_AUTHORIZED: ${{ steps.opt_in.outputs.enabled }}
+          READINESS: ${{ steps.readiness.outcome }}
+          FIXTURE: ${{ steps.fixture.outcome }}
+          SIGNUP: ${{ steps.signup.outcome }}
+          UNVERIFIED: ${{ steps.unverified.outcome }}
+          CONFIRMATION: ${{ steps.confirmation.outcome }}
+          SIGNIN: ${{ steps.signin.outcome }}
+          FAMILY: ${{ steps.family.outcome }}
+          CLEANUP: ${{ steps.cleanup.outcome }}
+        run: |
+          set -euo pipefail
+          {
+            echo '### Authentication check scope'
+            echo '- Target: isolated preview; not production'
+            printf -- '- Readiness: %s\n' "${READINESS:-not_run}"
+            printf -- '- Fixture: %s\n' "${FIXTURE:-not_run}"
+            printf -- '- Signup: %s\n' "${SIGNUP:-not_run}"
+            printf -- '- Unconfirmed sign-in denial: %s\n' "${UNVERIFIED:-not_run}"
+            printf -- '- Email confirmation: %s\n' "${CONFIRMATION:-not_run}"
+            printf -- '- Returning-user sign-in: %s\n' "${SIGNIN:-not_run}"
+            printf -- '- Family authority: %s\n' "${FAMILY:-not_run}"
+            printf -- '- Cleanup: %s\n' "${CLEANUP:-not_run}"
+            if [[ "$WRITE_AUTHORIZED" != true ]]; then
+              echo '- Account transaction: NOT RUN (readiness-only; no live-write authorization)'
+            else
+              echo '- Account transaction: inspect executed test outcomes and receipts above; workflow success alone is not proof.'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload live signup proof
         if: always()
