@@ -760,3 +760,30 @@ test('snapshot retry uses a fixed privacy-safe event code', async () => {
   assert.match(source, /console\.warn\('CONTROL_ROOM_CHECK_SNAPSHOT_UNSTABLE'\)/);
   assert.doesNotMatch(source, /console\.warn\('Check-run snapshot unstable/);
 });
+
+test('reconciliation failure invalidates the previous snapshot before propagating', async () => {
+  for (const mode of ['throw', 'invalid-shape']) {
+    let clock = 0;
+    let reconciliations = 0;
+    const receipts = [];
+    await assert.rejects(observeExactHeadChecks({
+      GITHUB_REPOSITORY: 'jussray/Sekret-Bip', EXPECTED_HEAD_SHA: SHA,
+      GITHUB_TOKEN: 'fixture', CONTROL_ROOM_LEDGER_TIMEOUT_MS: '100',
+      CONTROL_ROOM_LEDGER_POLL_MS: '10', CONTROL_ROOM_LEDGER_MINIMUM_MS: '0',
+    }, {
+      now: () => clock, sleepImpl: async ms => { clock += ms; },
+      fetchRuns: async () => [check()],
+      reconcileRuns: async runs => {
+        if (++reconciliations === 1) return runs;
+        if (mode === 'throw') throw new Error('fixture reconciliation failed');
+        return null;
+      },
+      writeLedgerImpl: (_path, ledger) => receipts.push(ledger),
+    }), /fixture reconciliation failed|CONTROL_ROOM_RECONCILIATION_INVALID/);
+    assert.equal(receipts[0].aggregate.state, 'passed');
+    assert.equal(receipts.at(-1).aggregate.state, 'unknown');
+    assert.equal(receipts.at(-1).source.includesAllDiscoveredChecks, false);
+    assert.deepEqual(receipts.at(-1).checks, []);
+    assert.throws(() => assertLedgerMergeReady(receipts.at(-1)));
+  }
+});
