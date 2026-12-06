@@ -526,7 +526,7 @@ export async function observeExactHeadChecks(env = process.env) {
         runtimeState, repository, sha, branch, runId, checks, snapshotComplete,
       }));
       if (!(error instanceof CheckSnapshotUnstableError)) throw error;
-      console.warn('Check-run snapshot unstable; retrying within the observation window.');
+      console.warn('CONTROL_ROOM_CHECK_SNAPSHOT_UNSTABLE');
       await sleep(pollMs);
       continue;
     }

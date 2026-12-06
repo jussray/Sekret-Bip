@@ -559,3 +559,10 @@ test('incomplete provider snapshots cannot satisfy ledger acceptance even with s
   assert.equal(ledger.source.includesAllDiscoveredChecks, false);
   assert.throws(() => assertLedgerMergeReady(ledger), /snapshot is incomplete/);
 });
+
+test('snapshot retry uses a fixed privacy-safe event code', async () => {
+  const { readFileSync } = await import('node:fs');
+  const source = readFileSync(new URL('../scripts/control-room-test-ledger.mjs', import.meta.url), 'utf8');
+  assert.match(source, /console\.warn\('CONTROL_ROOM_CHECK_SNAPSHOT_UNSTABLE'\)/);
+  assert.doesNotMatch(source, /console\.warn\('Check-run snapshot unstable/);
+});
