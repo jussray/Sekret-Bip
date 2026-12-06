@@ -74,3 +74,12 @@ test('a reproducible digest from the unrelated Supabase baseline is left unchang
   assert.deepEqual(result.reviewed, sarif);
   assert.equal(result.receipt.confirmed.length, 0);
 });
+
+test('skill entries with an extra field are not reviewed', t => {
+  const { root, lock, sarif } = fixture(t);
+  lock.skills.example.extra = true;
+  writeFileSync(join(root, 'skills-lock.json'), JSON.stringify(lock, null, 2) + '\n');
+  const result = reviewSkillDigests(root, sarif);
+  assert.deepEqual(result.reviewed, sarif);
+  assert.equal(result.receipt.confirmed.length, 0);
+});

@@ -35,6 +35,14 @@ function folderDigests(root, name) {
   return new Set([legacy.digest('hex'), framed.digest('hex')]);
 }
 
+function isSkillRecord(entry) {
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry) || Object.keys(entry).length !== 4) return false;
+  return Object.hasOwn(entry, 'source') &&
+    Object.hasOwn(entry, 'sourceType') &&
+    Object.hasOwn(entry, 'skillPath') &&
+    Object.hasOwn(entry, 'computedHash');
+}
+
 function verifiedLines(root) {
   const lines = new Map();
   try {
@@ -45,7 +53,7 @@ function verifiedLines(root) {
     if (lock.version !== 1 || !lock.skills || Object.keys(lock).length !== 2 || JSON.stringify(lock, null, 2) + '\n' !== source) return lines;
     const text = source.split('\n');
     for (const [name, entry] of Object.entries(lock.skills)) {
-      if (!/^[a-z0-9][a-z0-9-]*$/.test(name) || !entry || Object.keys(entry).sort().join(',') !== 'computedHash,skillPath,source,sourceType' || entry.source !== SOURCE || entry.sourceType !== 'github' || entry.skillPath !== `skills/${name}/SKILL.md` || !/^[a-f0-9]{64}$/.test(entry.computedHash)) continue;
+      if (!/^[a-z0-9][a-z0-9-]*$/.test(name) || !isSkillRecord(entry) || entry.source !== SOURCE || entry.sourceType !== 'github' || entry.skillPath !== `skills/${name}/SKILL.md` || !/^[a-f0-9]{64}$/.test(entry.computedHash)) continue;
       const start = text.indexOf(`    "${name}": {`);
       if (start < 0) continue;
       const quoted = JSON.stringify(entry.computedHash);
