@@ -99,11 +99,39 @@ test('the database migrations separate private notebooks and harden Circle', () 
   assert.equal(optimizerMigration.includes('circle_reactions_permanent_accounts_only'), true);
 });
 
-test('Parent Circle does not re-upload local history or double-save a new post', () => {
+test('Parent Circle uses the verified RPC backend and never presents failed writes as success', () => {
   const route = read('app/(parent)/circle/feed.tsx');
-  assert.equal(route.includes('parentCirclePosts.forEach'), false);
-  assert.equal(route.includes('syncParentCirclePost'), false);
-  assert.equal(route.includes('saveParentCirclePost={saveParentCirclePost}'), true);
+  const screen = read('screens/ParentCircleScreen.tsx');
+  const sync = read('src/utils/sync.ts');
+
+  assert.match(route, /useVerificationContext/);
+  assert.match(route, /loadParentCommunityFeed/);
+  assert.match(route, /createParentCommunityPost/);
+  assert.match(route, /reactToParentCommunityPost/);
+  assert.match(route, /replyToParentCommunityPost/);
+  assert.match(route, /reportParentCommunityPost/);
+  assert.doesNotMatch(route, /useAppContext/);
+  assert.match(route, /allowSeedPosts=\{false\}/);
+  assert.match(route, /reportablePostIds=\{new Set\(posts\.map\(post => String\(post\.id\)\)\)\}/);
+
+  assert.match(screen, /const result = await saveParentCirclePost/);
+  assert.match(screen, /if \(result === false\) return/);
+  assert.match(screen, /allowSeedPosts \? SEED_POSTS : \[\]/);
+  assert.match(screen, /onReportPost \? await onReportPost\(postId\)/);
+  assert.match(screen, /if \(!reported\) \{/);
+  assert.match(screen, /const sent = await onReplySubmit\(activeReplyPostId, body\)/);
+  assert.match(screen, /if \(sent === false\) return/);
+
+  for (const rpc of [
+    'get_parent_community_feed',
+    'create_parent_community_post',
+    'react_to_parent_community_post',
+    'reply_to_parent_community_post',
+    'report_parent_community_post',
+  ]) {
+    assert.ok(sync.includes(`'${rpc}'`), rpc);
+  }
+  assert.equal((route.match(/createParentCommunityPost\(/g) ?? []).length, 1);
 });
 
 test('navigation exposes Bridge and canonicalizes duplicate Room paths', () => {
