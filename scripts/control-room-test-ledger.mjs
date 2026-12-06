@@ -43,6 +43,19 @@ function checkKey(run) {
   return `${app}\u0000${clean(run?.name)}`;
 }
 
+export function githubActionsJobId(detailsUrl) {
+  const value = clean(detailsUrl);
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    if (url.hostname !== 'github.com') return null;
+    const match = url.pathname.match(/^\/[^/]+\/[^/]+\/actions\/runs\/\d+\/job\/(\d+)\/?$/u);
+    return match?.[1] ?? null;
+  } catch {
+    return null;
+  }
+}
+
 function supabaseProjectRef(detailsUrl) {
   const value = clean(detailsUrl);
   if (!value) return null;
@@ -110,13 +123,30 @@ export function mapCheckState(run) {
   return 'unknown';
 }
 
-export function selectLatestChecks(checkRuns, expectedSha, observerCheckName = '') {
+function loadManifestExcludedChecks() {
+  try {
+    const manifestPath = path.resolve(
+      path.dirname(fileURLToPath(import.meta.url)),
+      '../.control-room/test-ledger.manifest.json',
+    );
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+    const excluded = Array.isArray(manifest?.source?.excludedChecks)
+      ? manifest.source.excludedChecks
+      : [];
+    return new Set(excluded.map((entry) => clean(entry?.checkName)).filter(Boolean));
+  } catch {
+    return new Set();
+  }
+}
+
+export function selectLatestChecks(checkRuns, expectedSha, observerCheckName = '', excludedCheckNames = new Set()) {
   const exactSha = normalizeSha(expectedSha);
   const selected = new Map();
 
   for (const run of Array.isArray(checkRuns) ? checkRuns : []) {
     if (!run || normalizeSha(run.head_sha) !== exactSha) continue;
     if (observerCheckName && clean(run.name) === observerCheckName) continue;
+    if (excludedCheckNames.size > 0 && excludedCheckNames.has(clean(run.name))) continue;
     if (!clean(run.name)) continue;
 
     const key = checkKey(run);
@@ -190,6 +220,7 @@ export function buildTestLedger({runtimeState = null,
   runId,
   checks,
   observerState = 'observing',
+  snapshotComplete = true,
   observedAt = new Date(),
 }) {
   const aggregate = aggregateTestLedger(checks);
@@ -204,7 +235,7 @@ export function buildTestLedger({runtimeState = null,
       provider: 'github-check-runs',
       exactRef: 'commit-sha',
       dedupe: 'latest-by-app-and-name',
-      includesAllDiscoveredChecks: true,
+      includesAllDiscoveredChecks: snapshotComplete === true,
       excludesObserverCheck: true,
     },
     runner: {
@@ -219,6 +250,9 @@ export function buildTestLedger({runtimeState = null,
 }
 
 export function assertLedgerMergeReady(ledger, outputPath = 'artifacts/control-room-test-ledger.json') {
+  if (ledger?.source?.includesAllDiscoveredChecks !== true) {
+    throw new Error(`Exact-head check snapshot is incomplete. Evidence: ${outputPath}`);
+  }
   const counts = ledger?.aggregate?.counts;
   if (!counts || counts.total === 0) {
     throw new Error(`No exact-head checks were discovered. Evidence: ${outputPath}`);
@@ -349,22 +383,97 @@ export async function githubJson(url, token, options = {}) {
   throw new Error('GitHub check lookup exhausted retries without a response.');
 }
 
-async function fetchAllCheckRuns({repository, sha, token}) {
+export async function reconcileGithubActionsCheckRuns(checkRuns, {repository, token, fetchJob = null} = {}) {
+  const [owner, repo] = clean(repository).split('/');
+  if (!owner || !repo || !token) return Array.isArray(checkRuns) ? checkRuns : [];
+
+  const lookup = fetchJob ?? (async (jobId) => {
+    const url = new URL(`https://api.github.com/repos/${owner}/${repo}/actions/jobs/${jobId}`);
+    return githubJson(url, token);
+  });
+
+  return Promise.all((Array.isArray(checkRuns) ? checkRuns : []).map(async (run) => {
+    const app = clean(run?.app?.slug) || clean(run?.app?.name);
+    const status = clean(run?.status);
+    if (app !== 'github-actions' || !['queued', 'requested', 'waiting', 'in_progress', 'pending'].includes(status)) {
+      return run;
+    }
+
+    const jobId = githubActionsJobId(run?.details_url || run?.html_url);
+    if (!jobId) return run;
+
+    try {
+      const job = await lookup(jobId);
+      if (clean(job?.status) !== 'completed') return run;
+      const conclusion = clean(job?.conclusion);
+      if (!conclusion) return run;
+      return {
+        ...run,
+        status: 'completed',
+        conclusion,
+        completed_at: clean(job?.completed_at) || run?.completed_at || null,
+        _reconciledFromActionsJob: true,
+      };
+    } catch {
+      console.warn('CONTROL_ROOM_LEDGER_RECONCILIATION_UNAVAILABLE');
+      return run;
+    }
+  }));
+}
+
+// GitHub check runs can arrive while pages are being read. Re-enumerate the
+// complete set when an offset-based page boundary moves; never dedupe away
+// missing runs or treat an incomplete snapshot as a passing observation.
+const CHECK_SNAPSHOT_RETRY_DELAYS_MS = [250, 500];
+
+export class CheckSnapshotUnstableError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = 'CheckSnapshotUnstableError';
+  }
+}
+
+export async function fetchAllCheckRuns({
+  repository, sha, token, getJson = githubJson, sleepImpl = sleep,
+}) {
   const [owner, repo] = clean(repository).split('/');
   if (!owner || !repo) throw new Error('GITHUB_REPOSITORY must use owner/repo format.');
 
-  const runs = [];
-  for (let page = 1; page <= 10; page += 1) {
-    const url = new URL(`https://api.github.com/repos/${owner}/${repo}/commits/${sha}/check-runs`);
-    url.searchParams.set('filter', 'all');
-    url.searchParams.set('per_page', '100');
-    url.searchParams.set('page', String(page));
-    const payload = await githubJson(url, token);
-    const pageRuns = Array.isArray(payload?.check_runs) ? payload.check_runs : [];
-    runs.push(...pageRuns);
-    if (pageRuns.length < 100) break;
+  let lastError;
+  for (let attempt = 0; attempt <= CHECK_SNAPSHOT_RETRY_DELAYS_MS.length; attempt += 1) {
+    const runs = [];
+    let providerTotal = null;
+    let countMoved = false;
+    for (let page = 1; page <= 10; page += 1) {
+      const url = new URL(`https://api.github.com/repos/${owner}/${repo}/commits/${sha}/check-runs`);
+      url.searchParams.set('filter', 'all');
+      url.searchParams.set('per_page', '100');
+      url.searchParams.set('page', String(page));
+      const payload = await getJson(url, token);
+      if (!Array.isArray(payload?.check_runs) || !Number.isSafeInteger(payload.total_count) || payload.total_count < 0) {
+        throw new Error('GitHub check-run page has an invalid or incomplete shape.');
+      }
+      const pageRuns = payload.check_runs;
+      if (providerTotal === null) providerTotal = payload.total_count;
+      else if (payload.total_count !== providerTotal) countMoved = true;
+      runs.push(...pageRuns);
+      if (page === 10 && pageRuns.length === 100) {
+        throw new Error('GitHub check-run enumeration reached the 1000-record limit; refusing partial ledger.');
+      }
+      if (pageRuns.length < 100) break;
+    }
+    const ids = runs.map((run) => String(run?.id ?? ''));
+    const invalidIds = ids.some((id) => !/^\d+$/.test(id)) || new Set(ids).size !== runs.length;
+    if (!invalidIds && !countMoved && providerTotal === runs.length) return runs;
+
+    lastError = invalidIds
+      ? new CheckSnapshotUnstableError('GitHub check-run pagination returned missing or duplicate IDs; refusing partial ledger.')
+      : new CheckSnapshotUnstableError(`GitHub check-run enumeration incomplete: fetched ${runs.length} of ${providerTotal}; refusing partial ledger.`);
+    if (attempt < CHECK_SNAPSHOT_RETRY_DELAYS_MS.length) {
+      await sleepImpl(CHECK_SNAPSHOT_RETRY_DELAYS_MS[attempt]);
+    }
   }
-  return runs;
+  throw lastError;
 }
 
 function writeLedger(outputPath, ledger) {
@@ -401,10 +510,30 @@ export async function observeExactHeadChecks(env = process.env) {
   let previousFingerprint = '';
   let checks = [];
   let observerState = 'observing';
+  let snapshotComplete = false;
+  const excludedCheckNames = loadManifestExcludedChecks();
 
   while (Date.now() - startedAt < timeoutMs) {
-    const runs = await fetchAllCheckRuns({repository, sha, token});
-    checks = selectLatestChecks(runs, sha, observerCheckName);
+    let runs;
+    try {
+      runs = await fetchAllCheckRuns({repository, sha, token});
+    } catch (error) {
+      // An incomplete read invalidates the prior observation and stability window.
+      snapshotComplete = false;
+      previousFingerprint = '';
+      checks = [];
+      writeLedger(outputPath, buildTestLedger({
+        runtimeState, repository, sha, branch, runId, checks, snapshotComplete,
+      }));
+      if (!(error instanceof CheckSnapshotUnstableError)) throw error;
+      console.warn('CONTROL_ROOM_CHECK_SNAPSHOT_UNSTABLE');
+      await sleep(pollMs);
+      continue;
+    }
+    snapshotComplete = true;
+    // Reconcile real provider job status, then apply the canonical exclusion list.
+    const reconciledRuns = await reconcileGithubActionsCheckRuns(runs, {repository, token});
+    checks = selectLatestChecks(reconciledRuns, sha, observerCheckName, excludedCheckNames);
     writeLedger(outputPath, buildTestLedger({runtimeState, repository, sha, branch, runId, checks}));
 
     const fingerprint = JSON.stringify(checks.map((check) => [
@@ -429,6 +558,7 @@ export async function observeExactHeadChecks(env = process.env) {
     runId,
     checks,
     observerState: observerState === 'observing' ? 'window-expired' : observerState,
+    snapshotComplete,
   });
   writeLedger(outputPath, ledger);
   assertLedgerMergeReady(ledger, outputPath);

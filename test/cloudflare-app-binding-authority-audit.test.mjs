@@ -176,6 +176,14 @@ test('fails closed and writes sanitized evidence when the binding credential can
       },
       fetchImpl: async (url, options = {}) => {
         assert.equal(String(options.method || 'GET').toUpperCase(), 'GET');
+        if (url === 'https://app.sekretbip.net') {
+          assert.equal(options.headers, undefined);
+          return runtimeResponse({ status: 405, url, contentType: 'application/json', body: '{"error":"Method not allowed"}' });
+        }
+        if (url === 'https://api.sekretbip.net/health') {
+          assert.equal(options.headers, undefined);
+          return runtimeResponse({ status: 200, url, contentType: 'application/json', body: '{"ok":true,"worker":"sekret-backend"}' });
+        }
         assert.ok(url.endsWith(`/zones/${ZONE_ID}`));
         return jsonResponse(null, {
           ok: false,
@@ -184,7 +192,7 @@ test('fails closed and writes sanitized evidence when the binding credential can
         });
       },
     }),
-    /Cloudflare read failed/,
+    { message: 'CLOUDFLARE_APP_BINDING_PROVIDER_READ_FAILED' },
   );
 
   const retained = fs.readFileSync(evidencePath, 'utf8');
@@ -197,8 +205,65 @@ test('fails closed and writes sanitized evidence when the binding credential can
     status: 403,
     providerCodes: [10000],
   });
+  assert.equal(receipt.runtime.classification, 'method-not-allowed');
+  assert.deepEqual(receipt.backend, { status: 200, ok: true, worker: 'sekret-backend' });
+  assert.deepEqual(receipt.probeFailures, { runtime: null, backend: null });
   assert.doesNotMatch(retained, /Authentication error/);
   assert.doesNotMatch(retained, new RegExp(TOKEN));
   assert.doesNotMatch(retained, new RegExp(ACCOUNT_ID));
   assert.doesNotMatch(retained, new RegExp(ZONE_ID));
+});
+
+test('missing provider configuration still observes each anonymous runtime independently', async () => {
+  for (const failedProbe of ['runtime', 'backend']) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sekret-app-independent-probe-'));
+    const evidencePath = path.join(dir, 'evidence.json');
+    const calls = [];
+    await assert.rejects(() => auditCloudflareAppBindingAuthority({
+      env: {},
+      evidencePath,
+      fetchImpl: async (url, options = {}) => {
+        assert.equal(options.method, 'GET');
+        assert.equal(options.headers, undefined);
+        calls.push(url);
+        if (url === 'https://app.sekretbip.net') {
+          if (failedProbe === 'runtime') throw new Error('PRIVATE_MARKER');
+          return runtimeResponse({ status: 200, url, contentType: 'text/html', body: '<title>Se’kret Bip</title>' });
+        }
+        if (url === 'https://api.sekretbip.net/health') {
+          if (failedProbe === 'backend') throw new Error('PRIVATE_MARKER');
+          return runtimeResponse({ status: 200, url, contentType: 'application/json', body: '{"ok":true,"worker":"sekret-backend"}' });
+        }
+        assert.fail('Unexpected request');
+      },
+    }), { message: 'CLOUDFLARE_APP_BINDING_CONFIGURATION_MISSING' });
+    const retained = fs.readFileSync(evidencePath, 'utf8');
+    const receipt = JSON.parse(retained);
+    assert.equal(receipt.status, 'configuration-missing');
+    assert.equal(receipt.providerIdentityVerified, false);
+    assert.equal(receipt.failure.stage, 'configuration');
+    assert.equal(receipt.automaticMutationAuthorized, false);
+    assert.equal(calls.length, 2);
+    assert.equal(new Set(calls).size, 2);
+    assert.deepEqual(receipt.probeFailures[failedProbe], {
+      stage: failedProbe === 'runtime' ? 'public-runtime-probe' : 'backend-runtime-probe',
+      status: null, providerCodes: [],
+    });
+    const sibling = failedProbe === 'runtime' ? 'backend' : 'runtime';
+    assert.equal(receipt[failedProbe], null);
+    assert.notEqual(receipt[sibling], null);
+    assert.equal(receipt.probeFailures[sibling], null);
+    assert.doesNotMatch(retained, /PRIVATE_MARKER/);
+  }
+});
+
+test('provider transport errors are never propagated to callers or retained in receipts', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sekret-app-sanitized-'));
+  const evidencePath = path.join(dir, 'evidence.json');
+  await assert.rejects(() => auditCloudflareAppBindingAuthority({
+    env: { CLOUDFLARE_API_TOKEN: TOKEN, CLOUDFLARE_ACCOUNT_ID: ACCOUNT_ID, CLOUDFLARE_ZONE_ID: ZONE_ID },
+    evidencePath,
+    fetchImpl: async () => { throw new Error('PRIVATE_MARKER'); },
+  }), { message: 'CLOUDFLARE_APP_BINDING_PROVIDER_READ_FAILED' });
+  assert.doesNotMatch(fs.readFileSync(evidencePath, 'utf8'), /PRIVATE_MARKER/);
 });
