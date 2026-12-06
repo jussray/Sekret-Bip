@@ -158,6 +158,16 @@ npm run verify:prepush
 
 A committed Playwright test is not proof that the deployed production path passed. Production claims require an executed run against the intended release plus the resulting evidence.
 
+
+### Read-only Cloudflare Access observation
+
+The control-room Access readback CLI, `scripts/access-policy-readback.mjs`, is evidence-only and requires two runtime inputs when it is explicitly executed:
+
+- `CF_ACCOUNT_ID` — the target Cloudflare account identifier. It must match the 32-character account ID format expected by the adapter.
+- `CF_ACCESS_READ_TOKEN` — a dedicated Cloudflare API token scoped only to **read/list Access applications and Access policies** for that account. Do not grant edit/write permissions, reuse a broad administrative token, or expose the token in client code, logs, artifacts, issues, or receipts.
+
+These values are runtime configuration, not repository defaults. A missing or invalid value blocks the readback. A clean readback is still non-authorizing evidence: it cannot close an incident, mutate Access policy, merge code, or deploy a release.
+
 ## Canonical operating references
 
 - `docs/TRUTH_AUTHORITY.md` — claim freshness, expiry, and supersession
