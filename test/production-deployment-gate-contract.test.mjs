@@ -14,11 +14,72 @@ const productionConfig = readFileSync('playwright.production.config.ts', 'utf8')
 const productionSmoke = readFileSync('e2e/production-smoke.spec.ts', 'utf8');
 const releaseProbe = readFileSync('scripts/probe-production-release-endpoints.mjs', 'utf8');
 
+function workflowStep(name) {
+  const marker = `      - name: ${name}\n`;
+  const start = workflow.indexOf(marker);
+  assert.notEqual(start, -1, `missing production verification step: ${name}`);
+  const next = workflow.indexOf('\n      - name:', start + marker.length);
+  return workflow.slice(start, next === -1 ? workflow.length : next);
+}
+
 test('production verification runs after relevant main pushes', () => {
   assert.match(workflow, /push:\s*\n\s*branches: \[main\]/);
   assert.match(workflow, /EXPECTED_RELEASE_SHA: \$\{\{ inputs\.target_sha \|\| github\.sha \}\}/);
   assert.match(workflow, /verify-cloudflare-native-deploy\.mjs/);
-  assert.match(workflow, /test:e2e:production/);
+  assert.match(workflow, /playwright test/);
+  assert.match(workflow, /playwright\.production\.config\.ts/);
+});
+
+test('Attack 2000 observes independent production planes before long release convergence', () => {
+  const supabaseRuntime = workflowStep('Verify exact Supabase runtime and schema contracts');
+  const transport = workflowStep('Record safe frontend and backend transport evidence');
+  const backend = workflowStep('Verify backend health');
+  const chromium = workflowStep('Install Chromium');
+  const browserObservation = workflowStep('Observe public production browser journeys independently');
+  const cloudflareRelease = workflowStep('Wait for exact frontend and backend Worker checks plus release marker');
+  const exactPlaywright = workflowStep('Verify exact deployed release identity with Playwright');
+
+  for (const step of [supabaseRuntime, transport, backend, chromium]) {
+    assert.match(step, /steps\.trusted_current_main\.outcome == 'success'/);
+  }
+
+  assert.doesNotMatch(backend, /steps\.cloudflare_release\.outcome/);
+  assert.doesNotMatch(supabaseRuntime, /steps\.backend_health\.outcome/);
+  assert.doesNotMatch(chromium, /steps\.supabase_health\.outcome/);
+
+  assert.match(browserObservation, /steps\.chromium\.outcome == 'success'/);
+  assert.doesNotMatch(
+    browserObservation,
+    /steps\.supabase_schema\.outcome|steps\.cloudflare_release\.outcome|steps\.backend_health\.outcome|steps\.supabase_health\.outcome/,
+  );
+  assert.match(browserObservation, /--grep-invert "production exposes the exact expected Pages and Worker release commit"/);
+
+  const browserIndex = workflow.indexOf('      - name: Observe public production browser journeys independently');
+  const convergenceIndex = workflow.indexOf('      - name: Wait for exact frontend and backend Worker checks plus release marker');
+  assert.ok(browserIndex >= 0 && convergenceIndex > browserIndex, 'browser observation must run before the long release-convergence wait');
+
+  assert.match(cloudflareRelease, /steps\.trusted_current_main\.outcome == 'success'/);
+  assert.match(cloudflareRelease, /steps\.release_transport\.outcome == 'success'/);
+  assert.doesNotMatch(cloudflareRelease, /steps\.supabase_schema\.outcome|steps\.production_browser_observation\.outcome/);
+
+  assert.match(exactPlaywright, /steps\.chromium\.outcome == 'success'/);
+  assert.match(exactPlaywright, /steps\.cloudflare_release\.outcome == 'success'/);
+  assert.match(exactPlaywright, /--grep "production exposes the exact expected Pages and Worker release commit"/);
+});
+
+test('security disclosure cannot run before release convergence', () => {
+  const releaseTest = "test('production exposes the exact expected Pages and Worker release commit'";
+  const firstTest = productionSmoke.indexOf("test(");
+  assert.equal(firstTest, productionSmoke.indexOf(releaseTest), 'release identity test must own the disclosure proof');
+  assert.equal((productionSmoke.match(/\.well-known\/security\.txt/g) ?? []).length, 1);
+  assert.doesNotMatch(productionSmoke, /test\('public vulnerability disclosure/);
+  const releaseStart = productionSmoke.indexOf(releaseTest);
+  const releaseEnd = productionSmoke.indexOf("\ntest(", releaseStart + releaseTest.length);
+  const releaseScope = productionSmoke.slice(releaseStart, releaseEnd < 0 ? undefined : releaseEnd);
+  const identityIndex = releaseScope.indexOf('releaseSha: expectedReleaseSha');
+  const disclosureIndex = releaseScope.indexOf("/.well-known/security.txt");
+  assert.ok(identityIndex >= 0 && disclosureIndex > identityIndex, 'disclosure must run after the exact backend release proof');
+  assert.match(workflowStep('Verify exact deployed release identity with Playwright'), /steps\.cloudflare_release\.outcome == 'success'/);
 });
 
 test('production release proof targets the application frontend and preserves backend authority', () => {
@@ -29,7 +90,7 @@ test('production release proof targets the application frontend and preserves ba
   assert.match(productionConfig, /https:\/\/app\.sekretbip\.net/);
 });
 
-test('production release transport evidence is retained without response bodies', () => {
+test('production release transport evidence may inspect Access HTML but never retains response bodies', async () => {
   assert.match(workflow, /node scripts\/probe-production-release-endpoints\.mjs/);
   assert.match(workflow, /artifacts\/production-release-endpoint-probe\.json/);
   assert.match(releaseProbe, /status: response\.status/);
@@ -39,8 +100,28 @@ test('production release transport evidence is retained without response bodies'
   assert.match(releaseProbe, /jsonState/);
   assert.match(releaseProbe, /releaseSha/);
   assert.match(releaseProbe, /CLOUDFLARE_ACCESS_INTERCEPTED/);
-  assert.doesNotMatch(releaseProbe, /responseBody|bodyText|response\.text\(/);
+  assert.doesNotMatch(releaseProbe, /bodyText/);
   assert.doesNotMatch(releaseProbe, /set-cookie|authorization/i);
+
+  const privateHtml = '<html><head><title>Sign in · Cloudflare Access</title></head><body>PRIVATE_SENTINEL /cdn-cgi/access/login</body></html>';
+  const evidence = await probeJsonEndpoint('https://app.sekretbip.net/.well-known/sekret-release.json', {
+    fetchImpl: async () => ({
+      ok: true,
+      status: 200,
+      url: 'https://app.sekretbip.net/.well-known/sekret-release.json',
+      redirected: false,
+      headers: {get: () => 'text/html; charset=UTF-8'},
+      clone: () => ({text: async () => privateHtml}),
+      json: async () => {
+        throw new SyntaxError('not json');
+      },
+    }),
+  });
+
+  assert.equal(evidence.classification, 'cloudflare-access-intercepted');
+  assert.equal('responseBody' in evidence, false);
+  assert.equal('bodyText' in evidence, false);
+  assert.doesNotMatch(JSON.stringify(evidence), /PRIVATE_SENTINEL|<html>|cdn-cgi\/access\/login/);
 });
 
 test('release transport probe classifies non-OK responses without reading their bodies', async () => {
@@ -161,7 +242,11 @@ test('production Playwright verifies both public variants and their Enter paths'
   assert.match(productionSmoke, /YOUR PEOPLE\. YOUR PEACE\./);
   assert.match(productionSmoke, /YOUR FAMILY\. YOUR SPACE\./);
   assert.match(productionSmoke, /How old are you\?/);
-  assert.match(productionSmoke, /enter your parent space/);
+  assert.match(productionSmoke, /parent-welcome/);
+  assert.match(productionSmoke, /Create my Parent account/);
+  assert.match(productionSmoke, /I already have an account/);
+  assert.doesNotMatch(productionSmoke, /parent-splash/);
+  assert.doesNotMatch(productionSmoke, /enter your parent space/);
   assert.match(productionSmoke, /web-welcome-suhana/);
   assert.match(productionSmoke, /toHaveCount\(0\)/);
   assert.doesNotMatch(productionSmoke, /toHaveText\('Suhana'\)/);
