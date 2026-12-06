@@ -65,3 +65,12 @@ test('symlinks cannot establish digest proof', t => {
   symlinkSync(join(folder, 'SKILL.md'), join(folder, 'alias'));
   assert.equal(reviewSkillDigests(root, sarif).receipt.confirmed.length, 0);
 });
+
+test('a reproducible digest from the unrelated Supabase baseline is left unchanged', t => {
+  const { root, lock, sarif } = fixture(t);
+  lock.skills.example.source = 'supabase/agent-skills';
+  writeFileSync(join(root, 'skills-lock.json'), JSON.stringify(lock, null, 2) + '\n');
+  const result = reviewSkillDigests(root, sarif);
+  assert.deepEqual(result.reviewed, sarif);
+  assert.equal(result.receipt.confirmed.length, 0);
+});

@@ -1,11 +1,11 @@
-import { createHash } from 'node:crypto';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { lstatSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const RULE = 'DS173237';
 const LOCK = 'skills-lock.json';
-const ORIGINS = new Set(['cloudflare/skills', 'supabase/agent-skills']);
+const SOURCE = 'cloudflare/skills';
 
 function folderDigests(root, name) {
   let dir = root;
@@ -45,14 +45,17 @@ function verifiedLines(root) {
     if (lock.version !== 1 || !lock.skills || Object.keys(lock).length !== 2 || JSON.stringify(lock, null, 2) + '\n' !== source) return lines;
     const text = source.split('\n');
     for (const [name, entry] of Object.entries(lock.skills)) {
-      if (!/^[a-z0-9][a-z0-9-]*$/.test(name) || !entry || Object.keys(entry).sort().join(',') !== 'computedHash,skillPath,source,sourceType' || !ORIGINS.has(entry.source) || entry.sourceType !== 'github' || entry.skillPath !== `skills/${name}/SKILL.md` || !/^[a-f0-9]{64}$/.test(entry.computedHash)) continue;
+      if (!/^[a-z0-9][a-z0-9-]*$/.test(name) || !entry || Object.keys(entry).sort().join(',') !== 'computedHash,skillPath,source,sourceType' || entry.source !== SOURCE || entry.sourceType !== 'github' || entry.skillPath !== `skills/${name}/SKILL.md` || !/^[a-f0-9]{64}$/.test(entry.computedHash)) continue;
       const start = text.indexOf(`    "${name}": {`);
       if (start < 0) continue;
       const quoted = JSON.stringify(entry.computedHash);
       const line = text.indexOf(`      "computedHash": ${quoted}`, start + 1);
       if (line <= start || line > start + 4) continue;
       try {
-        if (folderDigests(root, name).has(entry.computedHash)) lines.set(line + 1, { name, quoted });
+        const expected = Buffer.from(entry.computedHash, 'hex');
+        const matches = [...folderDigests(root, name)].some(digest =>
+          timingSafeEqual(Buffer.from(digest, 'hex'), expected));
+        if (matches) lines.set(line + 1, { name, quoted });
       } catch { /* Unproven remains a blocking finding. */ }
     }
   } catch { /* Missing/invalid lock: no classification. */ }
@@ -85,5 +88,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   const { reviewed, receipt } = reviewSkillDigests(process.cwd(), JSON.parse(readFileSync(raw, 'utf8')));
   writeFileSync(output, JSON.stringify(reviewed));
   writeFileSync(evidence, JSON.stringify(receipt, null, 2) + '\n');
-  console.log(`Verified digest-only findings: ${receipt.confirmed.length}; original SARIF retained.`);
+  console.log('DEVSKIM_SKILL_DIGEST_REVIEW_COMPLETE');
 }
