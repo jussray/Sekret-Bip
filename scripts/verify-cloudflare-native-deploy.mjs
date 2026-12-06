@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {REQUIRED_CLOUDFLARE_CHECKS} from './production-release-checks.mjs';
 import {resolveCloudflareAccessServiceAuth} from './cloudflare-access-service-auth.mjs';
 import {
   hasCloudflareAccessHtmlMarker,
@@ -16,9 +17,7 @@ import {
 // deployed" (readinessState stuck at worker-health-missing) the entire time.
 const DEFAULT_TRANSPORT_BLOCK_FAST_FAIL_POLLS = 3;
 
-export const REQUIRED_CLOUDFLARE_CHECKS = Object.freeze([
-  'Workers Builds: sekret-backend',
-]);
+export {REQUIRED_CLOUDFLARE_CHECKS};
 
 export const OPTIONAL_CLOUDFLARE_CHECKS = Object.freeze([
   'Cloudflare Pages',
