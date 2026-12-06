@@ -46,3 +46,44 @@ test('trusted main can relay a failed observation only after sanitized receipt u
   assert.ok(relay?.startsWith("        if: ${{ !cancelled() && steps.normalize-proof.outcome == 'success' && steps.upload-proof.outcome == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}\n"));
   assert.ok(!relay.includes("continue-on-error: true"));
 });
+
+
+test('trusted-main FCR relay crosses Cloudflare Access with service auth while retaining GitHub OIDC application identity', () => {
+  const relay = workflow.split('      - name: Relay sanitized proof through FCR to Chief\n')[1];
+  assert.ok(relay, 'FCR relay step must exist');
+
+  for (const required of [
+    'CLOUDFLARE_ACCESS_CLIENT_ID: ${{ secrets.CLOUDFLARE_ACCESS_CLIENT_ID }}',
+    'CLOUDFLARE_ACCESS_CLIENT_SECRET: ${{ secrets.CLOUDFLARE_ACCESS_CLIENT_SECRET }}',
+    "import { resolveCloudflareAccessServiceAuth } from './scripts/cloudflare-access-service-auth.mjs';",
+    'const accessAuth = resolveCloudflareAccessServiceAuth(process.env);',
+    "throw new Error('FCR_PROOF_RELAY_ACCESS_SERVICE_AUTH_REQUIRED')",
+    '...accessAuth.headers',
+    'Authorization: `Bearer ${oidcPayload.value}`',
+  ]) {
+    assert.ok(relay.includes(required), 'missing layered FCR relay auth contract: ' + required);
+  }
+
+  assert.ok(
+    relay.indexOf('...accessAuth.headers') < relay.indexOf('Authorization: `Bearer ${oidcPayload.value}`'),
+    'Cloudflare Access headers and GitHub OIDC must be applied together on the relay request',
+  );
+  assert.doesNotMatch(relay, /console\.log\([^\n]*(?:CLOUDFLARE_ACCESS_CLIENT|CF-Access-Client)/);
+});
+
+test('Bip and the independent FCR observer use the same inclusive check scope', () => {
+  const manifest = JSON.parse(readFileSync('.control-room/test-ledger.manifest.json', 'utf8'));
+  assert.equal(manifest.source.includeAllDiscoveredChecks, true);
+  assert.deepEqual(manifest.source.excludedChecks, []);
+  assert.equal(manifest.policy.failed, 'block');
+});
+
+test('proof relay errors never log provider bodies or follow redirects', () => {
+  const relay = workflow.split('      - name: Relay sanitized proof through FCR to Chief\n')[1];
+  assert.ok(relay);
+  assert.equal((relay.match(/redirect: 'error'/g) || []).length, 2);
+  assert.ok(!/oidcText|relayText|\.text\(\)/.test(relay));
+  assert.ok(relay.includes("'unverified-edge'"));
+  assert.ok(relay.includes('relay.sourceReceiptId !== JSON.parse(proof).receiptId'));
+  assert.ok(relay.includes("relay.contract !== 'juss/bip-fcr-chief-evidence@v1'"));
+});

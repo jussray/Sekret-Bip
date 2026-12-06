@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {REQUIRED_CLOUDFLARE_CHECKS} from './verify-cloudflare-native-deploy.mjs';
+import {REQUIRED_CLOUDFLARE_CHECKS} from './production-release-checks.mjs';
 
 export const RELEASE_OBSERVATION_MARKER = '<!-- sekret-production-release-observation -->';
 export const RELEASE_BLOCKER_MARKER = '<!-- sekret-production-release-blocker -->';
@@ -197,7 +197,7 @@ ${stepLines}
 - Repository migration head: \`${safeValue(schema.expectedVersion, 'not observed')}\`
 - Live migration head: \`${safeValue(schema.liveMaxVersion, 'not observed')}\`
 - Witness verified: \`${schemaVerified}\`
-- Witness error: \`${safeValue(schema.error, 'none reported')}\`
+- Witness error: \`${safeValue(schema.error, 'none reported')}\`\n- Circle authenticated-only policies: \`${schema.circleAuthObserved === true ? String(schema.circleAuthCount ?? 'unknown') + '/' + String(schema.circleAuthExpected ?? 4) : 'not observed'}\`\n- PUBLIC-role policies: \`${schema.publicRoleObserved === true ? String(schema.publicRoleCount ?? 'unknown') + '/' + String(schema.publicRoleExpected ?? 0) : 'not observed'}\`
 
 ### Required Cloudflare checks
 ${workerLines}

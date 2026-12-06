@@ -4,6 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
+import { assertReadOnlySql } from './helpers/assert-read-only-sql.mjs';
+
 import {
   PRODUCTION_HISTORY_ACCEPTED_ALIASES,
   PRODUCTION_HISTORY_AUTHORITY_FLOOR,
@@ -98,6 +100,8 @@ test('production history authority starts at the accepted issue 502 identity-syn
 
 test('accepted production aliases are explicit evidence-backed receipt pairs', () => {
   assert.deepEqual(PRODUCTION_HISTORY_ACCEPTED_ALIASES, {
+    '20260718035000': '20260723203050',
+    '20260718035500': '20260723203116',
     '20260805170500': '20260806020640',
     '20260806024500': '20260808073044',
     '20260808222500': '20260808221720',
@@ -139,7 +143,7 @@ test('read-only witness queries full live migration identity history', () => {
   assert.match(query, /jsonb_agg/i);
   assert.match(query, /jsonb_build_object\('version', version, 'name', name\)/i);
   assert.match(query, /from supabase_migrations\.schema_migrations/i);
-  assert.doesNotMatch(query, /\b(insert|update|delete|alter|drop|create|grant|revoke)\b/i);
+  assertReadOnlySql(query);
 });
 
 test('row normalization accepts Management API response wrappers', () => {
@@ -433,36 +437,36 @@ test('Cloudflare release workflow validates a trusted current-main target before
   );
 });
 
-test('blocked release receipts use trusted current-main publisher code even when target validation fails before checkout', () => {
+test('blocked release receipts stage the trusted publisher dependency closure from one exact current-main tree', () => {
   const workflow = fs.readFileSync(workflowPath, 'utf8');
 
-  assert.match(workflow, /trusted_publisher="\$RUNNER_TEMP\/sekret-publish-production-release-observation\.mjs"/);
-  assert.match(workflow, /Accept: application\/vnd\.github\.raw\+json/);
-  assert.match(workflow, /contents\/scripts\/publish-production-release-observation\.mjs\?ref=\$current_main/);
-  assert.match(workflow, /test -s "\$trusted_publisher"/);
-  assert.match(workflow, /Publish blocked exact production observation[\s\S]*node "\$RUNNER_TEMP\/sekret-publish-production-release-observation\.mjs"/);
+  assert.ok(workflow.includes('trusted_release_dir="$RUNNER_TEMP/sekret-production-release-proof"'));
+  assert.ok(workflow.includes('for script in publish-production-release-observation.mjs production-release-checks.mjs; do'));
+  assert.ok(workflow.includes('/contents/scripts/$script?ref=$current_main'));
+  assert.ok(workflow.includes('test -s "$trusted_release_dir/$script"'));
+  assert.ok(workflow.includes('node "$RUNNER_TEMP/sekret-production-release-proof/publish-production-release-observation.mjs"'));
 
   const currentMainIndex = workflow.indexOf('current_main="$({');
-  const trustedPublisherIndex = workflow.indexOf('trusted_publisher="$RUNNER_TEMP/sekret-publish-production-release-observation.mjs"');
+  const trustedReleaseDirIndex = workflow.indexOf('trusted_release_dir="$RUNNER_TEMP/sekret-production-release-proof"');
   const targetFormatIndex = workflow.indexOf('[[ "$TARGET_SHA" =~ ^[0-9a-fA-F]{40}$ ]]');
   const checkoutIndex = workflow.indexOf('name: Check out release commit under verification');
   const blockerIndex = workflow.indexOf('name: Publish blocked exact production observation');
-  const trustedBlockerRunIndex = workflow.indexOf('node "$RUNNER_TEMP/sekret-publish-production-release-observation.mjs"');
+  const trustedBlockerRunIndex = workflow.indexOf('node "$RUNNER_TEMP/sekret-production-release-proof/publish-production-release-observation.mjs"');
 
   for (const [label, index] of [
     ['current main lookup', currentMainIndex],
-    ['trusted publisher fetch', trustedPublisherIndex],
+    ['trusted dependency staging', trustedReleaseDirIndex],
     ['target format validation', targetFormatIndex],
     ['release checkout', checkoutIndex],
     ['blocked observation step', blockerIndex],
     ['trusted blocker publisher run', trustedBlockerRunIndex],
   ]) {
-    assert.notEqual(index, -1, `${label} must exist`);
+    assert.notEqual(index, -1, label + ' must exist');
   }
 
   assert.ok(
-    currentMainIndex < trustedPublisherIndex && trustedPublisherIndex < targetFormatIndex,
-    'Trusted current-main publisher code must be retained before malformed or stale targets can fail',
+    currentMainIndex < trustedReleaseDirIndex && trustedReleaseDirIndex < targetFormatIndex,
+    'The complete publisher dependency closure must be pinned to current main before an invalid target can fail',
   );
   assert.ok(
     targetFormatIndex < checkoutIndex,
@@ -470,7 +474,7 @@ test('blocked release receipts use trusted current-main publisher code even when
   );
   assert.ok(
     blockerIndex < trustedBlockerRunIndex,
-    'The blocked-attempt step must execute the trusted runner-temp publisher',
+    'The blocked-attempt step must execute the trusted current-main publisher',
   );
 });
 

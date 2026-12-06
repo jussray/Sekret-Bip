@@ -26,3 +26,9 @@ test('keeps retired Vercel build and analytics dependencies out of the release p
   assert.equal(Object.hasOwn(lock.packages[''].dependencies, '@vercel/analytics'), false);
   assert.equal(Object.hasOwn(lock.packages, 'node_modules/@vercel/analytics'), false);
 });
+
+test('documents the canonical API without a public shared bearer', () => {
+  const example = readFileSync(new URL('../.env.example', import.meta.url), 'utf8');
+  assert.match(example, /^EXPO_PUBLIC_BACKEND_URL=https:\/\/api\.sekretbip\.net$/m);
+  assert.doesNotMatch(example, /^EXPO_PUBLIC_BACKEND_TOKEN=/m);
+});

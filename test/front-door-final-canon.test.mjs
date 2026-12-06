@@ -80,7 +80,7 @@ test('the unified family scene paints its own ambient canvas without the rejecte
   assert.doesNotMatch(welcome, /source=\{CANON_FAMILY_POSTER_PREVIEW_IMAGE\}/);
   assert.match(gallery, /testID="family-composition"/);
   assert.match(gallery, /backgroundColor: '#080B1A'/);
-  assert.match(gallery, /source=\{FAMILY_HERO\}/);
+  assert.match(gallery, /source=\{ACTORS\[id\]\}/);
 });
 
 test('one responsive family composition replaces the mobile swipe-only poster on both breakpoints', () => {
