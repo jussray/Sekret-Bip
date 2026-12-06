@@ -4,21 +4,6 @@ on:
   pull_request:
     branches:
       - main
-    paths:
-      - screens/ComfortScreen.tsx
-      - app/(teen)/comfort.tsx
-      - src/motion/comfortMotion.ts
-      - src/utils/api.ts
-      - utils/api.ts
-      - scripts/playwright-executable.mjs
-      - test/comfort-accessibility-motion-contract.test.mjs
-      - test/canonical-comfort-cloud-routes.test.mjs
-      - test/settings-companion-canon.test.mjs
-      - e2e/comfort-boundary.spec.ts
-      - playwright.config.ts
-      - package.json
-      - package-lock.json
-      - .github/workflows/comfort-mode-gate.yml
   workflow_dispatch:
 
 permissions:

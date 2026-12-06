@@ -15,7 +15,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { Audio } from 'expo-av';
+import { playOnce } from '../../../services/audio/audioPlayback';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -43,7 +43,7 @@ const COMPANION_META: Record<string, CompanionMeta> = {
   cloud:   { label: 'Cloud',   accent: '#8ed9e7', emoji: '☁️', avatarId: 'cloud'   },
   night:   { label: 'Night',   accent: '#9a8ee8', emoji: '🌙', avatarId: 'night'   },
   me:      { label: 'Me',      accent: '#b8a9c9', emoji: '🪞', avatarId: null },
-  oracle:  { label: 'Joseema', accent: '#c7b87a', emoji: '🔮', avatarId: null },
+  oracle:  { label: 'Ja', accent: '#c7b87a', emoji: '🔮', avatarId: null },
 };
 
 const AI_COMPANIONS = new Set<SekretCharacterId>(['suhana', 'sy', 'cloud', 'night']);
@@ -108,8 +108,7 @@ export default function EntryDetailRoute() {
         uri = `data:${audio.contentType};base64,${audio.audioBase64}`;
         audioCache.current[key] = uri;
       }
-      const { sound } = await Audio.Sound.createAsync({ uri });
-      await sound.playAsync();
+      await playOnce(uri);
     } finally {
       setVoiceLoading(false);
     }
