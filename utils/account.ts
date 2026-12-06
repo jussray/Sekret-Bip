@@ -1,7 +1,8 @@
 import { getSupabase, TABLES } from './supabase';
+import { clearPrivateLocalState } from './storage';
 
 export type AccountSide = 'teen' | 'guardian';
-export type IdentityContext = 'private_self' | 'trusted_friend' | 'guardian' | 'public_circle' | 'fallback';
+export type IdentityContext = 'private_self' | 'trusted_friend' | 'guardian' | 'public_circle' | 'friends_circle' | 'fallback';
 
 export interface PrivateAccountProfile {
   id: string;
@@ -44,12 +45,20 @@ export function normalizeAnonymousHandle(value: string, fallbackSeed = 'bip'): s
   return cleaned || `secret_${fallbackSeed.slice(0, 8).toLowerCase()}`;
 }
 
-export function profileIdentity(profile: Pick<PrivateAccountProfile, 'first_name' | 'anonymous_handle' | 'avatar_key'> | null | undefined, context: IdentityContext) {
+export function profileIdentity(
+  profile: Pick<PrivateAccountProfile, 'first_name' | 'anonymous_handle' | 'avatar_key'> | null | undefined,
+  context: IdentityContext,
+  allowed = false,
+) {
   const anonymousHandle = profile?.anonymous_handle || 'secret_bip';
   const firstName = profile?.first_name || anonymousHandle;
   const avatarKey = profile?.avatar_key || 'soft';
 
-  if (context === 'private_self' || context === 'trusted_friend' || context === 'guardian') {
+  if (context === 'private_self') {
+    return { label: firstName, avatarKey, isRealIdentity: true };
+  }
+
+  if ((context === 'trusted_friend' || context === 'guardian' || context === 'friends_circle') && allowed) {
     return { label: firstName, avatarKey, isRealIdentity: true };
   }
 
@@ -131,3 +140,15 @@ export async function upsertPrivateProfile(id: string, profile: AccountProfileIn
   if (error) throw error;
   return data as PrivateAccountProfile;
 }
+
+export async function signOutAndClearLocalState(): Promise<void> {
+  const sb = getSupabase();
+  await clearPrivateLocalState();
+  if (sb) {
+    const { error } = await sb.auth.signOut();
+    if (error) throw error;
+  }
+  await clearPrivateLocalState();
+}
+
+export const signOutAccount = signOutAndClearLocalState;

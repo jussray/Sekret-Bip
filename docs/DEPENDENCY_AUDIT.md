@@ -1,50 +1,49 @@
-# Dependency Audit
+# Se'kret Bip — Historical Dependency Audit
 
-This document tracks the version pins for all major dependencies and explains how they are enforced.
+> **Historical snapshot generated 2026-06-08 against the former `jussray/Bip` repository and several pre-consolidation branches.** It is preserved as an audit trail, not current dependency guidance.
 
-## Core Version Pins
+## What this audit found at the time
 
-| Package | Pinned Version | Why pinned |
-|---|---|---|
-| `expo` | `~51.0.28` | Expo SDK 51 — stable release for React Native 0.74 |
-| `react-native` | `0.74.5` | Matches Expo SDK 51 compatibility matrix |
-| `react` | `18.2.0` | Required by RN 0.74 |
-| `expo-router` | `~3.5.23` | File-based routing — tied to SDK 51 |
-| `@supabase/supabase-js` | `2.74.0` | Phase 2 backend — pinned to avoid breaking API changes |
-| `typescript` | `~5.3.3` | Matched to `@types/react` 18.2.x |
-| `eslint` | `^8.57.1` | ESLint 8 — `eslint-config-expo` not yet compatible with ESLint 9 |
-| `wrangler` | `^4.100.0` | Cloudflare Workers deployment |
+The original review identified:
 
-## Audit Commands
+1. unresolved conflict markers in a historical `package.json`;
+2. major-version mismatches across five branches;
+3. disagreement about the Expo SDK target;
+4. branch subsets that would have dropped required dependencies if merged carelessly.
+
+Those findings describe the repository state on 2026-06-08. They must not be repeated as current defects without checking the present `jussray/Sekret-Bip` `main` branch and exact lockfile.
+
+## Current dependency source of truth
+
+Use the current files:
+
+- `package.json`
+- `package-lock.json`
+- `.github/workflows/ci.yml`
+- `.github/workflows/type-check.yml`
+- `.github/workflows/pre-push-checks.yml`
+
+Validate with:
 
 ```bash
-# Check for outdated packages
-npm outdated
-
-# Check for known vulnerabilities
-npm audit
-
-# Full pre-push verification (includes asset and type checks)
+npm ci
+npm run type-check
+npm test
+npm run lint
+npm run verify:bundle
 npm run verify:prepush
 ```
 
-## Update Policy
+GitHub Actions on the exact PR head is the authoritative repository check. A historical branch comparison is not release evidence.
 
-- **Expo SDK upgrades** require a dedicated branch and full QA pass across iOS, Android, and web.
-- **React Native upgrades** must match the Expo SDK compatibility matrix exactly. Do not upgrade RN independently.
-- **Supabase JS upgrades** require testing all Phase 2 data paths (journal, bridge, circle) before merging.
-- **ESLint upgrades** to v9+ are blocked until `eslint-config-expo` publishes a compatible version.
-- **Patch-level upgrades** (`~` range) are low-risk and may be applied in bulk after `npm audit` confirms no vulnerabilities.
+## Historical severity summary
 
-## Adding New Dependencies
+| Status at audit time | Count |
+|---|---:|
+| major mismatch | 5 |
+| minor mismatch | 3 |
+| patch/range mismatch | 6 |
+| only in one branch | 8 |
+| consistent | 7 |
 
-Before adding any new package:
-
-1. Confirm it supports Expo SDK 51 / React Native 0.74.
-2. Check bundle size impact — run `npm run verify:bundle` after installing.
-3. If it requires native modules, confirm it works in Expo Go and in the bare workflow.
-4. Add it to this table with its pin reason.
-
-## Automated Enforcement
-
-`npm run verify:prepush` runs `type-check` and `lint` on every push, catching dependency-related type errors and import issues before they reach main.
+The original detailed matrix is intentionally not treated as a current upgrade plan. New dependency changes require a fresh audit against current `main`, Expo compatibility, native build constraints, and the full test matrix.

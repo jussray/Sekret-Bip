@@ -68,6 +68,10 @@ create table if not exists public.circle_posts (
   circle_tag  text,
   post_mood   text,
   media_kind  text,
+  anonymous_name text,
+  avatar_key text,
+  visibility text not null default 'public_circle' check (visibility in ('public_circle', 'friends_only')),
+  identity_context text not null default 'public_circle' check (identity_context in ('public_circle', 'trusted_friend')),
   created_at  timestamptz   not null default now()
 );
 alter table public.circle_posts enable row level security;
@@ -130,6 +134,7 @@ create table if not exists public.crew_members (
   cadence      text          not null,
   invite_code  text          not null,
   bip_id       text,
+  connection_status text not null default 'pending' check (connection_status in ('pending', 'accepted', 'blocked', 'removed')),
   added_at     timestamptz   not null,
   created_at   timestamptz   not null default now()
 );
@@ -177,3 +182,77 @@ create table if not exists public.room_memory (
 alter table public.room_memory enable row level security;
 create policy "room_memory_self" on public.room_memory
   using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+
+-- Privacy note: accounts has owner-only RLS and no policy that permits querying
+-- profiles by email, first_name, anonymous_handle, or bip_id. Friend discovery
+-- should be implemented through a security-definer invite/QR exchange that
+-- returns only the minimum public Bip ID/handle data needed to create a pending
+-- request; it must never expose real names or emails to global search.
+
+-- ── Parent ↔ Teen linking ──────────────────────────────────────────────────
+-- Parents/guardians cannot search teen profiles by real name or email. A teen
+-- generates an invite/QR code; a guardian can create only a pending request;
+-- the teen must approve before any shared teen content is visible.
+create table if not exists public.parent_teen_invites (
+  id          uuid        primary key default uuid_generate_v4(),
+  teen_id     uuid        not null references auth.users(id) on delete cascade,
+  invite_code text        not null unique,
+  status      text        not null default 'pending' check (status in ('pending', 'approved', 'blocked', 'removed')),
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now(),
+  unique (teen_id, invite_code)
+);
+alter table public.parent_teen_invites enable row level security;
+create policy "parent_teen_invites_teen_self" on public.parent_teen_invites
+  using (auth.uid() = teen_id) with check (auth.uid() = teen_id);
+create policy "parent_teen_invites_guardian_code_lookup" on public.parent_teen_invites
+  for select using (status = 'pending');
+
+create table if not exists public.parent_teen_links (
+  id          uuid        primary key default uuid_generate_v4(),
+  teen_id     uuid        not null references auth.users(id) on delete cascade,
+  guardian_id uuid        not null references auth.users(id) on delete cascade,
+  invite_code text        not null,
+  status      text        not null default 'pending' check (status in ('pending', 'approved', 'blocked', 'removed')),
+  permissions text[]      not null default '{}',
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now(),
+  unique (teen_id, guardian_id)
+);
+alter table public.parent_teen_links enable row level security;
+create policy "parent_teen_links_teen_or_guardian_select" on public.parent_teen_links
+  for select using (auth.uid() = teen_id or auth.uid() = guardian_id);
+create policy "parent_teen_links_guardian_pending_insert" on public.parent_teen_links
+  for insert with check (auth.uid() = guardian_id and status = 'pending' and permissions = '{}');
+create policy "parent_teen_links_teen_controls_status" on public.parent_teen_links
+  for update using (auth.uid() = teen_id) with check (auth.uid() = teen_id);
+
+create table if not exists public.teen_guardian_shares (
+  id          uuid        primary key default uuid_generate_v4(),
+  teen_id     uuid        not null references auth.users(id) on delete cascade,
+  link_id     uuid        not null references public.parent_teen_links(id) on delete cascade,
+  share_kind  text        not null check (share_kind in ('mood_summary','journal_entry','voice_summary','safety_alert','streaks_rewards')),
+  source_id   text,
+  summary     text        not null,
+  created_at  timestamptz not null default now()
+);
+alter table public.teen_guardian_shares enable row level security;
+create policy "teen_guardian_shares_teen_insert" on public.teen_guardian_shares
+  for insert with check (
+    auth.uid() = teen_id and exists (
+      select 1 from public.parent_teen_links l
+      where l.id = link_id and l.teen_id = teen_id and l.status = 'approved' and share_kind = any(l.permissions)
+    )
+  );
+create policy "teen_guardian_shares_linked_guardian_select" on public.teen_guardian_shares
+  for select using (
+    auth.uid() = teen_id or exists (
+      select 1 from public.parent_teen_links l
+      where l.id = link_id
+        and l.teen_id = teen_guardian_shares.teen_id
+        and l.guardian_id = auth.uid()
+        and l.status = 'approved'
+        and teen_guardian_shares.share_kind = any(l.permissions)
+    )
+  );
