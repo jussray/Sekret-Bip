@@ -229,7 +229,7 @@ export function buildTestLedger({runtimeState = null,
       provider: 'github-check-runs',
       exactRef: 'commit-sha',
       dedupe: 'latest-by-app-and-name',
-      includesAllDiscoveredChecks: snapshotComplete,
+      includesAllDiscoveredChecks: snapshotComplete === true,
       excludesObserverCheck: true,
     },
     runner: {
@@ -244,6 +244,9 @@ export function buildTestLedger({runtimeState = null,
 }
 
 export function assertLedgerMergeReady(ledger, outputPath = 'artifacts/control-room-test-ledger.json') {
+  if (ledger?.source?.includesAllDiscoveredChecks !== true) {
+    throw new Error(`Exact-head check snapshot is incomplete. Evidence: ${outputPath}`);
+  }
   const counts = ledger?.aggregate?.counts;
   if (!counts || counts.total === 0) {
     throw new Error(`No exact-head checks were discovered. Evidence: ${outputPath}`);
@@ -412,6 +415,9 @@ export async function reconcileGithubActionsCheckRuns(checkRuns, {repository, to
   }));
 }
 
+// GitHub check runs can arrive while pages are being read. Re-enumerate the
+// complete set when an offset-based page boundary moves; never dedupe away
+// missing runs or treat an incomplete snapshot as a passing observation.
 const CHECK_SNAPSHOT_RETRY_DELAYS_MS = [250, 500];
 
 export class CheckSnapshotUnstableError extends Error {
@@ -518,7 +524,7 @@ export async function observeExactHeadChecks(env = process.env, {
       writeLedgerImpl(outputPath, buildTestLedger({runtimeState, repository, sha, branch, runId, checks,
         observerState, snapshotComplete: false, observedAt: new Date(now())}));
       if (!(error instanceof CheckSnapshotUnstableError)) throw error;
-      console.warn('CONTROL_ROOM_LEDGER_SNAPSHOT_UNSTABLE');
+      console.warn('CONTROL_ROOM_CHECK_SNAPSHOT_UNSTABLE');
       await sleepImpl(pollMs);
       continue;
     }
@@ -544,7 +550,7 @@ export async function observeExactHeadChecks(env = process.env, {
     await sleepImpl(pollMs);
   }
 
-  const ledger = buildTestLedger({runtimeState, 
+  const ledger = buildTestLedger({runtimeState,
     repository,
     sha,
     branch,

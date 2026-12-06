@@ -12,9 +12,11 @@ permissions:
 
 # Serialize container-heavy fresh replays across PRs so public GHCR pulls do not
 # stampede the same Supabase images from multiple hosted runners at once.
+# Keep queued exact-head witnesses instead of replacing the single pending run.
 concurrency:
   group: supabase-fresh-replay-${{ github.repository }}
   cancel-in-progress: false
+  queue: max
 
 env:
   EXPECTED_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}

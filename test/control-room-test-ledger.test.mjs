@@ -678,3 +678,57 @@ test('non-retryable snapshot failure also overwrites previous evidence before pr
   assert.equal(receipts.at(-1).aggregate.state, 'unknown');
   assert.equal(receipts.at(-1).source.includesAllDiscoveredChecks, false);
 });
+
+test('enumerates a complete provider snapshot and refuses incomplete, duplicate or malformed pages', async () => {
+  const args = {repository: 'jussray/Sekret-Bip', sha: SHA, token: 'synthetic', sleepImpl: async () => {}};
+  const row = (id) => ({id});
+  assert.deepEqual(await fetchAllCheckRuns({...args, getJson: async () => ({
+    total_count: 2, check_runs: [row(1), row(2)],
+  })}), [row(1), row(2)]);
+  await assert.rejects(fetchAllCheckRuns({...args, getJson: async () => ({
+    total_count: 2, check_runs: [row(1)],
+  })}), CheckSnapshotUnstableError);
+  await assert.rejects(fetchAllCheckRuns({...args, getJson: async () => ({
+    total_count: 2, check_runs: [row(1), row(1)],
+  })}), /duplicate IDs/);
+  await assert.rejects(fetchAllCheckRuns({...args, getJson: async () => ({
+    check_runs: [],
+  })}), /invalid or incomplete shape/);
+});
+
+test('re-enumerates moving page boundaries rather than deduplicating partial proof', async () => {
+  const row = (id) => ({id});
+  const firstPage = Array.from({length: 100}, (_, i) => row(i + 1));
+  let calls = 0;
+  const result = await fetchAllCheckRuns({
+    repository: 'jussray/Sekret-Bip', sha: SHA, token: 'synthetic',
+    sleepImpl: async () => {},
+    getJson: async (url) => {
+      calls += 1;
+      if (calls === 1) return {total_count: 101, check_runs: firstPage};
+      if (calls === 2) return {total_count: 102, check_runs: [row(100), row(101)]};
+      if (url.searchParams.get('page') === '1') return {total_count: 101, check_runs: firstPage};
+      return {total_count: 101, check_runs: [row(101)]};
+    },
+  });
+  assert.equal(calls, 4);
+  assert.equal(result.length, 101);
+  assert.equal(new Set(result.map((item) => item.id)).size, 101);
+});
+
+test('incomplete provider snapshots cannot satisfy ledger acceptance even with stale green checks', () => {
+  const ledger = buildTestLedger({
+    repository: 'jussray/Sekret-Bip', sha: SHA, branch: 'main', runId: 'synthetic',
+    checks: selectLatestChecks([check()], SHA),
+    observerState: 'stable', snapshotComplete: false,
+  });
+  assert.equal(ledger.source.includesAllDiscoveredChecks, false);
+  assert.throws(() => assertLedgerMergeReady(ledger), /snapshot is incomplete/);
+});
+
+test('snapshot retry uses a fixed privacy-safe event code', async () => {
+  const { readFileSync } = await import('node:fs');
+  const source = readFileSync(new URL('../scripts/control-room-test-ledger.mjs', import.meta.url), 'utf8');
+  assert.match(source, /console\.warn\('CONTROL_ROOM_CHECK_SNAPSHOT_UNSTABLE'\)/);
+  assert.doesNotMatch(source, /console\.warn\('Check-run snapshot unstable/);
+});
