@@ -85,6 +85,9 @@ test('reconciles a stale running GitHub Actions check from the completed Actions
     fetchJob: async (jobId) => {
       assert.equal(jobId, '119893375614');
       return {
+        id: 119893375614,
+        head_sha: SHA,
+        check_run_url: 'https://api.github.com/repos/jussray/Sekret-Bip/check-runs/119893375614',
         status: 'completed',
         conclusion: 'success',
         completed_at: '2026-10-22T14:58:05Z',
@@ -96,6 +99,31 @@ test('reconciles a stale running GitHub Actions check from the completed Actions
   assert.equal(reconciled[0].completed_at, '2026-10-22T14:58:05Z');
   assert.equal(reconciled[0]._reconciledFromActionsJob, true);
   assert.equal(mapCheckState(reconciled[0]), 'passed');
+});
+
+test('keeps a pending check when a completed Actions job has the wrong identity', async () => {
+  const stale = check({
+    id: 991, status: 'in_progress', conclusion: null,
+    details_url: 'https://github.com/jussray/Sekret-Bip/actions/runs/123/job/456',
+  });
+  const exact = {
+    id: 456, head_sha: SHA, status: 'completed', conclusion: 'success',
+    check_run_url: 'https://api.github.com/repos/jussray/Sekret-Bip/check-runs/991',
+  };
+  for (const mismatch of [
+    { id: 457 },
+    { head_sha: 'a'.repeat(40) },
+    { head_sha: undefined },
+    { check_run_url: exact.check_run_url.replace('/991', '/992') },
+    { check_run_url: exact.check_run_url.replace('jussray/Sekret-Bip', 'example/other') },
+  ]) {
+    const [observed] = await reconcileGithubActionsCheckRuns([stale], {
+      repository: 'jussray/Sekret-Bip', token: 'synthetic',
+      fetchJob: async () => ({...exact, ...mismatch}),
+    });
+    assert.equal(observed, stale);
+    assert.equal(mapCheckState(observed), 'running');
+  }
 });
 
 test('reconciliation fails closed when Actions job state is unavailable or still running', async () => {

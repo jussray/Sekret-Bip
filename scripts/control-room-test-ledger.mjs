@@ -399,6 +399,13 @@ export async function reconcileGithubActionsCheckRuns(checkRuns, {repository, to
     try {
       const job = await lookup(jobId);
       if (clean(job?.status) !== 'completed') return run;
+      // A completed Actions job is corroboration only for its own check and commit.
+      const head = normalizeSha(run?.head_sha);
+      const checkId = String(run?.id ?? '');
+      const expectedCheck = `https://api.github.com/repos/${owner}/${repo}/check-runs/${checkId}`;
+      if (!head || !/^\d+$/u.test(checkId) || String(job?.id ?? '') !== jobId ||
+          normalizeSha(job?.head_sha) !== head ||
+          clean(job?.check_run_url).toLowerCase() !== expectedCheck.toLowerCase()) return run;
       const conclusion = clean(job?.conclusion);
       if (!conclusion) return run;
       return {
