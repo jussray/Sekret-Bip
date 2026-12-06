@@ -105,3 +105,43 @@ test('runtime witness rejects the prior 35-record snapshot even when marked heal
     assert.equal(evaluated.checks[field], false, field);
   }
 });
+
+test('provider-controlled extensions and malformed fields never enter health receipts', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sekret-health-projection-'));
+  const evidencePath = path.join(root, 'witness.json');
+  const payload = healthyPayload();
+  payload.schemaWitness.unexpected = 'fixture-private-text';
+  payload.contracts[0].unexpected = 'fixture-private-text';
+  payload.schemaWitness.historySha256 = 'fixture-private-text';
+  payload.contracts[0].appliedAt = 'fixture-private-text';
+  await assert.rejects(verifySupabaseRuntimeContractHealth({
+    url: 'https://example.invalid/runtime-contract-health', evidencePath,
+    fetchImpl: async () => new Response(JSON.stringify(payload), { status: 200 }),
+  }), /SUPABASE_RUNTIME_SCHEMA_WITNESS_DRIFT/);
+  const raw = fs.readFileSync(evidencePath, 'utf8');
+  const evidence = JSON.parse(raw);
+  assert.doesNotMatch(raw, /fixture-private-text/);
+  assert.equal(evidence.witness.historySha256, null);
+  assert.equal(evidence.contracts[0].appliedAt, null);
+  assert.equal(evidence.verified, false);
+});
+
+test('health cannot pass with an absent, duplicate or inconsistent required contract', () => {
+  for (const rows of [[], [{contractKey:'unknown'}], [...healthyPayload().contracts, ...healthyPayload().contracts], [{...healthyPayload().contracts[0], actualVersion: null}]]) {
+    assert.equal(evaluateRuntimeContractHealth(healthyPayload({contracts:rows})).verified, false);
+  }
+});
+
+test('request and JSON failures retain only fixed error codes', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sekret-health-errors-'));
+  const evidencePath = path.join(root, 'witness.json');
+  for (const [fetchImpl, code] of [
+    [async () => { throw new Error('fixture-private-text'); }, 'SUPABASE_RUNTIME_HEALTH_REQUEST_FAILED'],
+    [async () => ({status:200, json:async()=>{throw new Error('fixture-private-text');}}), 'SUPABASE_RUNTIME_HEALTH_INVALID_JSON'],
+  ]) {
+    await assert.rejects(verifySupabaseRuntimeContractHealth({url:'https://example.invalid/runtime-contract-health',evidencePath,fetchImpl}), new RegExp(code));
+    const raw = fs.readFileSync(evidencePath, 'utf8');
+    assert.doesNotMatch(raw, /fixture-private-text/);
+    assert.equal(JSON.parse(raw).error, code);
+  }
+});

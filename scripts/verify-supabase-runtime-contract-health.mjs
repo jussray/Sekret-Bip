@@ -31,8 +31,50 @@ function clean(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
-function errorMessage(error) {
-  return error instanceof Error ? error.message : String(error);
+// Record only the expected protocol shape, never arbitrary provider text.
+const CONTRACT_KEY = 'consent_deletion_runtime_truth';
+const CONTRACT_VERSION = '20260715060000';
+const version = value => typeof value === 'string' && /^\d{14}$/.test(value) ? value : null;
+const digest = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value) ? value : null;
+const extensionVersion = value => typeof value === 'string' && /^\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(value) ? value : null;
+const count = value => Number.isSafeInteger(value) && value >= 0 ? value : null;
+const bool = value => typeof value === 'boolean' ? value : null;
+const timestamp = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/.test(value) ? value : null;
+
+function projectWitness(raw) {
+  return {
+    contractVersion: version(raw.contractVersion),
+    authorityFloorVersion: version(raw.authorityFloorVersion),
+    expectedHistorySha256: digest(raw.expectedHistorySha256),
+    historySha256: digest(raw.historySha256),
+    expectedLiveMaxVersion: version(raw.expectedLiveMaxVersion),
+    liveMaxVersion: version(raw.liveMaxVersion),
+    expectedHistoryCount: count(raw.expectedHistoryCount),
+    historyCount: count(raw.historyCount),
+    expectedPgjwtInstalled: bool(raw.expectedPgjwtInstalled),
+    pgjwtInstalled: bool(raw.pgjwtInstalled),
+    expectedPgjwtVersion: extensionVersion(raw.expectedPgjwtVersion),
+    pgjwtVersion: extensionVersion(raw.pgjwtVersion),
+    verified: bool(raw.verified),
+  };
+}
+
+function projectContracts(rows, includeAppliedAt) {
+  if (!Array.isArray(rows)) return null;
+  return rows.filter(row => row?.contractKey === CONTRACT_KEY).slice(0, 1).map(row => ({
+    contractKey: CONTRACT_KEY,
+    expectedVersion: version(row.expectedVersion),
+    actualVersion: version(row.actualVersion),
+    ...(includeAppliedAt ? { appliedAt: timestamp(row.appliedAt) } : {}),
+  }));
+}
+
+function fixedFailureCode(error) {
+  const message = error instanceof Error ? error.message : '';
+  for (const code of ['SUPABASE_RUNTIME_HEALTH_REQUEST_FAILED', 'SUPABASE_RUNTIME_HEALTH_INVALID_JSON', 'SUPABASE_RUNTIME_SCHEMA_WITNESS_DRIFT']) {
+    if (message === code || message.startsWith(code + ':')) return code;
+  }
+  return 'SUPABASE_RUNTIME_HEALTH_FAILED';
 }
 
 async function writeEvidence(filePath, evidence) {
@@ -41,7 +83,9 @@ async function writeEvidence(filePath, evidence) {
 }
 
 export function evaluateRuntimeContractHealth(payload) {
-  const witness = payload?.schemaWitness ?? {};
+  const witness = projectWitness(payload?.schemaWitness ?? {});
+  const contracts = projectContracts(payload?.contracts, true);
+  const missing = projectContracts(payload?.missing, false);
   const checks = {
     healthy: payload?.healthy === true,
     contractVersion: witness.contractVersion === RUNTIME_SCHEMA_WITNESS.contractVersion,
@@ -50,22 +94,25 @@ export function evaluateRuntimeContractHealth(payload) {
     historySha256: witness.historySha256 === RUNTIME_SCHEMA_WITNESS.expectedHistorySha256,
     expectedLiveMaxVersion: witness.expectedLiveMaxVersion === RUNTIME_SCHEMA_WITNESS.expectedLiveMaxVersion,
     liveMaxVersion: witness.liveMaxVersion === RUNTIME_SCHEMA_WITNESS.expectedLiveMaxVersion,
-    expectedHistoryCount: Number(witness.expectedHistoryCount) === RUNTIME_SCHEMA_WITNESS.expectedHistoryCount,
-    historyCount: Number(witness.historyCount) === RUNTIME_SCHEMA_WITNESS.expectedHistoryCount,
+    expectedHistoryCount: witness.expectedHistoryCount === RUNTIME_SCHEMA_WITNESS.expectedHistoryCount,
+    historyCount: witness.historyCount === RUNTIME_SCHEMA_WITNESS.expectedHistoryCount,
     expectedPgjwtInstalled: witness.expectedPgjwtInstalled === RUNTIME_SCHEMA_WITNESS.expectedPgjwtInstalled,
     pgjwtInstalled: witness.pgjwtInstalled === RUNTIME_SCHEMA_WITNESS.expectedPgjwtInstalled,
     expectedPgjwtVersion: witness.expectedPgjwtVersion === RUNTIME_SCHEMA_WITNESS.expectedPgjwtVersion,
     pgjwtVersion: witness.pgjwtVersion === RUNTIME_SCHEMA_WITNESS.expectedPgjwtVersion,
     schemaVerified: witness.verified === true,
     noMissingContracts: Array.isArray(payload?.missing) && payload.missing.length === 0,
+    requiredContract: Array.isArray(payload?.contracts) && payload.contracts.length === 1
+      && contracts?.length === 1 && contracts[0].expectedVersion === CONTRACT_VERSION
+      && contracts[0].actualVersion === CONTRACT_VERSION,
   };
 
   return {
     verified: Object.values(checks).every(Boolean),
     checks,
     witness,
-    contracts: Array.isArray(payload?.contracts) ? payload.contracts : [],
-    missing: Array.isArray(payload?.missing) ? payload.missing : null,
+    contracts: contracts ?? [],
+    missing,
   };
 }
 
@@ -97,10 +144,10 @@ export async function verifySupabaseRuntimeContractHealth(options = {}) {
     evidence.httpStatus = response.status;
   } catch (error) {
     evidence.status = 'request-failed';
-    evidence.error = errorMessage(error);
+    evidence.error = 'SUPABASE_RUNTIME_HEALTH_REQUEST_FAILED';
     evidence.checkedAt = new Date().toISOString();
     await writeEvidence(evidencePath, evidence);
-    throw new Error(`SUPABASE_RUNTIME_HEALTH_REQUEST_FAILED: ${errorMessage(error)}`);
+    throw new Error('SUPABASE_RUNTIME_HEALTH_REQUEST_FAILED');
   }
 
   let payload;
@@ -108,7 +155,7 @@ export async function verifySupabaseRuntimeContractHealth(options = {}) {
     payload = await response.json();
   } catch (error) {
     evidence.status = 'invalid-json';
-    evidence.error = errorMessage(error);
+    evidence.error = 'SUPABASE_RUNTIME_HEALTH_INVALID_JSON';
     evidence.checkedAt = new Date().toISOString();
     await writeEvidence(evidencePath, evidence);
     throw new Error('SUPABASE_RUNTIME_HEALTH_INVALID_JSON');
@@ -138,13 +185,13 @@ export async function verifySupabaseRuntimeContractHealth(options = {}) {
 }
 
 async function main() {
-  const evidence = await verifySupabaseRuntimeContractHealth();
-  console.log(JSON.stringify(evidence, null, 2));
+  await verifySupabaseRuntimeContractHealth();
+  console.log('SUPABASE_RUNTIME_HEALTH_VERIFIED');
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   main().catch((error) => {
-    console.error(errorMessage(error));
+    console.error(fixedFailureCode(error));
     process.exitCode = 1;
   });
 }
