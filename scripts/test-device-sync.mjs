@@ -1,91 +1,136 @@
-/**
- * Contract tests for the PR #114 account gate + privacy-first sync features.
- * Adapted for main's Expo Router + src/ architecture.
- * Run with: npm run test:device-sync
- */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 
 const read = (path) => readFileSync(path, 'utf8');
-const exists = (path) => existsSync(path);
 
-test('account gate infrastructure exists in Expo Router layout', () => {
+test('root router protects authenticated areas through centralized route access', () => {
   const layout = read('app/_layout.tsx');
-  assert.match(layout, /getAuthenticatedProfile/, 'root layout must import getAuthenticatedProfile');
-  assert.match(layout, /profile-setup/, 'root layout must redirect to profile-setup when profile absent');
-  assert.match(layout, /signOutAndClearLocalState/, 'root layout must call sign-out cleaner on session end');
+  const verificationContext = read('src/context/VerificationContext.tsx');
+  const routeAccess = read('src/services/routeAccess.ts');
+
+  assert.match(
+    verificationContext,
+    /auth\.getSession\(\)/,
+    'verification context should resolve the current Supabase session',
+  );
+  assert.match(
+    verificationContext,
+    /onAuthStateChange/,
+    'verification context should react to authentication session changes',
+  );
+  assert.match(verificationContext, /!session\.user\.is_anonymous/, 'anonymous sessions must not count as permanent accounts');
+  assert.match(layout, /isAuthResolved/, 'root layout should wait for auth hydration');
+  assert.match(layout, /isAuthenticated/, 'root layout should enforce the resolved auth session');
+  assert.match(layout, /onAuthStateChange/, 'root layout should react to sign-out for cache cleanup');
+  assert.match(layout, /router\.replace\('\/\(auth\)\/login'\)/, 'signed-out users should be sent to login');
+  assert.match(layout, /decideRouteAccess/, 'root layout should delegate route policy centrally');
+  assert.match(layout, /router\.replace\(decision\.redirectTo\)/, 'denied routes should use the centralized redirect');
+
+  assert.match(routeAccess, /area === '\(parent\)'/);
+  assert.match(routeAccess, /!isGuardianVerified\(options\.verificationState\)/);
+  assert.match(routeAccess, /redirectTo: '\/\(auth\)\/guardian-verification'/);
+  assert.match(routeAccess, /area === '\(parent\)'[\s\S]*redirectTo: '\/\(teen\)\/room'/s);
+  assert.match(routeAccess, /verification_required/);
+  assert.match(routeAccess, /guardian_verification_required/);
+  assert.match(routeAccess, /manual_review/);
+  assert.match(routeAccess, /suspended/);
 });
 
-test('account profile utilities are present', () => {
-  assert.ok(exists('src/utils/account.ts'), 'src/utils/account.ts must exist');
-  const account = read('src/utils/account.ts');
-  assert.match(account, /generateBipId/, 'must export generateBipId');
-  assert.match(account, /normalizeAnonymousHandle/, 'must export normalizeAnonymousHandle');
-  assert.match(account, /profileIdentity/, 'must export profileIdentity');
-  assert.match(account, /signOutAndClearLocalState/, 'must export signOutAndClearLocalState');
-  assert.match(account, /upsertPrivateProfile/, 'must export upsertPrivateProfile');
-  assert.match(account, /getAuthenticatedProfile/, 'must export getAuthenticatedProfile');
+test('restored-session routing uses the authoritative profile and consent bootstrap', () => {
+  const index = read('app/index.tsx');
+  const bootstrap = read('src/services/auth/postAuthBootstrap.ts');
+  const profile = read('src/features/identity/accountProfile.ts');
+
+  assert.match(index, /const result = await bootstrapModule\.fetchPostAuthBootstrap\(buildSide\)/);
+  assert.match(index, /setAccountProfile\(result\.profile\)/);
+  assert.match(index, /setRequiredConsentsComplete\(result\.requiredConsentsComplete\)/);
+  assert.match(index, /accountProfile\?\.accountSide \?\? buildSide \?\? userSide/);
+  assert.match(index, /setUserSide\(result\.accountSide\)/);
+  assert.match(index, /accountProfile\?\.onboardingComplete/);
+  assert.doesNotMatch(index, /AsyncStorage/);
+
+  assert.match(bootstrap, /await hydrateAccountProfileForRouting\(requestedSide\)/);
+  assert.match(bootstrap, /return await hydrateAccountProfile\(preferredSide\)/);
+  assert.match(bootstrap, /const accountSide = profile\?\.accountSide \?\? requestedSide/);
+  assert.match(bootstrap, /await consentService\.load\(user\.id\)/);
+  assert.match(profile, /\.from\('app_profiles'\)/);
+  assert.match(profile, /const remote = await loadServerAccountProfile\(\)/);
+  assert.match(profile, /await cacheAccountProfile\(remote\)/);
+  assert.match(profile, /if \(local\?\.onboardingComplete\)[\s\S]*return saveAccountProfile\(/s);
 });
 
-test('profileIdentity respects context boundaries', () => {
-  const account = read('src/utils/account.ts');
-  assert.match(account, /public_circle[\s\S]*anonymousHandle/, 'public_circle context must resolve to anonymous handle');
-  assert.match(account, /trusted_friend[\s\S]*firstName/, 'trusted_friend context may resolve to first name');
-  assert.match(account, /private_self[\s\S]*firstName/, 'private_self context resolves to first name');
+test('teen and parent bottom navigation each preserve their five primary jobs', () => {
+  const expectations = [
+    {
+      path: 'app/(teen)/_layout.tsx',
+      order: ['name="room"', 'name="pages"', 'name="calm"', 'name="circle"', 'name="more"'],
+      label: 'Room, Pages, Calm, Circle, More',
+    },
+    {
+      path: 'app/(parent)/_layout.tsx',
+      order: ['name="room"', 'name="bridge"', 'name="pages"', 'name="circle"', 'name="more"'],
+      label: 'Room, Bridge, Pages, Circle, More',
+    },
+  ];
+
+  for (const { path, order, label } of expectations) {
+    const layout = read(path);
+    let previous = -1;
+    for (const marker of order) {
+      const position = layout.indexOf(marker);
+      assert.notEqual(position, -1, `${path} must include ${marker}`);
+      assert.ok(position > previous, `${path} must order tabs ${label}`);
+      previous = position;
+    }
+  }
 });
 
-test('parent/guardian linking utilities are present', () => {
-  assert.ok(exists('src/utils/parentLinks.ts'), 'src/utils/parentLinks.ts must exist');
-  const links = read('src/utils/parentLinks.ts');
-  assert.match(links, /generateTeenGuardianInviteCode/, 'must export invite code generator');
-  assert.match(links, /requestGuardianLinkByCode/, 'must export guardian link request');
-  assert.match(links, /canGuardianAccessSharedContent/, 'must export permission-scoped access check');
-  assert.match(links, /status === 'approved' \? permissions : \[\]/, 'blocked/removed links must clear permissions');
+test('privacy-relevant schema is defined in migrations and can be safely rerun', () => {
+  // supabase/migrations/ is the single source of truth for schema (db/schema.sql
+  // was retired — it had drifted from the real, currently-used design: dead
+  // accounts/parent_teen_invites/parent_teen_links/teen_guardian_shares tables
+  // that no app code ever read, superseded by parent_links + account_verification).
+  const init = read('supabase/migrations/0001_init.sql');
+  const consent = read('supabase/migrations/20260628_consent_visibility.sql');
+  const crewColumns = read('supabase/migrations/20260702060000_crew_members_bip_id.sql');
+  const profile = read('supabase/migrations/20260711190000_account_profile_source_of_truth.sql');
+
+  assert.match(init, /create table if not exists public\.mood_history/);
+  assert.match(init, /create table if not exists public\.journal_entries/);
+  assert.match(init, /create table if not exists public\.crew_members/);
+  assert.match(init, /primary key \(user_id, id\)/, 'client-generated ids must be scoped per user, not global');
+  assert.match(init, /drop policy if exists/, 'RLS policies must be re-creatable so the migration is safe to rerun');
+
+  assert.match(consent, /ADD COLUMN IF NOT EXISTS visibility/);
+  assert.match(consent, /journal_entries_visibility_check/);
+
+  assert.match(crewColumns, /add column if not exists bip_id/);
+  assert.match(crewColumns, /add column if not exists connection_status/);
+
+  assert.match(profile, /add column if not exists account_side text/);
+  assert.match(profile, /create or replace function public\.upsert_own_bip_profile/);
+  assert.match(profile, /create or replace function public\.submit_guardian_verification/);
+  assert.match(profile, /revoke all on table public\.app_profiles from anon/);
 });
 
-test('private account schema separates real identity from public Bip identity', () => {
-  const schema = read('db/schema.sql');
-  assert.match(schema, /create table if not exists public\.accounts/);
-  assert.match(schema, /id\s+uuid\s+primary key references auth\.users\(id\)/);
-  assert.match(schema, /email\s+text\s+not null/);
-  assert.match(schema, /first_name\s+text\s+not null/);
-  assert.match(schema, /anonymous_handle\s+text\s+not null/);
-  assert.match(schema, /bip_id\s+text\s+not null unique/);
-  assert.match(schema, /for select using \(auth\.uid\(\) = id\)/, 'accounts select must be owner-only');
+test('legacy API imports resolve to the canonical src implementation', () => {
+  const bridge = read('utils/api.ts');
+  const canonical = read('src/utils/api.ts');
+  assert.match(bridge, /export \* from '\.\.\/src\/utils\/api'/);
+  for (const name of ['fetchSekretReply', 'fetchSekretVoice', 'fetchSekretTranscribe']) {
+    assert.match(canonical, new RegExp(`export async function ${name}`));
+  }
 });
 
-test('Supabase TABLES includes account + parent-teen tables', () => {
-  const sb = read('src/utils/supabase.ts');
-  assert.match(sb, /accounts:\s*'accounts'/, 'TABLES must include accounts');
-  assert.match(sb, /parentTeenInvites:\s*'parent_teen_invites'/, 'TABLES must include parentTeenInvites');
-  assert.match(sb, /parentTeenLinks:\s*'parent_teen_links'/, 'TABLES must include parentTeenLinks');
-  assert.match(sb, /teenGuardianShares:\s*'teen_guardian_shares'/, 'TABLES must include teenGuardianShares');
-});
-
-test('storage layer clears private state on sign-out', () => {
-  const storage = read('src/utils/storage.ts');
-  assert.match(storage, /clearPrivateLocalState/, 'must export clearPrivateLocalState');
-  assert.match(storage, /accountProfile/, 'accountProfile must be in private clear set');
-  assert.match(storage, /parentTeenLinks/, 'parentTeenLinks must be in private clear set');
-  assert.match(storage, /teenGuardianShares/, 'teenGuardianShares must be in private clear set');
-});
-
-test('profile-setup screen exists in auth route group', () => {
-  assert.ok(exists('app/(auth)/profile-setup.tsx'), 'app/(auth)/profile-setup.tsx must exist');
-  const setup = read('app/(auth)/profile-setup.tsx');
-  assert.match(setup, /upsertPrivateProfile/, 'profile setup must call upsertPrivateProfile');
-  assert.match(setup, /teen[\s\S]*guardian/, 'profile setup must offer side selection');
-  assert.match(setup, /Bip ID preview/, 'profile setup must show Bip ID preview');
-});
-
-test('parent teen linking is invite-only and permission scoped', () => {
-  const schema = read('db/schema.sql');
-  const parentLinks = read('src/utils/parentLinks.ts');
-  assert.match(parentLinks, /status:\s*'pending'/, 'guardian request must start pending');
-  assert.match(parentLinks, /canGuardianAccessSharedContent[\s\S]*status === 'approved'[\s\S]*permissions\.includes/, 'guardian access requires approved link + explicit permission');
-  assert.match(schema, /parent_teen_links/, 'schema must have parent_teen_links table');
-  assert.match(schema, /teen_guardian_shares/, 'schema must have teen_guardian_shares table');
-  assert.match(schema, /teen_guardian_shares_linked_guardian_select/, 'RLS must scope guardian reads');
-  assert.doesNotMatch(parentLinks, /crew/i, 'parent-teen permissions must not reuse Bip Crew logic');
+test('signup and guardian onboarding do not restore the retired account port', () => {
+  const signup = read('app/(auth)/signup.tsx');
+  assert.match(signup, /await fetchPostAuthBootstrap\(preferredSide\)/);
+  assert.doesNotMatch(signup, /profile-setup/);
+  const guardianOnboarding = read('app/(onboarding)/parent-link.tsx');
+  assert.match(guardianOnboarding, /await redeemInviteCodeResult\(normalized\)/);
+  const retiredTables = /\b(?:parent_teen_invites|parent_teen_links|teen_guardian_shares)\b/;
+  for (const path of ['src/features/identity/accountProfile.ts', 'app/(onboarding)/parent-link.tsx', 'app/(auth)/parent-link-verify.tsx']) {
+    assert.doesNotMatch(read(path), retiredTables, path);
+  }
 });
