@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
+import { isMatchingPasswordGrant } from '../scripts/live-auth-provider-proof.mjs';
 
 const root = process.cwd();
 const specPath = path.join(root, 'e2e/live-onboarding-email.spec.ts');
@@ -214,6 +215,17 @@ test('PR live signup readiness fails closed until an isolated exact-head Pages p
   assert.match(workflow, /releaseMarkerEnvironment/);
   assert.match(workflow, /providerState/);
   assert.match(workflow, /liveWriteAuthorized/);
+  assert.match(workflow, /PR_HEAD_REF:/);
+  assert.match(workflow, /PAGES_PROJECT: sekret-bip/);
+  assert.match(workflow, /branchAliasCandidates/);
+  assert.match(workflow, /slug\.slice\(0, 28\)/);
+  assert.match(workflow, /probeExactBranchAlias/);
+  assert.match(workflow, /body\?\.commitSha === expected/);
+  assert.match(workflow, /body\?\.environment === 'preview'/);
+  assert.match(workflow, /body\?\.branch === headRef/);
+  assert.match(workflow, /branch-alias-exact-release-marker/);
+  assert.match(workflow, /Date\.now\(\) \+ 600_000/);
+  assert.match(workflow, /setTimeout\(resolve, 10_000\)/);
   assert.match(workflow, /CONFIRM_LIVE_WRITE: \$\{\{ inputs\.confirm_live_write \|\| false \}\}/);
   assert.doesNotMatch(workflow, /releaseMarkerCommitSha/);
   assert.doesNotMatch(workflow, /fix-production-signup-age-co\.sekret-bip\.pages\.dev/);
@@ -346,4 +358,44 @@ test('negative auth proof is account-write gated and requires provider email_not
   assert.match(step, /if: steps\.opt_in\.outputs\.enabled == 'true'/);
   assert.match(step, /LIVE_ONBOARDING_PHASE: unverified/);
   assert.doesNotMatch(step, /SUPABASE_SERVICE_ROLE_KEY|sb_secret_|service_role/);
+});
+
+
+test('returning sign-in requires a matching provider password grant before navigation proof', () => {
+  const source = readText(specPath);
+  const helper = source.slice(source.indexOf('async function signInTeen('), source.indexOf('\ntest.describe('));
+  assert.match(helper, /page\.waitForResponse\(/);
+  assert.match(helper, /grant_type/);
+  assert.match(helper, /isMatchingPasswordGrant\(response\.status\(\), providerBody, liveEmail\)/);
+  assert.ok(helper.indexOf('isMatchingPasswordGrant(response.status()') < helper.indexOf('not.toHaveURL'));
+  assert.doesNotMatch(helper, /attachPageState\([^\n]*providerBody/);
+});
+
+test("accepts a successful grant for the controlled identity", () => {
+  assert.equal(isMatchingPasswordGrant(200, {"access_token":"synthetic-only","user":{"id":"fixture-id","email":"fixture@example.test"}}, "fixture@example.test"), true);
+});
+test("rejects a denied grant", () => {
+  assert.equal(isMatchingPasswordGrant(401, {"access_token":"synthetic-only","user":{"id":"fixture-id","email":"fixture@example.test"}}, "fixture@example.test"), false);
+});
+test("rejects redirect-only or malformed responses", () => {
+  assert.equal(isMatchingPasswordGrant(200, {}, "fixture@example.test"), false);
+});
+test("rejects a different account", () => {
+  assert.equal(isMatchingPasswordGrant(200, {"access_token":"synthetic-only","user":{"id":"fixture-id","email":"other@example.test"}}, "fixture@example.test"), false);
+});
+test("rejects a missing access token", () => {
+  assert.equal(isMatchingPasswordGrant(200, {"user":{"id":"fixture-id","email":"fixture@example.test"}}, "fixture@example.test"), false);
+});
+test("rejects an anonymous identity", () => {
+  assert.equal(isMatchingPasswordGrant(200, {"access_token":"synthetic-only","user":{"id":"fixture-id","email":"fixture@example.test","is_anonymous":true}}, "fixture@example.test"), false);
+});
+test("rejects a missing fixture identity", () => {
+  assert.equal(isMatchingPasswordGrant(200, {"access_token":"synthetic-only","user":{"id":"fixture-id","email":"fixture@example.test"}}, ""), false);
+});
+
+test('live auth artifacts do not retain credential-bearing browser traces', () => {
+  const config = readText(liveConfigPath);
+  assert.match(config, /trace: 'off'/);
+  assert.match(config, /screenshot: 'off'/);
+  assert.match(config, /video: 'off'/);
 });

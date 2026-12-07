@@ -13,7 +13,7 @@
 //   ✓ AI reply voice playback via fetchSekretVoice
 //   ✓ Supabase sync via onSave / patchJournalEntry
 //   ✓ sekretReply persisted via patchJournalEntry(id, { sekretReply })
-//   ✓ Me = private non-AI journaling, Joseema = guided discovery (legacy id: oracle)
+//   ✓ Me = private non-AI journaling, Ja = guided discovery (legacy id: oracle)
 //   ✗ NO sekret:chat:history:* storage — entries are the only truth
 
 import React, {
@@ -35,20 +35,20 @@ import {
   StyleSheet,
   Text,
   TextInput,
-  type TextInputInstance,
   TouchableOpacity,
   View,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
-import { Audio, ResizeMode, Video } from 'expo-av';
+import { BipVideo } from '../../../components/video/BipVideo';
+import { playOnce } from '../../../services/audio/audioPlayback';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AmbientWeatherOverlay } from '../../../components/AmbientWeatherOverlay';
 import { useAppContext } from '@/context/AppContext';
 import { IMAGES } from '@/constants/theme';
 import { TEEN_ROUTES } from '@/teen/routes';
-import { updateSekretMemory } from '../../../services/sekretMemory';
+import { uploadImageToSupabase } from '../../../services/imageUpload';
 import {
   fetchSekretVoice,
   normalizeSekretCharacter,
@@ -56,6 +56,7 @@ import {
   type SekretCharacterId,
   type SekretHistoryTurn,
 } from '@/utils/api';
+import { getSupabase } from '@/utils/supabase';
 import { getTeenCompanionAsset } from '@/utils/companions';
 import type { JournalEntry } from '@/types';
 import {
@@ -68,6 +69,7 @@ import {
   type SafetyExperience,
 } from '../../../src/features/safety/safetyCoordinator';
 import { SafetyExperienceSheet } from '../../../components/safety/SafetyExperienceSheet';
+import { JournalSafetyNudge } from '../../../components/safety/JournalSafetyNudge';
 import {
   buildBridgeSharePreview,
   createBridgeShareRequest,
@@ -86,15 +88,21 @@ const ACTIVE_BRIDGE_SHARE_STATUSES = new Set(['pending', 'processing', 'ready', 
 // (raylene/rylane, DB-constrained — see constants/voiceBip.ts); name is the
 // current canonical display text.
 const COMPANIONS = [
-  { id: 'raylene', name: 'Suhana', accent: '#f08bc5', vibe: 'warm + protective' },
-  { id: 'rylane',  name: 'Sy',     accent: '#76a7ff', vibe: 'direct + loyal'    },
-  { id: 'cloud',   name: 'Cloud',   accent: '#8ed9e7', vibe: 'soft + no pressure' },
-  { id: 'night',   name: 'Night',   accent: '#9a8ee8', vibe: 'quiet + steady'    },
-  { id: 'me',      name: 'Me',      accent: '#b8a9c9', vibe: 'private pages'     },
-  { id: 'oracle',  name: 'Joseema', accent: '#c7b87a', vibe: 'guided discovery'  },
+  { id: 'raylene', name: 'Suhana', accent: '#f08bc5', vibe: 'warm + protective', cardCaption: 'Real Talk' },
+  // Sy is the boy companion. The visual source must remain the approved rylane actor.
+  { id: 'rylane',  name: 'Sy',     accent: '#76a7ff', vibe: 'direct + loyal', cardCaption: 'Big Bro Vibes' },
+  // Cloud is the glowing cloud mascot, never a replacement human portrait.
+  { id: 'cloud',   name: 'Cloud',   accent: '#8ed9e7', vibe: 'soft + no pressure', cardCaption: 'Glowing Cloud' },
+  { id: 'night',   name: 'Night',   accent: '#9a8ee8', vibe: 'quiet + steady', cardCaption: 'Deep Talks' },
+  { id: 'me',      name: 'Me',      accent: '#b8a9c9', vibe: 'private pages', cardCaption: 'My Diary' },
+  { id: 'oracle',  name: 'Ja', accent: '#c7b87a', vibe: 'guided discovery', cardCaption: 'Guidance' },
 ] as const;
 
 type CompanionId = (typeof COMPANIONS)[number]['id'];
+
+// Portrait strip matches the five-companion order of the approved Pages image.
+// "Me" remains available as a separate private journaling tab at the end.
+const PAGES_VISUAL_COMPANION_ORDER: CompanionId[] = ['rylane', 'raylene', 'cloud', 'night', 'oracle', 'me'];
 
 // Companions that map directly to SekretCharacterId (excludes 'me' and 'oracle')
 type AiCompanionId = 'raylene' | 'rylane' | 'cloud' | 'night';
@@ -270,13 +278,51 @@ export default function TeenPagesRoute() {
     patchJournalEntry,
     teenGender,
   } = useAppContext();
+  const { companion: companionParam } = useLocalSearchParams<{ companion?: string | string[] }>();
+  const requestedCompanion = Array.isArray(companionParam) ? companionParam[0] : companionParam;
 
   // ── Companion state ────────────────────────────────────────────────────────
+  const { companion: entryCompanion } = useLocalSearchParams<{ companion?: string | string[] }>();
+  const requested = Array.isArray(entryCompanion) ? entryCompanion[0] : entryCompanion;
+  const requestedTab = requested === 'ja' ? 'oracle' : requested;
   const [activeTab, setActiveTab] = useState<CompanionId>(() =>
-    (COMPANIONS.some(c => c.id === selectedSekret) ? selectedSekret : 'raylene') as CompanionId,
+    (COMPANIONS.some(c => c.id === requestedTab) ? requestedTab
+      : COMPANIONS.some(c => c.id === selectedSekret) ? selectedSekret : 'raylene') as CompanionId,
   );
+
+  // Pages is a mounted tab route, so scrapbook handoff must apply when Pages
+  // regains focus. Consume the query parameter immediately after applying it so
+  // normal companion tab changes are not permanently overridden by stale URL state.
+  useFocusEffect(useCallback(() => {
+    if (!requestedCompanion) return;
+    const nextCompanion = COMPANIONS.some(c => c.id === requestedCompanion)
+      ? requestedCompanion as CompanionId
+      : null;
+    if (!nextCompanion) {
+      router.setParams({ companion: '' });
+      return;
+    }
+
+    setActiveTab(nextCompanion);
+    setSelectedSekret(nextCompanion);
+    router.setParams({ companion: '' });
+  }, [requestedCompanion, setSelectedSekret]));
+
   const [avatarState, setAvatarState] = useState<SekretAvatarState>('neutral');
   const { total: totalPoints } = usePoints();
+
+  // A Pages screen can stay mounted while navigation changes its companion
+  // query. Apply a new explicit deep link without overriding subsequent
+  // manual tab choices when the query stays unchanged.
+  useEffect(() => {
+    if (!requestedTab) return;
+    const incoming = COMPANIONS.find(c => c.id === requestedTab)?.id;
+    if (!incoming) return;
+    setActiveTab(incoming);
+    setAvatarState(isAiTab(incoming) ? 'listening' : 'neutral');
+  }, [requestedTab]);
+
+
 
   // ── Composer state ─────────────────────────────────────────────────────────
   const [locked, setLocked]     = useState(false);
@@ -328,7 +374,7 @@ export default function TeenPagesRoute() {
   }, []);
 
   const flatListRef = useRef<FlatList<JournalEntry>>(null);
-  const composerRef = useRef<TextInputInstance>(null);
+  const composerRef = useRef<TextInput>(null);
 
   // Newest pages across every tab for the "My little universe" grid.
   const recentPages = useMemo(
@@ -432,16 +478,28 @@ export default function TeenPagesRoute() {
     setEntries(prev => [...prev, entry]);
     syncJournal(entry);
     setJournalText('');
+    const savedMediaUri = mediaUri;
     setMediaUri(undefined);
     setMediaType(undefined);
 
     setTimeout(() => flatListRef.current?.scrollToEnd({ animated: true }), 80);
 
-    updateSekretMemory({
-      selectedSekret: isAiTab(activeTab) ? activeTab : 'raylene',
-      mood,
-      journalEntries: [{ id: String(id), text, mood, date: new Date().toISOString() }],
-    }).catch(() => null);
+    // Saving a page does not authorize a separate persistent companion-memory copy.
+
+    // Upload photo to Supabase Storage in background; patch entry with remote URL when done.
+    if (savedMediaUri && mediaType === 'photo') {
+      void (async () => {
+        try {
+          const sb = getSupabase();
+          const userId = (await sb?.auth.getUser())?.data?.user?.id;
+          if (!userId) return;
+          const remoteUrl = await uploadImageToSupabase(savedMediaUri, userId);
+          patchJournalEntry(id, { imageUri: remoteUrl });
+        } catch {
+          // local URI remains as fallback — not a user-facing error
+        }
+      })();
+    }
 
     if (!aiCompanion) return;
 
@@ -492,8 +550,7 @@ export default function TeenPagesRoute() {
         uri = `data:${audio.contentType};base64,${audio.audioBase64}`;
         audioCache.current[key] = uri;
       }
-      const { sound } = await Audio.Sound.createAsync({ uri });
-      await sound.playAsync();
+      await playOnce(uri);
     } finally {
       setVoiceLoading(false);
     }
@@ -668,27 +725,45 @@ export default function TeenPagesRoute() {
 
   // ── Top avatar strip ───────────────────────────────────────────────────────
   const renderAvatarStrip = () => (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.tabRail}>
-      {COMPANIONS.map(c => {
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.tabRailViewport} contentContainerStyle={s.tabRail}>
+      {PAGES_VISUAL_COMPANION_ORDER.map(id => {
+        const c = COMPANIONS.find(entry => entry.id === id)!;
         const active = c.id === activeTab;
         const unlocked = totalPoints >= COMPANION_UNLOCK_PTS[c.id as CompanionId];
         return (
           <TouchableOpacity
             key={c.id}
+            testID={`pages-companion-card-${c.id}`}
             onPress={() => unlocked ? chooseTab(c.id as CompanionId) : undefined}
             activeOpacity={unlocked ? 0.7 : 1}
             style={[s.tab, active && { borderColor: c.accent, backgroundColor: `${c.accent}18` }, !unlocked && s.tabLocked]}
           >
-            {c.id !== 'me' && c.id !== 'oracle' ? (
-              <Image
-                source={avatarImage(c.id as SekretCharacterId, active ? avatarState : 'neutral')}
-                style={[s.tabImg, !unlocked && { opacity: 0.3 }]}
-              />
-            ) : (
-              <Text style={[s.tabEmoji, !unlocked && { opacity: 0.3 }]}>{c.id === 'me' ? '🪞' : '🔮'}</Text>
-            )}
+            <View style={s.tabArtwork}>
+              {c.id === 'cloud' ? (
+                <View pointerEvents="none" style={s.cloudCardAura} testID="pages-cloud-aura" />
+              ) : null}
+              {c.id !== 'me' && c.id !== 'oracle' ? (
+                <Image
+                  source={avatarImage(c.id as SekretCharacterId, active ? avatarState : 'neutral')}
+                  style={[s.tabImg, !unlocked && { opacity: 0.3 }]}
+                  accessibilityLabel={c.id === 'cloud' ? 'Cloud, the glowing cloud'
+                    : c.id === 'rylane' ? 'Sy, boy companion' : `${c.name} companion`}
+                  testID={c.id === 'cloud' ? 'pages-cloud-sprite'
+                    : c.id === 'rylane' ? 'pages-sy-boy-portrait' : undefined}
+                />
+              ) : (
+                <Text
+                  style={[s.tabEmoji, c.id === 'oracle' && s.jaCardStar, !unlocked && { opacity: 0.3 }]}
+                  accessibilityLabel={c.id === 'oracle' ? 'Ja, gold star' : 'My private diary'}
+                  testID={c.id === 'oracle' ? 'pages-ja-card-star' : undefined}
+                >{c.id === 'me' ? '🪞' : '☆'}</Text>
+              )}
+            </View>
             {unlocked ? (
-              <Text style={[s.tabName, active && { color: c.accent }]}>{c.name}</Text>
+              <>
+                <Text style={[s.tabName, active && { color: c.accent }]}>{c.name}</Text>
+                <Text style={s.tabCaption} numberOfLines={1}>{c.cardCaption}</Text>
+              </>
             ) : (
               <Text style={s.tabLockBadge}>{COMPANION_UNLOCK_PTS[c.id as CompanionId]} pts</Text>
             )}
@@ -763,7 +838,7 @@ export default function TeenPagesRoute() {
           style={s.mediaPreviewWrap}
         >
           {mediaType === 'video' ? (
-            <Video source={{ uri: mediaUri }} style={s.mediaPreview} resizeMode={ResizeMode.COVER} shouldPlay={false} isMuted />
+            <BipVideo key={mediaUri} uri={mediaUri} style={s.mediaPreview} presentation="preview" />
           ) : (
             <Image source={{ uri: mediaUri }} style={s.mediaPreview} />
           )}
@@ -859,11 +934,41 @@ export default function TeenPagesRoute() {
         <View style={s.titlePaper}>
           <View style={[s.tape, s.tapeLeft]} />
           <View style={[s.tape, s.tapeRight]} />
-          <Text style={s.titleHand} accessibilityRole="header">Se&apos;kret Pages ♡</Text>
+          <Text style={s.titleHand} accessibilityRole="header">Se’kret Pages ♡</Text>
         </View>
         <View style={s.subtitlePaper}>
           <Text style={s.subtitleHand}>your thoughts live here ♡</Text>
         </View>
+      </View>
+
+      {/* Keep the approved five companion portraits visible before the journal cards. */}
+      {renderAvatarStrip()}
+
+      <View style={s.talkSection}>
+        <Text style={s.talkTitle}>Talk to an AI companion</Text>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.talkRail}>
+          {PAGES_VISUAL_COMPANION_ORDER.filter(id => id !== 'me').map(id => {
+            const c = COMPANIONS.find(entry => entry.id === id)!;
+            const unlocked = totalPoints >= COMPANION_UNLOCK_PTS[c.id];
+            const label = c.name;
+            return (
+              <TouchableOpacity
+                key={c.id}
+                style={[s.talkChip, { borderColor: `${c.accent}66` }, !unlocked && s.tabLocked]}
+                disabled={!unlocked}
+                accessibilityRole="button"
+                accessibilityLabel={unlocked ? `Start a separate AI chat with ${label}` : `${label} unlocks at ${COMPANION_UNLOCK_PTS[c.id]} points`}
+                onPress={() => router.push({
+                  pathname: '/(teen)/companion-chat' as any,
+                  params: { companion: c.id, surface: 'pages' },
+                })}
+              >
+                <Text style={[s.talkChipText, { color: c.accent }]}>{unlocked ? label : `🔒 ${label}`}</Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+        <Text style={s.talkPrivacy}>Separate chat. Your page and unsent draft stay here.</Text>
       </View>
 
       <View style={s.dearCard}>
@@ -939,8 +1044,6 @@ export default function TeenPagesRoute() {
         </View>
       </View>
 
-      {renderAvatarStrip()}
-
       <View style={s.companionRow}>
         {companionAvatarId ? (
           <Animated.Image
@@ -980,6 +1083,7 @@ export default function TeenPagesRoute() {
         source={PAGES_BACKDROP[activeTab]}
         style={StyleSheet.absoluteFill}
         resizeMode="cover"
+        testID="pages-night-journal-backdrop"
         accessibilityIgnoresInvertColors
       />
       <LinearGradient
@@ -990,6 +1094,7 @@ export default function TeenPagesRoute() {
 
       <SafeAreaView style={s.safe} edges={['top', 'left', 'right']}>
         {/* Scrapbook home + companion conversation */}
+
         <FlatList
           ref={flatListRef}
           data={threadEntries}
@@ -1077,11 +1182,19 @@ export default function TeenPagesRoute() {
         </KeyboardAvoidingView>
       </SafeAreaView>
 
-      {/* Safety experience sheet — rendered above all page content */}
-      <SafetyExperienceSheet
-        experience={safetyExperience}
-        onDismiss={() => setSafetyExperience(null)}
-      />
+      {/* #415: high-risk always gets the full blocking sheet; mild/moderate
+          get a supportive nudge that does not interrupt writing. */}
+      {safetyExperience?.tier === 'immediate_danger' ? (
+        <SafetyExperienceSheet
+          experience={safetyExperience}
+          onDismiss={() => setSafetyExperience(null)}
+        />
+      ) : safetyExperience ? (
+        <JournalSafetyNudge
+          experience={safetyExperience}
+          onDismiss={() => setSafetyExperience(null)}
+        />
+      ) : null}
     </View>
   );
 }
@@ -1145,13 +1258,43 @@ const s = StyleSheet.create({
   headerAvatar: { width: 54, height: 54 },
   headerModeIcon: { width: 54, textAlign: 'center', fontSize: 34 },
 
-  tabRail: { gap: 8, paddingBottom: 12 },
-  tab: { width: 72, minHeight: 70, borderRadius: 4, borderWidth: 1, borderColor: 'rgba(255,255,255,0.18)', backgroundColor: 'rgba(243,234,217,0.10)', alignItems: 'center', justifyContent: 'center', padding: 6 },
-  tabImg: { width: 38, height: 38, resizeMode: 'contain' },
-  tabEmoji: { fontSize: 24 },
-  tabName: { fontFamily: HAND_FONT, color: '#e8dcef', fontSize: 13, marginTop: 3 },
+  tabRail: { gap: 4, paddingHorizontal: 7, paddingBottom: 6, paddingTop: 3, alignItems: 'flex-start' },
+  tab: {
+    width: 68, height: 132, minHeight: 132, borderRadius: 16, borderWidth: 1,
+    borderColor: 'rgba(255, 235, 255, 0.36)',
+    backgroundColor: 'rgba(35, 20, 54, 0.47)', alignItems: 'center',
+    justifyContent: 'flex-start', paddingHorizontal: 3, paddingTop: 5, paddingBottom: 6,
+    shadowColor: '#ec9dfb', shadowOpacity: 0.25, shadowRadius: 9,
+    shadowOffset: { width: 0, height: 0 },
+  },
+  tabImg: { width: 62, height: 78, resizeMode: 'contain' },
+  tabEmoji: { fontSize: 29 },
+  tabName: { color: '#fff6ff', fontSize: 11, fontWeight: '800', marginTop: 1 },
   tabLocked: { opacity: 0.55 },
-  tabLockBadge: { color: '#b3a6bd', fontSize: 8, fontWeight: '800', marginTop: 3 },
+  tabLockBadge: { color: '#c2b2cd', fontSize: 8, fontWeight: '800', marginTop: 3 },
+  talkSection: { paddingHorizontal: 14, paddingBottom: 10 },
+  talkTitle: { color: '#f0eaf4', fontSize: 13, fontWeight: '800', marginBottom: 7 },
+  talkRail: { gap: 8, paddingBottom: 6 },
+  talkChip: { borderRadius: 999, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 8 },
+  talkChipText: { fontSize: 12, fontWeight: '700' },
+  talkPrivacy: { color: '#aaa0b6', fontSize: 10, marginTop: 1 },
+  tabRailViewport: { flexGrow: 0, flexShrink: 0, height: 146, maxHeight: 146 },
+  tabArtwork: {
+    width: 62, height: 82, alignItems: 'center', justifyContent: 'center',
+    position: 'relative', overflow: 'visible',
+  },
+  cloudCardAura: {
+    position: 'absolute', top: 12, bottom: 7, left: 4, right: 4,
+    borderRadius: 48, backgroundColor: 'rgba(139, 222, 255, 0.34)',
+    shadowColor: '#aeefff', shadowOpacity: 0.92, shadowRadius: 25,
+    shadowOffset: { width: 0, height: 0 },
+  },
+  jaCardStar: {
+    color: '#ffe6a4', fontSize: 50,
+    textShadowColor: 'rgba(255, 201, 101, 0.96)', textShadowRadius: 24,
+  },
+  tabCaption: { color: '#e4d4e9', fontSize: 7.7, marginTop: 2, textAlign: 'center' },
+
 
   thread: { paddingHorizontal: 16, paddingTop: 6, paddingBottom: 20 },
 
