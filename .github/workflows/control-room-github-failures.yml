@@ -8,6 +8,8 @@ on:
       - Type Check
       - Implementation Evidence
       - Founder Shield
+      - EAS Build
+      - Mobile Store Readiness
       - Playwright Smoke and Guardrails
       - Production Smoke
       - Live Signup Proof

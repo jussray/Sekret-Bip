@@ -12,12 +12,7 @@
     "includeAllDiscoveredChecks": true,
     "dedupe": "latest-by-app-and-name",
     "excludeObserverCheck": true,
-    "excludedChecks": [
-      {
-        "checkName": "Workers Builds: sekret-backend",
-        "reason": "pre-existing Cloudflare build infrastructure failure — wrangler deploy --dry-run succeeds; excluded pending Cloudflare CI environment reconciliation"
-      }
-    ]
+    "excludedChecks": []
   },
   "workflow": ".github/workflows/control-room-test-ledger.yml",
   "artifact": {

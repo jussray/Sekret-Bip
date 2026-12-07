@@ -163,17 +163,17 @@ jobs:
           const oidcUrl = new URL(process.env.ACTIONS_ID_TOKEN_REQUEST_URL);
           oidcUrl.searchParams.set('audience', process.env.FCR_BIP_OIDC_AUDIENCE);
           const oidcResponse = await fetch(oidcUrl, {
+            redirect: 'error',
             headers: {
               Authorization: `Bearer ${process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN}`,
               Accept: 'application/json',
             },
           });
-          const oidcText = await oidcResponse.text();
           if (!oidcResponse.ok) {
             throw new Error(`GITHUB_OIDC_HTTP_${oidcResponse.status}`);
           }
           let oidcPayload;
-          try { oidcPayload = JSON.parse(oidcText); }
+          try { oidcPayload = await oidcResponse.json(); }
           catch { throw new Error('GITHUB_OIDC_INVALID_JSON'); }
           if (typeof oidcPayload.value !== 'string' || !oidcPayload.value) {
             throw new Error('GitHub OIDC response omitted token value');
@@ -186,6 +186,7 @@ jobs:
 
           const proof = fs.readFileSync(process.env.CONTROL_ROOM_JUSS_PROOF_PATH, 'utf8');
           const relayResponse = await fetch(process.env.FCR_BIP_PROOF_URL, {
+            redirect: 'error',
             method: 'POST',
             headers: {
               ...accessAuth.headers,
@@ -194,14 +195,17 @@ jobs:
             },
             body: proof,
           });
-          const relayText = await relayResponse.text();
           if (!relayResponse.ok) {
-            throw new Error(`FCR_PROOF_RELAY_HTTP_${relayResponse.status}`);
+            const layer = relayResponse.headers.get('X-Founder-Control-Room-Service') === 'founder-control-room' ? 'ingress' : 'unverified-edge';
+            throw new Error(`FCR_PROOF_RELAY_HTTP_${relayResponse.status}_${layer}`);
           }
           let relay;
-          try { relay = JSON.parse(relayText); }
+          try { relay = await relayResponse.json(); }
           catch { throw new Error('FCR_PROOF_RELAY_INVALID_JSON'); }
-          if (relay.accepted !== true || relay.sourceRevision !== process.env.EXPECTED_HEAD_SHA) {
+          if (relay?.accepted !== true || relay.sourceRevision !== process.env.EXPECTED_HEAD_SHA
+              || relay.sourceReceiptId !== JSON.parse(proof).receiptId
+              || !/^[0-9a-f]{40}$/i.test(relay.chiefReleaseSha ?? '')
+              || relay.contract !== 'juss/bip-fcr-chief-evidence@v1') {
             throw new Error('FCR proof relay response did not bind to the exact expected head');
           }
           console.log(JSON.stringify({
