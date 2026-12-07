@@ -355,6 +355,37 @@ export default {
     if (blocked) return blocked;
 
     const path = new URL(request.url).pathname;
+    const route = protectedRoute(path);
+
+    if (request.method === 'OPTIONS') {
+      const origin = request.headers.get('Origin');
+      if (origin && !allowedOrigins(env).has(origin)) {
+        return json(request, env, { error: 'origin_not_allowed' }, 403);
+      }
+      return new Response(null, { status: 204, headers: corsHeaders(request, env) });
+    }
+
+    if (request.method === 'POST' && route) {
+      const auth = authenticateRequest(request, env);
+      if (!auth.ok) {
+        return json(request, env, { error: auth.error }, auth.status);
+      }
+
+      const rateLimit = await checkRateLimit(request, env, route);
+      if (!rateLimit.allowed) {
+        return json(
+          request,
+          env,
+          {
+            error: 'rate_limit_exceeded',
+            route,
+            retryAfterSeconds: rateLimit.retryAfterSeconds,
+          },
+          429,
+          { 'Retry-After': String(rateLimit.retryAfterSeconds) },
+        );
+      }
+    }
 
     if (request.method === 'GET' && path === '/health') {
       return json({ ok: true, worker: 'sekret-backend', router: 'observed-index' }, 200, cors);
