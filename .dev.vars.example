@@ -3,13 +3,19 @@
 
 OPENAI_API_KEY=your-openai-api-key
 
-# Shared bearer token for reply, voice, and transcription routes.
-# Generate a long random value and use the matching public client value locally.
-BIP_CLIENT_TOKEN=your-shared-worker-client-token
+# Shared guest/client token that gates /api/* routes. Must match the app's
+# EXPO_PUBLIC_BACKEND_TOKEN when guest/unauthenticated backend access is used.
+# Production is fail-closed. For intentionally token-less local development,
+# set SEKRET_AUTH_MODE=dev-open explicitly instead of leaving security implicit.
+SEKRET_CLIENT_TOKEN=
+SEKRET_AUTH_MODE=required
 
-# Local development escape hatch only. Never set this on a deployed Worker.
-# ALLOW_INSECURE_LOCAL_DEV=true
+# Optional: only for legacy HS256 Supabase projects. Leave blank for projects
+# using asymmetric JWTs (the Worker verifies via the project JWKS instead).
+SUPABASE_JWT_SECRET=
 
+# Optional voice overrides for local testing only.
+# Leave blank unless you intentionally map characters to custom voice IDs.
 RAYLENE_VOICE_ID=
 RYLANE_VOICE_ID=
 CLOUD_VOICE_ID=
