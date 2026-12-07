@@ -39,7 +39,7 @@ import {
   View,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
-import { ResizeMode, Video } from 'expo-av';
+import { BipVideo } from '../../../components/video/BipVideo';
 import { playOnce } from '../../../services/audio/audioPlayback';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
@@ -838,7 +838,7 @@ export default function TeenPagesRoute() {
           style={s.mediaPreviewWrap}
         >
           {mediaType === 'video' ? (
-            <Video source={{ uri: mediaUri }} style={s.mediaPreview} resizeMode={ResizeMode.COVER} shouldPlay={false} isMuted />
+            <BipVideo key={mediaUri} uri={mediaUri} style={s.mediaPreview} presentation="preview" />
           ) : (
             <Image source={{ uri: mediaUri }} style={s.mediaPreview} />
           )}
