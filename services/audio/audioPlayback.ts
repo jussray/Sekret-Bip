@@ -1,4 +1,4 @@
-import { Audio } from 'expo-av';
+import { loadBipSound } from './bipSound';
 import { playLoadedSound } from './oneShotLifecycle.mjs';
 
 /**
@@ -7,7 +7,7 @@ import { playLoadedSound } from './oneShotLifecycle.mjs';
  */
 export async function playOnce(uri: string): Promise<void> {
   // Leave recording/session mode unchanged. Callers already own microphone mode.
-  await playLoadedSound(() => Audio.Sound.createAsync({ uri }, { shouldPlay: false }));
+  await playLoadedSound(() => loadBipSound(uri));
 }
 
 /**
@@ -15,10 +15,7 @@ export async function playOnce(uri: string): Promise<void> {
  */
 export async function getAudioDuration(uri: string): Promise<number | null> {
   try {
-    const { sound, status } = await Audio.Sound.createAsync(
-      { uri },
-      { shouldPlay: false }
-    );
+    const { sound, status } = await loadBipSound(uri);
     const duration = status.isLoaded ? (status.durationMillis ?? null) : null;
     await sound.unloadAsync();
     return duration;

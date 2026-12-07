@@ -9,7 +9,7 @@ const read = (relativePath) => fs.readFileSync(path.join(root, relativePath), 'u
 
 // Regression guard for issue #667: VoiceBipScreen already called the canonical
 // fetchSekretVoice() route, but dropped the provider/model/timing metadata it
-// returns and never unloaded the Audio.Sound it created for playback.
+// returns and never unloaded the player it created for playback.
 
 test('VoiceBipScreen stores voice provider/timing metadata separately from the audio URI', () => {
   const source = read('screens/VoiceBipScreen.tsx');
@@ -35,22 +35,22 @@ test('VoiceBipScreen never logs voice metadata, timing or otherwise', () => {
   assert.doesNotMatch(source, /console\.log\('\[VoiceBipScreen\] voice metadata'/);
 });
 
-test('VoiceBipScreen unloads the reply Audio.Sound instead of leaking playback instances', () => {
+test('VoiceBipScreen unloads the reply player instead of leaking playback instances', () => {
   const source = read('screens/VoiceBipScreen.tsx');
 
-  assert.match(source, /const replySoundRef\s*=\s*useRef<Audio\.Sound \| null>\(null\)/);
+  assert.match(source, /const replySoundRef\s*=\s*useRef<BipSound \| null>\(null\)/);
 
   // playReplyAudio unloads any prior sound before creating a new one.
   assert.match(
     source,
-    /const playReplyAudio = async \(\) => \{[\s\S]*?prior\.unloadAsync\(\)[\s\S]*?Audio\.Sound\.createAsync/,
+    /const playReplyAudio = async \(\) => \{[\s\S]*?prior\.unloadAsync\(\)[\s\S]*?loadBipSound/,
   );
   // ...and unloads itself once playback finishes.
   assert.match(source, /didJustFinish[\s\S]*?sound\.unloadAsync\(\)/);
 
   // Two overlapping taps can both pass the "no prior sound" check before
-  // either finishes createAsync (it decodes a data URI, which isn't instant).
-  // Whichever call's Sound loses the race for the ref must unload itself
+  // either finishes loading the player (decoding a data URI is asynchronous).
+  // Whichever call's player loses the race for the ref must unload itself
   // instead of leaking.
   assert.match(
     source,
@@ -60,7 +60,7 @@ test('VoiceBipScreen unloads the reply Audio.Sound instead of leaking playback i
   // Unmount cleanup also unloads any sound left playing.
   assert.match(
     source,
-    /recordingRef\.current\?\.stopAndUnloadAsync\(\)\.catch\(\(\) => null\);\s*\n\s*replySoundRef\.current\?\.unloadAsync\(\)\.catch\(\(\) => null\);/,
+    /if \(recordingRef\.current\) void stopBipRecording\(recordingRef\.current\)\.catch\(\(\) => null\);\s*\n\s*replySoundRef\.current\?\.unloadAsync\(\)\.catch\(\(\) => null\);/,
   );
 
   // A newer tap's teardown can unload this exact sound while its own
@@ -82,7 +82,7 @@ test('the canonical voice contract already carries provider, model, and timing m
   assert.match(api, /timing: result\.data\.timing/);
 });
 
-function playbackHarness(createAsync) {
+function playbackHarness(loadBipSound) {
   const source = read('screens/VoiceBipScreen.tsx');
   const handler = source.match(/  const playReplyAudio = async \(\) => \{[\s\S]*?\n  \};/);
   assert.ok(handler, 'real screen playback handler must exist');
@@ -91,7 +91,7 @@ function playbackHarness(createAsync) {
   const state = { failed: false, pulses: 0 };
   // Execute the actual handler with only the Expo platform audio API replaced.
   const play = vm.runInNewContext(handler[0] + '\nplayReplyAudio;', {
-    Audio: { Sound: { createAsync } },
+    loadBipSound,
     replyAudioUri: 'synthetic-audio',
     replySoundRef: ref,
     replyPlaybackAttemptRef: attempt,
@@ -147,7 +147,7 @@ test('failed playback unloads the instance and resets the speaking animation', a
   assert.equal(h.state.pulses, 0);
 });
 
-test('a delayed older decode cannot replace the latest sound or survive invalidation', async () => {
+test('a delayed older decode cannot replace the latest sound or survive invalidation', { timeout: 3000 }, async () => {
   const oldSound = syntheticSound();
   const newSound = syntheticSound();
   let resolveOld;
@@ -175,7 +175,7 @@ test('a delayed older decode cannot replace the latest sound or survive invalida
 });
 
 
-test('talk pulses wait for loaded playback and cannot be scheduled by a superseded sound', async () => {
+test('talk pulses wait for loaded playback and cannot be scheduled by a superseded sound', { timeout: 3000 }, async () => {
   let finishOld;
   let startedOld;
   const started = new Promise(resolve => { startedOld = resolve; });
@@ -185,7 +185,7 @@ test('talk pulses wait for loaded playback and cannot be scheduled by a supersed
   let calls = 0;
   const h = playbackHarness(async () => ({ sound: ++calls === 1 ? oldSound : newSound }));
   const old = h.play();
-  await started;
+  await Promise.race([started, old.then(() => { throw new Error('older playback never reached the synthetic player'); })]);
   assert.equal(h.state.pulses, 0);
   await h.play();
   assert.equal(h.ref.current, newSound);
