@@ -36,6 +36,8 @@ on:
       - scripts/write-release-metadata.mjs
       - test/release-metadata.test.mjs
       - test/onboarding-stage-contract.test.mjs
+      - scripts/test-device-sync.mjs
+      - src/features/identity/accountProfile.ts
       - test/bridge-learning-teaching-contract.test.mjs
       - test/journal-avatar-presentation.test.mjs
       - test/account-profile-source-of-truth.test.mjs
@@ -130,6 +132,7 @@ jobs:
           set -o pipefail
           node --test \
             test/onboarding-stage-contract.test.mjs \
+            scripts/test-device-sync.mjs \
             test/bridge-learning-teaching-contract.test.mjs \
             test/journal-avatar-presentation.test.mjs \
             2>&1 | tee gate-evidence/focused-tests.log
