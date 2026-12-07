@@ -10,6 +10,7 @@ export * from './verification';
 export * from './safety';
 export * from './doorbell';
 export * from './notifications';
+export * from './companions';
 
 export interface JournalEntry {
   id: number;
@@ -30,7 +31,10 @@ export interface JournalEntry {
 }
 
 export interface CirclePost {
-  id: number;
+  // number for locally-created optimistic posts (Date.now()), string for
+  // posts loaded from Circle V2's uuid-keyed `posts` table.
+  id: number | string;
+  authorPublicId?: string;
   text: string;
   date: string;
   time: string;
@@ -113,7 +117,9 @@ export type ScreenKey =
   | 'discover';
 
 export interface ParentCirclePost {
-  id: number;
+  // number for locally-created optimistic posts (Date.now()), string for
+  // posts loaded from Circle V2's uuid-keyed `posts` table.
+  id: number | string;
   text: string;
   date: string;
   time: string;
