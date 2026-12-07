@@ -4,8 +4,8 @@
  * Strategy chain, tried in order against the `Authorization: Bearer <token>`
  * value:
  *   1. Supabase JWT → per-user auth verified against the project issuer.
- *   2. Shared token → explicit guest/client credential matching
- *      SEKRET_CLIENT_TOKEN with a constant-time comparison.
+ *      Anonymous Supabase sessions are rejected at this boundary.
+ *   2. Local loopback only → explicit development mode may use the shared fixture credential.
  *
  * Production is fail-closed by default. Token-less access exists only when
  * SEKRET_AUTH_MODE=dev-open is explicitly set for local development.
@@ -13,7 +13,7 @@
 import { createRemoteJWKSet, jwtVerify, type JWTPayload, type JWTVerifyGetKey } from 'jose';
 
 export interface AuthEnv {
-  /** Shared guest/client token. Must match EXPO_PUBLIC_BACKEND_TOKEN callers. */
+  /** Shared fixture credential for explicit loopback development only. */
   SEKRET_CLIENT_TOKEN?: string;
   /** Supabase project URL, used to derive the JWKS URL and expected issuer. */
   SUPABASE_URL?: string;
@@ -70,6 +70,7 @@ async function verifySupabaseJwt(token: string, env: AuthEnv): Promise<JWTPayloa
   const options = {
     issuer: `${supabaseUrl}/auth/v1`,
     audience: 'authenticated',
+    requiredClaims: ['sub', 'exp'],
   };
   try {
     if (env.SUPABASE_JWT_SECRET) {
@@ -86,8 +87,9 @@ async function verifySupabaseJwt(token: string, env: AuthEnv): Promise<JWTPayloa
 
 /**
  * Authenticate an API request. Secure behavior is the default:
- * - valid Supabase JWT → user principal
- * - exact shared token → guest/client principal
+ * - valid permanent-account Supabase JWT → user principal
+ * - valid anonymous Supabase JWT → 403
+ * - exact shared development credential → loopback fixture principal only
  * - missing credential → 401
  * - invalid credential → 403
  * - no server-side verification strategy → 503
@@ -99,15 +101,20 @@ export async function authenticate(request: Request, env: AuthEnv): Promise<Auth
   const token = extractBearer(request);
   const sharedToken = env.SEKRET_CLIENT_TOKEN?.trim() ?? '';
   const hasJwtVerifier = Boolean(env.SUPABASE_URL?.trim());
-  const devOpen = env.SEKRET_AUTH_MODE === 'dev-open';
+  const hostname = new URL(request.url).hostname;
+  const loopback = hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]'; // DevSkim: ignore DS162092 — explicit loopback-only development auth boundary
+  const devOpen = env.SEKRET_AUTH_MODE === 'dev-open' && loopback;
 
   if (token && hasJwtVerifier && looksLikeJwt(token)) {
     const payload = await verifySupabaseJwt(token, env);
+    if (payload?.is_anonymous === true) {
+      return { ok: false, status: 403, error: 'anonymous user token not permitted' };
+    }
     if (payload?.sub) return { ok: true, principal: { kind: 'user', userId: payload.sub } };
     return { ok: false, status: 403, error: 'invalid token' };
   }
 
-  if (token && sharedToken && timingSafeEqual(token, sharedToken)) {
+  if (devOpen && token && sharedToken && timingSafeEqual(token, sharedToken)) {
     return { ok: true, principal: { kind: 'shared-token' } };
   }
 
@@ -115,7 +122,7 @@ export async function authenticate(request: Request, env: AuthEnv): Promise<Auth
     return { ok: true, principal: { kind: 'shared-token' } };
   }
 
-  if (!hasJwtVerifier && !sharedToken) {
+  if (!hasJwtVerifier && !devOpen) {
     console.error('[auth] no server-side verification strategy configured');
     return { ok: false, status: 503, error: 'authentication unavailable' };
   }
