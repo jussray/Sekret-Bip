@@ -27,24 +27,12 @@ export const SUPABASE_ANON =
   || clean(process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY);
 
 export const BACKEND_URL = clean(process.env.EXPO_PUBLIC_BACKEND_URL);
-/**
- * Shared client token for the Cloudflare Worker backend. Sent as
- * `Authorization: Bearer <token>` by backendHeaders(). Safe to ship in the
- * client bundle (it is a coarse abuse speed-bump, not a per-user credential);
- * the Worker enforces it only when its matching SEKRET_CLIENT_TOKEN secret is
- * set. Leave unset and the app calls the backend unauthenticated as before.
- */
-export const BACKEND_TOKEN = clean(process.env.EXPO_PUBLIC_BACKEND_TOKEN);
-
-/**
- * Canonical headers for Worker backend calls. Always JSON; attaches `token` as
- * a bearer credential when non-empty. Defaults to the shared BACKEND_TOKEN, but
- * callers pass the user's Supabase access token when signed in — see
- * backendAuthHeaders() in ./backendAuth. Kept synchronous and token-agnostic so
- * the token-resolution policy lives in one place.
- */
-export function backendHeaders(token: string = BACKEND_TOKEN, extra?: Record<string, string>): Record<string, string> {
-  const headers: Record<string, string> = { 'Content-Type': 'application/json', ...extra };
+/** JSON Worker headers; only the caller-resolved session may supply a bearer. */
+export function backendHeaders(token = '', extra?: Record<string, string>): Record<string, string> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  for (const [name, value] of Object.entries(extra ?? {})) {
+    if (name.toLowerCase() !== 'authorization') headers[name] = value;
+  }
   if (token) headers.Authorization = `Bearer ${token}`;
   return headers;
 }
@@ -89,7 +77,7 @@ export function validateEnv(): void {
       "[Se'kret Bip] ℹ️  EXPO_PUBLIC_BACKEND_URL is not set.\n" +
       "   Se'kret AI is running in fallback mode (pre-written replies).\n" +
       '   Set it to your Cloudflare Worker URL after `wrangler deploy` for live AI replies.\n' +
-      '   Example: EXPO_PUBLIC_BACKEND_URL=https://sekret-reply.<account>.workers.dev'
+      '   Example: EXPO_PUBLIC_BACKEND_URL=https://api.sekretbip.net'
     );
   }
 
@@ -100,7 +88,7 @@ export function validateEnv(): void {
     if (runtimeEnv[key]) {
       console.error(
         `[Se'kret Bip] 🚨 SECURITY: "${key}" is present in client environment.\n` +
-        '   This key must NEVER be in Expo, Vercel, or client code.\n' +
+        '   This key must NEVER be in Expo or client code.\n' +
         '   Remove it immediately and rotate the secret.'
       );
     }

@@ -12,6 +12,7 @@ on:
       - "scripts/verify-plugin-management-contract.mjs"
       - "scripts/verify-protected-intelligence-contract.mjs"
       - "test/control-room-tests-catalog.test.mjs"
+      - "test/control-room-production-authorization-capability.test.mjs"
       - "test/ai-skill-gap-blueprint-workflow.test.mjs"
       - "test/juss-os-command-contract.test.mjs"
       - "AGENTS.md"
@@ -35,6 +36,7 @@ on:
       - "scripts/verify-plugin-management-contract.mjs"
       - "scripts/verify-protected-intelligence-contract.mjs"
       - "test/control-room-tests-catalog.test.mjs"
+      - "test/control-room-production-authorization-capability.test.mjs"
       - "test/ai-skill-gap-blueprint-workflow.test.mjs"
       - "test/juss-os-command-contract.test.mjs"
       - "AGENTS.md"
@@ -92,6 +94,9 @@ jobs:
 
       - name: Run focused catalog contracts
         run: node --test test/control-room-tests-catalog.test.mjs
+
+      - name: Verify production authorization capability
+        run: node --test test/control-room-production-authorization-capability.test.mjs
 
       - name: Run governed gap-to-merge workflow contract
         run: node --test test/ai-skill-gap-blueprint-workflow.test.mjs

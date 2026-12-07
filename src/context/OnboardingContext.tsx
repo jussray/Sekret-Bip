@@ -36,11 +36,8 @@ export function OnboardingProvider({ children }: { children: React.ReactNode }) 
 
       await advanceStage(data.user.id, stage, payload);
       return true;
-    } catch (cause) {
-      console.warn(
-        `[OnboardingContext] Could not record stage "${stage}":`,
-        cause instanceof Error ? cause.message : 'unknown error',
-      );
+    } catch {
+      console.warn('ONBOARDING_RECORD_STAGE_FAILED');
       return false;
     }
   }, []);
