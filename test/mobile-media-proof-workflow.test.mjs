@@ -22,6 +22,16 @@ for (const [job, command] of [
 
 test('SDK media prerequisites still execute after a failed Doctor diagnostic', () => {
   const block = workflow.split('\n  sdk-upgrade-rehearsal:\n')[1];
-  assert.match(block, /name: Require FFmpeg and FFprobe for media tests\n\s+id: media_tools\n\s+if: \$\{\{ !cancelled\(\) && steps\.resolve\.outcome == 'success' \}\}/);
-  assert.match(block, /name: Candidate unit regression\n\s+if: \$\{\{ !cancelled\(\) && steps\.resolve\.outcome == 'success' && steps\.media_tools\.outcome == 'success' \}\}/);
+  assert.match(block, /name: Require FFmpeg and FFprobe for media tests\n\s+id: media_tools\n\s+if: \$\{\{ !cancelled\(\) && steps\.resolve\.outcome == 'success' && steps\.sdk57_followup\.outcome == 'success' && steps\.candidate_install\.outcome == 'success' \}\}/);
+  assert.match(block, /name: Candidate unit regression\n\s+if: \$\{\{ !cancelled\(\) && steps\.resolve\.outcome == 'success' && steps\.sdk57_followup\.outcome == 'success' && steps\.candidate_install\.outcome == 'success' && steps\.media_tools\.outcome == 'success' \}\}/);
+});
+
+test('SDK proof requires a fully resolved and cleanly reinstalled candidate', () => {
+  const block = workflow.split('\n  sdk-upgrade-rehearsal:\n')[1];
+  const prerequisite = "!cancelled() && steps.resolve.outcome == 'success' && steps.sdk57_followup.outcome == 'success' && steps.candidate_install.outcome == 'success'";
+  for (const name of ["Candidate Expo Doctor","Candidate dependency alignment","Candidate store configuration for both variants","Candidate type check","Require FFmpeg and FFprobe for media tests","Candidate unit regression"]) {
+    const step = block.split('      - name: ' + name + '\n')[1]?.split('\n      - ')[0];
+    assert.ok(step?.includes(prerequisite), name + ' must not run on a partial SDK candidate');
+  }
+  assert.match(block, /name: Reinstall candidate lockfile\n\s+id: candidate_install/);
 });
