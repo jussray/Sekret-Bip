@@ -136,6 +136,7 @@ export function VoiceBipScreen({
   const [voicePromptIdx,   setVoicePromptIdx]    = useState(0);
   const [isRecording,      setIsRecording]       = useState(false);
   const [isRecordingStarting, setIsRecordingStarting] = useState(false);
+  const [recordingStartError, setRecordingStartError] = useState<string | null>(null);
   const [recorded,         setRecorded]          = useState(false);
   const [sekretReply,      setSekretReply]       = useState('');
   const [replyAudioUri,    setReplyAudioUri]     = useState('');
@@ -268,9 +269,14 @@ export function VoiceBipScreen({
     if (!mountedRef.current || startingRef.current || recordingRef.current) return;
     startingRef.current = true;
     setIsRecordingStarting(true);
+    setRecordingStartError(null);
     try {
       const { granted } = await requestRecordingPermissionsAsync();
-      if (!granted || !mountedRef.current) return;
+      if (!mountedRef.current) return;
+      if (!granted) {
+        setRecordingStartError('Microphone permission is needed to record.');
+        return;
+      }
       if (!(await startBipRecording(recorder, () => mountedRef.current))) return;
       if (!mountedRef.current) {
         await stopBipRecording(recorder).catch(() => null);
@@ -278,6 +284,7 @@ export function VoiceBipScreen({
       }
       recordingRef.current = recorder;
     } catch {
+      if (mountedRef.current) setRecordingStartError('Could not start recording. Please try again.');
       return;
     } finally {
       startingRef.current = false;
@@ -807,6 +814,12 @@ export function VoiceBipScreen({
             </View>
           )}
         </View>
+
+        {recordingStartError && !isRecording && (
+          <View style={[styles.floatCard, { borderColor: '#f59e0b88', backgroundColor: 'rgba(13,9,20,0.88)' }]}>
+            <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.recordingWarn}>{recordingStartError}</Text>
+          </View>
+        )}
 
         {/* ── Recording state ── */}
         {isRecording && (
