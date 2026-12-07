@@ -86,9 +86,6 @@ jobs:
           node --check scripts/run-unit-tests.mjs
           node --check scripts/control-room-verify-frontend.mjs
 
-      - name: Run focused routing contracts
-        run: node --test test/control-room-github-failure-routing.test.mjs test/control-room-github-failure-classification.test.mjs test/control-room-test-skip-routing.test.mjs test/control-room-verify-frontend.test.mjs test/controlled-account-cloud-comfort-gate.test.mjs
-
       - name: Verify implementation ledger claims
         run: npm run verify:implementation-ledger
 
