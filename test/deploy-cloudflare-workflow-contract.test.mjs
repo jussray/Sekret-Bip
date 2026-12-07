@@ -265,3 +265,11 @@ test('blocked release receipt stages its dependency closure from one exact trust
   assert.ok(blocked.includes('node "$RUNNER_TEMP/sekret-production-release-proof/publish-production-release-observation.mjs"'));
   assert.ok(blocked.includes('if: failure()'));
 });
+
+test('early backend health can outwait native rollout while remaining bounded and fail-closed', () => {
+  const backend = workflowStepBlock('Verify backend health');
+  assert.match(backend, /--fail-with-body/);
+  assert.match(backend, /--retry 8 --retry-delay 15 --retry-max-time 120 --max-time 10 --retry-all-errors/);
+  assert.match(backend, /"\$BACKEND_HEALTH_URL"/);
+  assert.doesNotMatch(backend, /continue-on-error|\|\| true/);
+});
