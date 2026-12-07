@@ -6,10 +6,9 @@
  * experience begins at 20.
  */
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { SplashScreen } from '../screens/SplashScreen';
 
 const AGE_GATE_KEY = 'age_gate_status';
 export type AgeGateStatus = 'teen' | 'guardian' | 'blocked';
@@ -22,19 +21,12 @@ interface Props {
 export function AgeGate({ children, onResolved }: Props) {
   const [status, setStatus] = useState<AgeGateStatus | 'unset' | 'loading'>('loading');
 
-  const onResolvedRef = useRef(onResolved);
-  useEffect(() => { onResolvedRef.current = onResolved; }, [onResolved]);
-
   useEffect(() => {
     let mounted = true;
     AsyncStorage.getItem(AGE_GATE_KEY)
       .then(value => {
         if (!mounted) return;
-        const next = value === 'teen' || value === 'guardian' || value === 'blocked'
-          ? value
-          : 'unset';
-        setStatus(next);
-        if (next === 'teen' || next === 'guardian') onResolvedRef.current?.(next);
+        setStatus((value as AgeGateStatus) || 'unset');
       })
       .catch(() => {
         if (mounted) setStatus('unset');
@@ -55,7 +47,7 @@ export function AgeGate({ children, onResolved }: Props) {
   if (status === 'loading') {
     return (
       <View style={styles.unsetRoot}>
-        <SplashScreen setScreen={() => {}} interactive={false} />
+        {children}
         <View style={styles.loadingCover} pointerEvents="auto">
           <Text style={styles.loadingMark}>SE’KRET BIP</Text>
         </View>
@@ -85,7 +77,7 @@ export function AgeGate({ children, onResolved }: Props) {
 
   return (
     <View style={styles.unsetRoot}>
-      <SplashScreen setScreen={() => {}} interactive={false} />
+      {children}
       <View style={styles.backdrop}>
         <View style={styles.sheet}>
           <Text style={styles.emoji}>👋</Text>
@@ -121,7 +113,7 @@ const styles = StyleSheet.create({
   loadingCover: {
     position: 'absolute' as const, top: 0, left: 0, right: 0, bottom: 0,
     zIndex: 3000,
-    backgroundColor: 'rgba(13,8,32,0.72)',
+    backgroundColor: '#0d0820',
     alignItems: 'center',
     justifyContent: 'center',
   },
