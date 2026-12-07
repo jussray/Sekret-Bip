@@ -13,6 +13,15 @@ Se’kret Bip contains first-party proprietary material and third-party software
 
 This provenance must remain discoverable in the source header and `docs/AI_PATTERN_LINTER.md`. Any release containing a substantial portion of that upstream-derived material must preserve the upstream copyright and permission notice required by the MIT License.
 
+## Cloudflare skills bundle
+
+Selected development skills, references and helper scripts under `.agents/skills/` and their aliases under `.claude/skills/` are from [Cloudflare Skills](https://github.com/cloudflare/skills/tree/86505e44f87d801aa1864a3c4109e9a8ae5c409f). The vendored files are tracked in `skills-lock.json` and retain their upstream contents, permissions, and notices.
+
+- License: **Apache License 2.0**
+- Retained license text: [Cloudflare Skills Apache-2.0](licenses/cloudflare-skills-Apache-2.0.txt)
+
+These files are development tooling, not a grant of provider access or approval to execute helper scripts.
+
 ## Dependency sources inspected
 
 - Root `package.json`
