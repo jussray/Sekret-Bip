@@ -4,14 +4,17 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
+import { assertReadOnlySql } from './helpers/assert-read-only-sql.mjs';
+
 import {
+  PRODUCTION_PGJWT_POLICY,
   buildReadOnlyQuery,
-  PGJWT_FOUNDER_OVERRIDE_STATUS,
+  evaluatePgjwtPolicy,
   verifySupabaseProductionSchema,
 } from '../scripts/verify-supabase-production-schema.mjs';
 
 function fixture() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sekret-pgjwt-state-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sekret-pgjwt-policy-'));
   const migrationsDir = path.join(root, 'migrations');
   const evidencePath = path.join(root, 'evidence.json');
   fs.mkdirSync(migrationsDir);
@@ -23,7 +26,11 @@ function fixture() {
   return { migrationsDir, evidencePath };
 }
 
-function fakeResponse(pgjwtInstalled, migrationName = 'drop_deprecated_pgjwt') {
+function fakeResponse({
+  installed,
+  version,
+  migrationName = 'drop_deprecated_pgjwt',
+}) {
   return {
     ok: true,
     status: 201,
@@ -34,23 +41,35 @@ function fakeResponse(pgjwtInstalled, migrationName = 'drop_deprecated_pgjwt') {
           version: '20260820214601',
           name: migrationName,
         }],
-        pgjwt_installed: pgjwtInstalled,
+        pgjwt_installed: installed,
+        pgjwt_version: version,
       }]);
     },
   };
 }
 
-test('production witness reads live pgjwt extension state', () => {
+test('founder production policy requires pgjwt installed at 0.2.0', () => {
+  assert.deepEqual(PRODUCTION_PGJWT_POLICY, {
+    installed: true,
+    version: '0.2.0',
+    authority: 'founder-explicit',
+    decision: 'retain',
+    boundTo: 'supabase-dashboard:2026-08-20T21:51:28.984Z',
+  });
+});
+
+test('production witness reads pgjwt presence and exact version without mutation', () => {
   const query = buildReadOnlyQuery();
   assert.match(query, /pg_extension/i);
   assert.match(query, /extname\s*=\s*'pgjwt'/i);
   assert.match(query, /pgjwt_installed/i);
-  assert.match(query, /supabase_migrations\.schema_migrations/i);
+  assert.match(query, /pgjwt_version/i);
+  assert.match(query, /extversion/i);
+  assertReadOnlySql(query);
 });
 
-test('founder-approved pgjwt installation remains visible without failing clean schema history', async () => {
+test('intentional founder-approved pgjwt 0.2.0 state verifies green', async () => {
   const { migrationsDir, evidencePath } = fixture();
-
   const evidence = await verifySupabaseProductionSchema({
     config: {
       token: 'test-token',
@@ -58,20 +77,18 @@ test('founder-approved pgjwt installation remains visible without failing clean 
       migrationsDir,
       evidencePath,
     },
-    fetchImpl: async () => fakeResponse(true),
+    requirePgjwtState: true,
+    fetchImpl: async () => fakeResponse({ installed: true, version: '0.2.0' }),
   });
 
   assert.equal(evidence.verified, true);
+  assert.equal(evidence.status, 'verified');
+  assert.equal(evidence.pgjwtObserved, true);
   assert.equal(evidence.pgjwtInstalled, true);
-  assert.equal(evidence.status, PGJWT_FOUNDER_OVERRIDE_STATUS);
-
-  const retained = fs.readFileSync(evidencePath, 'utf8');
-  assert.match(retained, /"pgjwtInstalled": true/);
-  assert.match(retained, /"verified": true/);
-  assert.match(retained, /"status": "verified-with-founder-extension-override"/);
+  assert.equal(evidence.pgjwtVersion, '0.2.0');
 });
 
-test('founder pgjwt override cannot hide migration-history drift', async () => {
+test('unexpected pgjwt disable fails closed against founder policy', async () => {
   const { migrationsDir, evidencePath } = fixture();
 
   await assert.rejects(
@@ -82,31 +99,59 @@ test('founder pgjwt override cannot hide migration-history drift', async () => {
         migrationsDir,
         evidencePath,
       },
-      fetchImpl: async () => fakeResponse(true, 'different_migration'),
+      requirePgjwtState: true,
+      fetchImpl: async () => fakeResponse({ installed: false, version: null }),
+    }),
+    /SUPABASE_EXTENSION_POLICY_DRIFT/,
+  );
+});
+
+test('unexpected pgjwt version change fails closed against founder policy', async () => {
+  const { migrationsDir, evidencePath } = fixture();
+
+  await assert.rejects(
+    verifySupabaseProductionSchema({
+      config: {
+        token: 'test-token',
+        projectRef: 'tbsevonvegdnlyjgplmm',
+        migrationsDir,
+        evidencePath,
+      },
+      requirePgjwtState: true,
+      fetchImpl: async () => fakeResponse({ installed: true, version: '9.9.9' }),
+    }),
+    /SUPABASE_EXTENSION_POLICY_DRIFT/,
+  );
+});
+
+test('founder pgjwt policy cannot hide migration-history drift', async () => {
+  const { migrationsDir, evidencePath } = fixture();
+
+  await assert.rejects(
+    verifySupabaseProductionSchema({
+      config: {
+        token: 'test-token',
+        projectRef: 'tbsevonvegdnlyjgplmm',
+        migrationsDir,
+        evidencePath,
+      },
+      requirePgjwtState: true,
+      fetchImpl: async () => fakeResponse({
+        installed: true,
+        version: '0.2.0',
+        migrationName: 'different_migration',
+      }),
     }),
     /SUPABASE_PRODUCTION_SCHEMA_DRIFT/,
   );
 
   const retained = fs.readFileSync(evidencePath, 'utf8');
-  assert.match(retained, /"pgjwtInstalled": true/);
   assert.match(retained, /"verified": false/);
   assert.match(retained, /"status": "schema-drift"/);
 });
 
-test('same receipt verifies normally when pgjwt is absent', async () => {
-  const { migrationsDir, evidencePath } = fixture();
-
-  const evidence = await verifySupabaseProductionSchema({
-    config: {
-      token: 'test-token',
-      projectRef: 'tbsevonvegdnlyjgplmm',
-      migrationsDir,
-      evidencePath,
-    },
-    fetchImpl: async () => fakeResponse(false),
-  });
-
-  assert.equal(evidence.verified, true);
-  assert.equal(evidence.pgjwtInstalled, false);
-  assert.equal(evidence.status, 'verified');
+test('missing live pgjwt observation is not policy proof', () => {
+  const evaluated = evaluatePgjwtPolicy({}, { allowInjectedFallback: false });
+  assert.equal(evaluated.observed, false);
+  assert.equal(evaluated.verified, false);
 });

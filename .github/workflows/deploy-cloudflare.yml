@@ -3,41 +3,6 @@ name: Verify Cloudflare Native Deployment
 on:
   push:
     branches: [main]
-    paths:
-      - 'app/**'
-      - 'app.config.ts'
-      - 'app.json'
-      - 'screens/**'
-      - 'components/**'
-      - 'assets/**'
-      - 'src/**'
-      - 'worker/**'
-      - 'supabase/migrations/**'
-      - 'scripts/bootstrap-release-metadata-source.mjs'
-      - 'scripts/write-release-metadata.mjs'
-      - 'scripts/write-worker-release-identity.mjs'
-      - 'scripts/reconcile-cloudflare-workers-build-trigger.mjs'
-      - 'scripts/cloudflare-access-service-auth.mjs'
-      - 'scripts/probe-production-release-endpoints.mjs'
-      - 'scripts/verify-cloudflare-native-deploy.mjs'
-      - 'scripts/verify-supabase-production-schema.mjs'
-      - 'scripts/publish-production-release-observation.mjs'
-      - 'scripts/playwright-executable.mjs'
-      - 'test/cloudflare-access-production-verification.test.mjs'
-      - 'test/cloudflare-pages-build-environment.test.mjs'
-      - 'test/production-release-endpoint-probe.test.mjs'
-      - 'test/release-metadata-bootstrap.test.mjs'
-      - 'test/release-metadata.test.mjs'
-      - 'test/production-worker-release-witness.test.mjs'
-      - 'test/supabase-production-schema-witness.test.mjs'
-      - 'e2e/production-smoke.spec.ts'
-      - 'playwright.production.config.ts'
-      - 'package.json'
-      - 'package-lock.json'
-      - 'wrangler.toml'
-      - '.github/workflows/cloudflare-workers-build-trigger.yml'
-      - '.github/workflows/deploy-cloudflare.yml'
-      - '.github/workflows/production-gate-contract.yml'
   workflow_dispatch:
     inputs:
       target_sha:
@@ -51,19 +16,89 @@ concurrency:
 
 permissions:
   contents: read
-  checks: read
-  issues: write
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
   DEPLOYMENT_SHA: ${{ inputs.target_sha || github.sha }}
 
 jobs:
+  classify-production-impact:
+    name: Classify exact main-push production impact
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      production_impact: ${{ steps.scope.outputs.production_impact }}
+    steps:
+      - name: Check out exact main push without credentials
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Node for trusted scope classifier
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+
+      # Fail-closed classifier invariants: changes to scripts/playwright-executable.mjs
+      # or supabase/migrations/** are production-impacting and must run verification.
+      - name: Classify merged diff fail closed
+        id: scope
+        shell: bash
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+          CURRENT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+
+          production_impact=true
+          reason=classifier-failed-closed
+          trusted_classifier="$RUNNER_TEMP/classify-production-impact.mjs"
+
+          if [[ ! "$BEFORE_SHA" =~ ^[0-9a-fA-F]{40}$ ]] || [[ "$BEFORE_SHA" =~ ^0{40}$ ]]; then
+            reason=missing-or-initial-before-sha
+          elif ! git cat-file -e "$BEFORE_SHA^{commit}" 2>/dev/null; then
+            reason=before-sha-unavailable
+          elif ! git cat-file -e "$CURRENT_SHA^{commit}" 2>/dev/null; then
+            reason=current-sha-unavailable
+          elif ! git show "$BEFORE_SHA:scripts/classify-production-impact.mjs" > "$trusted_classifier" 2>/dev/null; then
+            reason=trusted-classifier-unavailable
+          elif [[ ! -s "$trusted_classifier" ]]; then
+            reason=trusted-classifier-empty
+          else
+            changed_paths="$(git diff --name-only --no-renames "$BEFORE_SHA" "$CURRENT_SHA")"
+            printf '%s\n' "$changed_paths"
+            classification="$(printf '%s\n' "$changed_paths" | node "$trusted_classifier")"
+            case "$classification" in
+              true|false)
+                production_impact="$classification"
+                reason=classified-by-previous-main
+                ;;
+              *)
+                echo "Unexpected trusted production-impact classifier output: $classification" >&2
+                exit 1
+                ;;
+            esac
+          fi
+
+          printf 'production_impact=%s\nreason=%s\n' "$production_impact" "$reason"
+          printf 'production_impact=%s\n' "$production_impact" >> "$GITHUB_OUTPUT"
+
   verify-native-deployment:
     name: Verify exact frontend Worker, backend Worker, and release
+    needs: classify-production-impact
+    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.classify-production-impact.result != 'success' || needs.classify-production-impact.outputs.production_impact != 'false') }}
     runs-on: ubuntu-latest
     environment: Production
-    timeout-minutes: 40
+    timeout-minutes: 180
+    permissions:
+      contents: read
+      checks: read
+      issues: write
     env:
       GITHUB_TOKEN: ${{ github.token }}
       CLOUDFLARE_ACCESS_CLIENT_ID: ${{ secrets.CLOUDFLARE_ACCESS_CLIENT_ID }}
@@ -76,6 +111,7 @@ jobs:
       FRONTEND_RELEASE_URL: https://app.sekretbip.net/.well-known/sekret-release.json
       BACKEND_HEALTH_URL: https://api.sekretbip.net/health
       SUPABASE_RUNTIME_HEALTH_URL: https://tbsevonvegdnlyjgplmm.supabase.co/functions/v1/runtime-contract-health
+      SUPABASE_RUNTIME_HEALTH_EVIDENCE_PATH: artifacts/supabase-runtime-contract-health.json
       SUPABASE_PROJECT_REF: tbsevonvegdnlyjgplmm
       SUPABASE_SCHEMA_EVIDENCE_PATH: artifacts/supabase-production-schema.json
       EXPECTED_RELEASE_SHA: ${{ inputs.target_sha || github.sha }}
@@ -83,6 +119,7 @@ jobs:
     steps:
       - name: Validate trusted release target before checkout
         id: trusted_target
+        timeout-minutes: 5
         shell: bash
         env:
           TARGET_SHA: ${{ env.DEPLOYMENT_SHA }}
@@ -99,14 +136,23 @@ jobs:
               "https://api.github.com/repos/$REPOSITORY/commits/main"
           } | node -e "let body='';process.stdin.on('data',c=>body+=c);process.stdin.on('end',()=>{const parsed=JSON.parse(body);if(!parsed.sha)process.exit(2);process.stdout.write(parsed.sha);});")"
 
-          trusted_publisher="$RUNNER_TEMP/sekret-publish-production-release-observation.mjs"
-          curl --fail-with-body --silent --show-error \
-            -H 'Accept: application/vnd.github.raw+json' \
-            -H "Authorization: Bearer $GH_TOKEN" \
-            -H 'X-GitHub-Api-Version: 2022-11-28' \
-            "https://api.github.com/repos/$REPOSITORY/contents/scripts/publish-production-release-observation.mjs?ref=$current_main" \
-            --output "$trusted_publisher"
-          test -s "$trusted_publisher"
+          [[ "$current_main" =~ ^[0-9a-f]{40}$ ]] || {
+            echo 'Current main must resolve to a full commit SHA.' >&2
+            exit 1
+          }
+
+          trusted_release_dir="$RUNNER_TEMP/sekret-production-release-proof"
+          mkdir -p "$trusted_release_dir"
+          # Stage the publisher's entire local import graph from the same trusted tree.
+          for script in publish-production-release-observation.mjs production-release-checks.mjs; do
+            curl --fail-with-body --silent --show-error \
+              -H 'Accept: application/vnd.github.raw+json' \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              -H 'X-GitHub-Api-Version: 2022-11-28' \
+              "https://api.github.com/repos/$REPOSITORY/contents/scripts/$script?ref=$current_main" \
+              --output "$trusted_release_dir/$script"
+            test -s "$trusted_release_dir/$script"
+          done
 
           [[ "$TARGET_SHA" =~ ^[0-9a-fA-F]{40}$ ]] || {
             echo 'Deployment target must be a full 40-character commit SHA.' >&2
@@ -121,6 +167,7 @@ jobs:
 
       - name: Check out release commit under verification
         id: checkout
+        timeout-minutes: 5
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: ${{ env.DEPLOYMENT_SHA }}
@@ -128,6 +175,7 @@ jobs:
 
       - name: Record and verify exact target head
         id: exact_head
+        timeout-minutes: 2
         shell: bash
         run: |
           set -euo pipefail
@@ -137,6 +185,7 @@ jobs:
 
       - name: Set up Node
         id: setup_node
+        timeout-minutes: 5
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '24'
@@ -144,10 +193,12 @@ jobs:
 
       - name: Install repository dependencies
         id: install
+        timeout-minutes: 10
         run: npm ci
 
       - name: Revalidate current main before Production secret use
         id: trusted_current_main
+        timeout-minutes: 5
         shell: bash
         env:
           TARGET_SHA: ${{ env.DEPLOYMENT_SHA }}
@@ -168,24 +219,35 @@ jobs:
             exit 1
           }
 
-      - name: Verify exact Supabase production schema contract
+      # Attack 2000 evidence rule: after exact-current-main trust is established,
+      # independent proof planes keep observing even when a sibling plane fails or stalls.
+      # A failed plane still fails the job; it no longer suppresses unrelated evidence.
+      - name: Verify exact Supabase runtime and schema contracts
         id: supabase_schema
+        if: ${{ !cancelled() && steps.trusted_current_main.outcome == 'success' }}
+        timeout-minutes: 5
+        run: node scripts/verify-supabase-runtime-contract-health.mjs
+
+      - name: Audit Supabase Management API identity without gating release
+        id: supabase_management_identity
+        if: ${{ !cancelled() && steps.trusted_current_main.outcome == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 5
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_SCHEMA_EVIDENCE_PATH: artifacts/supabase-management-api-schema.json
         run: node scripts/verify-supabase-production-schema.mjs
 
       - name: Record safe frontend and backend transport evidence
         id: release_transport
+        if: ${{ !cancelled() && steps.trusted_current_main.outcome == 'success' }}
+        timeout-minutes: 5
         run: node scripts/probe-production-release-endpoints.mjs
-
-      - name: Wait for exact frontend and backend Worker checks plus release marker
-        id: cloudflare_release
-        env:
-          GITHUB_SHA: ${{ env.DEPLOYMENT_SHA }}
-        run: node scripts/verify-cloudflare-native-deploy.mjs
 
       - name: Verify backend health
         id: backend_health
+        if: ${{ !cancelled() && steps.trusted_current_main.outcome == 'success' }}
+        timeout-minutes: 5
         shell: bash
         run: |
           set -euo pipefail
@@ -201,29 +263,50 @@ jobs:
           curl --fail-with-body --silent --show-error --retry 5 --retry-delay 5 --retry-all-errors \
             "${access_headers[@]}" "$BACKEND_HEALTH_URL"
 
-      - name: Verify Supabase runtime contracts
-        id: supabase_health
-        run: |
-          curl --fail-with-body --silent --show-error --retry 5 --retry-delay 5 --retry-all-errors "$SUPABASE_RUNTIME_HEALTH_URL"
-
       - name: Install Chromium
         id: chromium
+        if: ${{ !cancelled() && steps.trusted_current_main.outcome == 'success' }}
+        timeout-minutes: 15
         run: npx playwright install --with-deps chromium
 
-      - name: Verify exact deployed frontend with Playwright
+      - name: Observe public production browser journeys independently
+        id: production_browser_observation
+        if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
+        timeout-minutes: 30
+        run: >-
+          npx playwright test
+          --config=playwright.production.config.ts
+          --grep-invert "production exposes the exact expected Pages and Worker release commit"
+
+      - name: Wait for exact frontend and backend Worker checks plus release marker
+        id: cloudflare_release
+        if: ${{ !cancelled() && steps.trusted_current_main.outcome == 'success' && steps.release_transport.outcome == 'success' }}
+        timeout-minutes: 35
+        env:
+          GITHUB_SHA: ${{ env.DEPLOYMENT_SHA }}
+        run: node scripts/verify-cloudflare-native-deploy.mjs
+
+      - name: Verify exact deployed release identity with Playwright
         id: production_playwright
-        run: npm run test:e2e:production
+        if: ${{ !cancelled() && steps.chromium.outcome == 'success' && steps.cloudflare_release.outcome == 'success' }}
+        timeout-minutes: 10
+        run: >-
+          npx playwright test
+          --config=playwright.production.config.ts
+          --grep "production exposes the exact expected Pages and Worker release commit"
 
       - name: Upload deployment evidence
         id: upload_evidence
         if: always()
+        timeout-minutes: 5
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: cloudflare-native-deployment-evidence-${{ env.DEPLOYMENT_SHA }}
           path: |
             artifacts/cloudflare-native-deploy.json
             artifacts/production-release-endpoint-probe.json
-            artifacts/supabase-production-schema.json
+            artifacts/supabase-runtime-contract-health.json
+            artifacts/supabase-management-api-schema.json
             playwright-report-production/
             test-results-production/
           if-no-files-found: warn
@@ -231,13 +314,15 @@ jobs:
 
       - name: Publish exact production release observation
         if: success()
+        timeout-minutes: 5
         run: node scripts/publish-production-release-observation.mjs
 
       - name: Publish blocked exact production observation
         if: failure()
+        timeout-minutes: 5
         env:
           RELEASE_OBSERVATION_MODE: blocked
           VERIFICATION_JOB_STATUS: failure
           RELEASE_STEP_OUTCOMES: >-
-            {"trusted_target":"${{ steps.trusted_target.outcome }}","checkout":"${{ steps.checkout.outcome }}","exact_head":"${{ steps.exact_head.outcome }}","setup_node":"${{ steps.setup_node.outcome }}","install":"${{ steps.install.outcome }}","trusted_current_main":"${{ steps.trusted_current_main.outcome }}","cloudflare_release":"${{ steps.cloudflare_release.outcome }}","supabase_schema":"${{ steps.supabase_schema.outcome }}","release_transport":"${{ steps.release_transport.outcome }}","backend_health":"${{ steps.backend_health.outcome }}","supabase_health":"${{ steps.supabase_health.outcome }}","chromium":"${{ steps.chromium.outcome }}","production_playwright":"${{ steps.production_playwright.outcome }}","upload_evidence":"${{ steps.upload_evidence.outcome }}"}
-        run: node "$RUNNER_TEMP/sekret-publish-production-release-observation.mjs"
+            {"trusted_target":"${{ steps.trusted_target.outcome }}","checkout":"${{ steps.checkout.outcome }}","exact_head":"${{ steps.exact_head.outcome }}","setup_node":"${{ steps.setup_node.outcome }}","install":"${{ steps.install.outcome }}","trusted_current_main":"${{ steps.trusted_current_main.outcome }}","cloudflare_release":"${{ steps.cloudflare_release.outcome }}","supabase_schema":"${{ steps.supabase_schema.outcome }}","supabase_management_identity":"${{ steps.supabase_management_identity.outcome }}","release_transport":"${{ steps.release_transport.outcome }}","backend_health":"${{ steps.backend_health.outcome }}","chromium":"${{ steps.chromium.outcome }}","production_browser_observation":"${{ steps.production_browser_observation.outcome }}","production_playwright":"${{ steps.production_playwright.outcome }}","upload_evidence":"${{ steps.upload_evidence.outcome }}"}
+        run: node "$RUNNER_TEMP/sekret-production-release-proof/publish-production-release-observation.mjs"
