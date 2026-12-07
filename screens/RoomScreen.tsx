@@ -769,7 +769,7 @@ export function RoomScreen({
              character === 'cloud'   ? "☁️ Cloud Se'kret" :
                                        "🌙 Night Se'kret"}
           </Text>
-          {firstName ? <Text style={styles.privateGreeting}>Hey {firstName}, this room is yours.</Text> : null}
+          <Text style={styles.privateGreeting}>Hey, this room is yours.</Text>
           <Text style={styles.roomCopy}>{getRoomCopy(character, timeOfDay)}</Text>
           {!!rememberedLine && (
             <View style={styles.memoryTag}>
