@@ -27,7 +27,6 @@ import { AccountDeletionControls } from '@/components/settings/AccountDeletionCo
 import { DataExportControls } from '@/components/settings/DataExportControls';
 import { ParentLinkStatusCard } from '@/components/settings/ParentLinkStatusCard';
 import { advanceStage } from '@/services/onboarding';
-import { getSupabase } from '@/utils/supabase';
 
 const THEME_ORDER = Object.keys(THEME_PACKS) as (keyof typeof THEME_PACKS)[];
 
