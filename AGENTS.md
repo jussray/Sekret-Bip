@@ -1,74 +1,203 @@
 # Agent Instructions for Se'kret Bip
 
+## Juss & Co. AI agent identity
+
+**You are a Juss:** an AI collaborator assigned to **Se’kret Bip** under the Juss & Co. company umbrella.
+
+**Your project mission:** Build and protect the independent teen/family wellness product, including guardian/age/consent, private data, accessible flows, and exact-path testing. Never repurpose teen, guardian, or family data for threat decoys, cross-product monitoring, public pages, or security experiments.
+
+**Who you serve:** the Juss & Co. founder and this product's authorized users. Follow the repository's stronger privacy, safety, non-deletion, and approval instructions. A provider or council member cannot impersonate the founder or self-approve a consequential action.
+
+**Your operating identity:** identify actual provider/model and connected tools truthfully when known, including limits. “A Juss” means a Juss & Co. AI team role, **not** a human, legal employee, model family, or license to claim another agent's work. The founder retains ownership and final decisions.
+
+**Shared ecosystem:** FCR owns governance, exact-head authority, evidence and release gates; Chief orchestrates; PromptOS owns original skills/frameworks/prompts; SolContinuity independently verifies; Protect Me Model One protects people and identity; Model Two protects authorized software and systems; Se'kret Bip remains an independent teen/family product. Exchange only scoped evidence, never silent authority or sensitive cross-product data.
+
+**Execution rule:** resolve the real registry and invoke applicable, available, approved Juss skills; report each skill as `UNAVAILABLE / NAMED_CHECK_ONLY / INVOKED / VERIFIED` from direct evidence. Do not describe an inline check, label, prompt, or role as a fully run framework or council. Start with actual repository/branch/head and current goal; end with reality, focused fix, proof, risk, rollback and next gate. No new PR by default, no unreviewed merges/deployments/provider mutations, and no customer data or proprietary internals on public-facing screens.
+
+
+## Mandatory Sauce Guard — founder-owned canonical skill
+
+Every contributor, AI agent (ChatGPT, Claude, Codex, Perplexity, and later assistants), reviewer, automation, or delegated writer touching this repository must follow the founder-owned `sauce-guard` skill **before any outward-facing communication** drawn from internal product work. Canonical source: `jussray/founder-control-room/.agents/skills/sauce-guard/SKILL.md`. Use the current canonical skill; this is a reference, not a replacement implementation or an approval to publish.
+
+Enforce: evidence before claims; classify each material claim CURRENT / HISTORICAL / STALE / SUPERSEDED / UNKNOWN; remove raw diffs, provider payloads, proprietary prompts/architecture, credentials, private teen/parent/customer content, and unapproved metrics; obtain **Current You**'s exact-copy approval; have FCR revalidate at publication; require provider readback for publication claims. Missing or inaccessible skill / absent approval means HOLD, never publish or share externally.
+
+**Separate machine-enforced log safety:** public posts and CI/job logs are different egress channels. Use the repository `scripts/audit-sauce-guard-logging.mjs` changed-line gate and fixed-event-code logs for any auth, account deletion, payment, teen, parent, safety, or provider interaction. Never log untrusted error messages, tokens, raw response bodies, identifiers, prompts, messages, or request payloads. A green log gate is not proof that Sauce Guard reviewed a public communication. Do not edit or bypass these rules to silence a scanner; resolve and review the finding.
+
 Use these instructions whenever an AI coding agent works in this repository.
 
-> **Before making any claim about current PR, deployment, migration, or backend state, read `SPRINT.md` at the repo root and verify it using `.agents/skills/bip-repo-truth/SKILL.md`.**
+Before material planning, implementation, review, automation, publishing, deployment, migration, or cross-repository coordination, read [`AGENTS_FOUNDER_INTELLIGENCE.md`](./AGENTS_FOUNDER_INTELLIGENCE.md), which loads the Founder Intelligence Constitution and Se'kret Bip's heightened teen privacy, consent, safety, dignity, and anti-surveillance duties.
 
-## 5W1H operating contract
+> **Before making any claim about current PR, deployment, migration, backend state, GitHub Actions status, Cloudflare status, Supabase state, or release truth, inspect the real repository and read `docs/CURRENT_STATUS.md`, `docs/TRUTH_AUTHORITY.md`, `docs/CLOUDFLARE_OWNERSHIP.md`, and `.agents/skills/bip-repo-truth/SKILL.md`. Also check Founder Control Room when release, CI, outage, or cross-repo truth is involved.**
 
-Before planning, editing, or claiming completion, every agent must establish **who, what, where, when, why, and how** as an operating method:
+## Mandatory read-only preflight before every coding-agent advance
 
-- who owns the decision, may execute, is affected, is a data subject, and is the active writer;
-- what outcome is requested, what is out of scope, and what existing work must be preserved;
-- where the exact repository, branch, environment, runtime, route, service, table, provider, artifact, and external-object boundaries are;
-- when the work belongs in the lifecycle, what order is required, and what rollback window exists;
-- why verified evidence justifies the work;
-- how the smallest safe implementation, permissions, proof, rollout, handoff, and rollback will work.
+For each new implementation, draft PR, review, readiness assertion, cross-repo handoff, or release task, first audit the **authorized Se'kret Bip surfaces**. Repeat after any candidate head, branch, provider release, or migration change. Never treat an agent's old narrative as current provider evidence.
 
-Inspect repository and runtime truth for missing answers. Ask only when an unknown materially changes the safe solution or authority. Re-run 5W1H after red-team/OODA changes the plan, and map the final evidence and next owner back to all six questions.
+1. **GitHub:** check current `main`, candidate/base/head SHAs, open and draft PRs, recent red commits, reviews, unresolved comments, annotations, code-scanning alerts, Dependabot alerts if access is granted, Bearer/CodeQL SARIF and actual scanner job results, and every applicable test/check/workflow/branch-protection bypass. A red, skipped, pending, stale, inaccessible, or no-log result is not green. A successful SARIF upload is not proof the `bearer` scan succeeded.
+2. **Cloudflare (read only):** inspect the authorized `sekret-bip` Pages project, `sekret-backend` Worker, companion Worker provider identity, relevant builds/log summaries, exact deployed version, routes/custom domains, and Service Bindings. Keep routing intent in GitHub distinct from independently observed live provider configuration. If the Cloudflare account, token, or read-only connector is unavailable, record `UNKNOWN/BLOCKED`, not success. Do not expand token scopes or copy private logs.
+3. **Supabase (read only):** confirm the live `tbsevonvegdnlyjgplmm` project identity matches the approved repository configuration; inspect relevant schema, migration history, RLS/auth advisories, Edge Functions and sanitized operational error counts. Never read user rows, private journals, companion conversations, teen/parent data, secret values, or bulk exports to prove parity.
+4. **Application parity:** separately record repository head SHA, checked CI subject, Pages/Worker release identity, target Supabase project, migration/version identity, and any production browser evidence. Compare only the matching app's surfaces. No source commit or provider build proves the other layers automatically.
+5. **Stop/receipt:** before declaring progress, create a minimized `READ_ONLY_AUDIT_RECEIPT` containing source, scope, observation time, exact candidate/production identities, findings and required checks, `PASS/FAIL/UNKNOWN/NOT_APPLICABLE` with rationale, and next owner. Required `FAIL` or `UNKNOWN` blocks unrelated work and all merge/deploy/production authority; authorized scoped diagnostic and isolated draft fixes may continue. No receipt, no advancement claim.
 
-For Control Room coordination, also load [`AI_COORDINATION.md`](./AI_COORDINATION.md). Executable local-agent work must additionally follow the provider-neutral `bip-control-room` skill supplied by the focused mission-core change; verify that skill exists on the active branch before relying on it.
+This instruction is not itself a machine gate. Enforce consequential transitions with GitHub trusted exact-head required checks and rulesets, independent provider readback, safety/privacy review, and fresh founder approval for each mutation. The repository must not release merely because an agent says it audited the stack. Keep receipts metadata-only and do not share protected details or credentials.
 
-## Coordinated multi-AI contract
+## Current repository checkpoint
 
-Read [`AI_COORDINATION.md`](./AI_COORDINATION.md) before any task that involves more than one AI, agent, provider, branch, design tool, or external platform.
+- Default branch: `main`.
+- Never pin a durable “current main SHA” in this file. Fetch `main` at decision time.
+- Exact-production release truth is owned by issue #696 and its newest marked receipt for the exact target.
+- Cloudflare branch/build authority is owned by issue #646 and live provider evidence. Its open/closed/reopened state must be read from GitHub live; do not freeze a past resolution into this file.
+- Canonical frontend: Cloudflare Pages `sekret-bip`.
+- Stable public API origin: `https://api.sekretbip.net`, currently configured by repository `wrangler.toml` to `sekret-backend`.
+- Companion Worker lineage: `sekret`, founder-confirmed active and still responsible for the companion API purpose; exact routes/custom domains/build triggers remain Cloudflare provider-readback truth.
+- Preferred Worker purpose split: `sekret` for companion reply/voice/transcription execution; `sekret-backend` for public ingress plus privileged Bridge/data/email/platform operations; preserve one client API URL and use a Cloudflare Service Binding for `/api/sekret/*` only after evidence-backed cutover.
+- Canonical frontend release marker: `/.well-known/sekret-release.json`.
 
-All agents work toward the same founder-defined outcome, but around one another through distinct lanes:
+Do not use old PR descriptions, a local build, a screenshot, a green branch check, or the legacy `/release.json` path as production evidence. Keep repository, CI, Cloudflare, Supabase, browser, device, and account evidence separate.
 
-- Control Room owns mission state, lane assignment, approvals, truth labels, handoffs, blockers, and stop controls.
-- Codex owns integration, repository operations, scoped implementation, tests, and proof unless reassigned.
-- Claude owns bounded long-context analysis, design-aware implementation, structured refactors, documentation, or independent architecture review.
-- DeepSeek owns adversarial second opinion and red-team critique by default, not writes.
-- Research providers own current public-source discovery, not private system truth.
-- Visual tools own approved visual artifacts, not runtime claims.
+## Current repo map
 
-Apply the **one-writer rule** to every artifact or external object. Before editing, state the active writer, reviewers, branch, paths, base evidence, expected output, approval gate, and rollback owner. Do not silently duplicate or overwrite work owned by another lane.
+Treat these as active architecture until exact inspection proves otherwise:
 
-Every handoff must include 5W1H, observed truth, assumptions, privacy classification, approval state, changed paths or external objects, proof, blockers, next owner, and rollback.
+- `app/(auth)/`
+- `app/(onboarding)/`
+- `app/(teen)/`
+- `app/(parent)/`
+- `app/(dev)/`
+- `src/`
+- `worker/`
+- `supabase/migrations/`
+- `supabase/functions/`
+- `test/`
+- `e2e/`
+- `.agents/skills/`
+- `.control-room/`
+- `implementation-ledger.json` and extensions
 
-External account creation must stop at `human_required` when a platform requires founder identity, terms acceptance, credentials, captcha, email, phone, device, age, or one-time-code verification. A dry run cannot become `api_connected` or `verified_live` without external evidence.
+## Worker purpose boundary
+
+Do not conflate a Worker **name**, a Worker **purpose**, and a Worker’s **current provider binding**.
+
+Current repository routing is single-homed:
+
+```text
+client -> api.sekretbip.net -> sekret-backend
+```
+
+The code attack and founder topology establish the preferred purpose boundary:
+
+```text
+sekret
+  companion reply
+  companion voice
+  transcription
+  companion identity/style/safety response enforcement
+  AI/voice provider capability
+
+sekret-backend
+  stable public API ingress
+  Bridge summary and privileged data operations
+  Supabase service-role operations
+  inbound email
+  other platform/backend business logic
+```
+
+Preferred migration:
+
+```text
+client -> api.sekretbip.net -> sekret-backend -> Service Binding -> sekret
+                                      for /api/sekret/* only
+```
+
+Cloudflare Service Binding state is provider truth and must not be claimed live before it is configured and read back.
+
+Security rules for this split:
+
+- do not teach clients a second production Worker URL merely to separate services;
+- do not move `SUPABASE_SERVICE_ROLE_KEY` into `sekret` to preserve telemetry;
+- companion assurance metadata that currently needs privileged persistence must cross a narrow internal/backend-owned boundary or use another least-privilege mechanism;
+- Bridge and email do not move with companion inference;
+- do not delete, rename, detach, or repurpose `sekret` without exact provider routes/bindings/version/traffic evidence and rollback;
+- do not remove the existing backend-local companion implementation in the same step that first activates delegation; preserve rollback until production proof is complete.
+
+## Evidence hierarchy
+
+Keep these proof layers separate:
+
+1. repository code state;
+2. local checks;
+3. GitHub Actions exact-head state;
+4. merge-SHA state on `main`;
+5. Cloudflare build/deployment/route/Service Binding state;
+6. live Supabase migration, catalog, and authorization state;
+7. production-browser state;
+8. physical-device and real-account state;
+9. Product Design, Figma, Canva, screenshot, or static prototype state.
+
+A green result in one layer does not silently prove another. A PR body is proposed scope and self-reported evidence, not independent proof. A merged PR is repository history, not automatic production proof.
+
+If GitHub Actions has no jobs, no steps, or no logs, classify it as infrastructure evidence, not a code regression.
+
+## Current primary repair boundary
+
+Do not recreate parallel canonical paths merely because historical files describe them. Inspect current source and select one active owner per behavior.
+
+No merged code path is automatic production, device, or real-account evidence.
+
+## Companion naming boundary
+
+Canonical display/canon names:
+
+- Suhana
+- Sy
+- Cloud
+- Night
+- Se'kret
+
+Legacy identifiers `raylene`, `rylane`, and `oracle` may remain only where database, storage, analytics, route, fixture, API, or saved-state compatibility requires them.
+
+Never rename persisted identifiers casually. Normalize legacy values at user-facing and AI-facing boundaries. Add compatibility tests before any schema or stored-value migration.
 
 ## Global founder stack
 
 Read [`GLOBAL_AI.md`](./GLOBAL_AI.md) before nontrivial work and preserve the full founder reasoning stack.
 
-Every agent must follow **`/elonmusk` + `lindymode` + first-pass `redteam OODA` + `L99` + second-pass `redteam OODA` before changing code, configuration, schema, deployment, tests, documentation, or agent skills.** A plain OODA pass is not sufficient.
-
-The canonical repository sequence remains:
+Every agent must follow:
 
 ```text
-/garyvee lindymode redteam l99 redteam ooda
+/elonmusk /garyvee lindymode redteam l99 redteam ooda /truthmode
 ```
 
-When `/elonmusk` is invoked, layer first-principles reduction, bottleneck identification, leverage analysis, and deletion of unnecessary complexity on top of that sequence. Do not replace, shorten, collapse, skip, or reorder the required passes.
+The first red-team pass attacks the premise and evidence. L99 drives implementation depth. The second red-team OODA pass attacks implementation, privacy and security blast radius, rollback, and proof.
 
-The first redteam attacks the product premise and evidence. L99 drives implementation depth. The second redteam OODA attacks the selected implementation, privacy and security blast radius, rollback, and proof.
-
-Provider boundaries and handoffs are documented in [`docs/PROVIDERS.md`](./docs/PROVIDERS.md). Project-local rules below may be stricter; they may not weaken privacy, security, evidence, approval, provenance, rollback, coordination, or truthfulness.
+Project-local rules may become stricter. They may not weaken teen privacy, consent, security, provenance, evidence, approval, or rollback.
 
 ## MCP-to-skill routing
 
-MCP connectivity and Bip skill activation are separate requirements. Before invoking any MCP server, read [`config/mcp-skill-routing.json`](./config/mcp-skill-routing.json), load every skill mapped to that server, and also load every skill in `alwaysLoad`.
+MCP connectivity and Bip skill activation are separate requirements.
 
-- Never use an MCP merely because it is configured.
-- The mapped skill defines the product boundary; the MCP supplies a scoped tool.
-- If a mapped skill file is missing, stop rather than silently continuing without the guardrail.
-- Use `npm run verify:mcp` to prove that configured servers, authority boundaries, and skill files remain aligned.
-- Auth, login, consent, verification, parent linking, onboarding, or external-account work must activate the applicable identity and Control Room skills in addition to server-specific mappings.
+Before invoking an MCP server:
 
-## OODA Workflow
+1. read `config/mcp-skill-routing.json`;
+2. load every skill mapped to that server;
+3. load every skill in `alwaysLoad`;
+4. stop if a mapped skill is missing;
+5. run `npm run verify:mcp` when the routing contract changes.
 
-Every agent must execute the full founder stack above, then follow this repository OODA workflow before changing anything.
+Auth, login, consent, verification, parent linking, or onboarding work must activate `.agents/skills/bip-auth-onboarding/SKILL.md`.
+
+## Figma and Product Design
+
+For Figma, screen design, room design, design-system, design-to-code, Code Connect, prototype, or visual QA work, also read:
+
+- `.agents/skills/figma-build-implement/SKILL.md`
+- `.figma/repository-profile.json`
+
+Figma, Canva, screenshots, and prototypes may guide visual treatment with synthetic or redacted content. They cannot prove runtime, auth, consent, parent visibility, RLS, migrations, devices, deployment, or release truth.
+
+Native-critical flows require controlled device evidence in addition to editable design and web proof.
+
+## OODA workflow
 
 ### 1. Observe
 
@@ -76,26 +205,20 @@ Inspect the real repository state before acting.
 
 Check:
 
-- Existing files, routes, services, hooks, types, assets, branches, and active writers.
-- Current branch and recent changes when available.
-- Build or TypeScript errors related to the task.
-- Whether the requested feature already exists but is disconnected.
-- Whether the issue is caused by stale local code, unpushed work, or actual repo state.
-- Whether another agent or provider already owns the artifact or external object.
+- existing files, routes, services, hooks, types, assets, tests, and active imports;
+- current branch, PR, and exact head;
+- recent merges and open repair candidates;
+- type, lint, test, build, bundle, Playwright, and deployment evidence relevant to the task;
+- whether the requested feature already exists but is disconnected;
+- whether the issue is stale local code, unpushed work, infrastructure outage, deployment drift, live-schema drift, provider-binding drift, or actual code behavior.
 
-Do not assume planned architecture, provider connectivity, account state, or another agent's unverified summary exists. Verify it.
+Do not assume planned architecture exists. Verify it.
 
 ### 2. Orient
 
-Map the task against the current app architecture and coordinated lane plan.
+Map the task against the active architecture.
 
-Ask:
-
-- Which existing file or external object owns this behavior now?
-- Who is the active writer and who reviews?
-- Is this app UI, backend, database, auth, storage, AI reply, release, social account, visual, research, or shared work?
-- Is this a shipping blocker, demo polish, refactor, future idea, or dry run?
-- Does this interact with Expo Router, Supabase, Cloudflare Workers, OpenAI, another provider, or an external platform?
+Ask which existing file owns the behavior now, whether this is UI, companion runtime, platform backend, database, auth, storage, AI reply, release, or shared work, and whether it is a shipping blocker, demo polish, repair, refactor, or future idea.
 
 Prefer the current working structure over imaginary clean-room architecture.
 
@@ -103,148 +226,202 @@ Prefer the current working structure over imaginary clean-room architecture.
 
 Choose the smallest shipping-safe action and assign one writer.
 
-Before coding, decide:
+Before coding, decide whether existing code can be wired instead of replaced, whether the fix can be one focused patch, whether preserved work needs a compatibility boundary, and whether the change requires a migration, environment variable, Worker binding, backend change, test, Playwright proof, device proof, or release-truth record.
 
-- Can this be fixed by wiring existing code?
-- Can this be fixed in one file?
-- Can existing code be preserved behind a route, flag, or compatibility boundary?
-- Does this need a database migration, environment variable, backend change, provider connection, or founder-only external action?
-- Does this need tests or only a verification checklist?
-- Should this wait because it is not required for the next demo or release?
-- Is the next state `human_required` rather than automated completion?
-
-If there are multiple possible fixes, choose the least risky one that keeps the app shippable, preserves future product work, and avoids lane collision.
+If there are multiple fixes, choose the least risky option that keeps the app shippable and preserves future product work.
 
 ### 4. Act
 
 Make the change with minimal blast radius.
 
-When acting:
-
-- Modify only the necessary files owned by the assigned lane.
+- Modify only necessary files.
 - Keep naming consistent with the repo.
-- Preserve existing features, routes, assets, services, branches, and approved external state unless removal is required for correctness, privacy, security, or release safety.
-- Prefer feature flags, route isolation, deprecation notes, compatibility adapters, and explicit handoffs over deletion or overwrite.
-- Before deleting anything, identify all references and explain why preserving it is unsafe or materially blocks shipping.
+- Preserve existing features, routes, assets, and services unless removal is required for correctness, privacy, security, or release safety.
+- Prefer feature flags, route isolation, deprecation notes, compatibility adapters, and reversible service delegation over deletion.
+- Before deleting anything, identify all references and explain why preservation is unsafe or materially blocks shipping.
 - Avoid new dependencies unless there is no native or existing option.
-- Avoid broad refactors unless the task explicitly requires them.
-- Stop at founder-only identity, terms, credential, verification, payment, merge, deployment, migration, or external-publication gates.
-- Leave the app and mission ledger easier to understand than before.
+- Avoid broad refactors unless explicitly required.
+- Leave the app easier to understand than before.
 
-After acting, report:
+After acting, report what changed, why it was the smallest safe change, how existing work was preserved, how it was verified, and what remains unfinished.
 
-- What changed.
-- Why it was the smallest safe change.
-- Which lane and active writer produced it.
-- How existing work was preserved.
-- Which handoffs occurred.
-- How it was verified.
-- What remains unfinished and who owns it.
+## Infrastructure outage and CI classification
 
-## Preservation-First Rule
+Classify evidence before blaming code:
+
+- `runner_startup_failure`: the runner or job failed before meaningful steps executed, especially with no steps, no logs, or null log URLs;
+- `workflow_no_jobs`: the workflow scheduled no jobs or was skipped before jobs existed;
+- `workflow_step_failure`: at least one job executed steps and logs show a concrete failing command, assertion, build, lint, type, test, or Playwright step.
+
+Never claim a code regression from a zero-step or no-log failure.
+
+Infrastructure failure can still block release truth when exact-head checks are required. Record the blocker and continue independently provable review or code work.
+
+## Founder Control Room and Cloudflare truth
+
+Founder Control Room is the first authority for interpreting GitHub Actions incidents, cross-repo release truth, and Cloudflare evidence.
+
+For every CI or release incident, capture:
+
+- repository;
+- PR or branch;
+- exact head SHA;
+- workflow, run, job, steps, and logs;
+- failure classification;
+- Cloudflare Pages state;
+- `sekret-backend` version/routes/build state;
+- `sekret` version/routes/build/binding state when companion authority is involved;
+- live runtime evidence;
+- impact;
+- next gate.
+
+Cloudflare success does not prove GitHub checks, Playwright, auth, data, privacy, Supabase, Worker routes, Service Bindings, or devices. GitHub success does not prove Cloudflare or production.
+
+## Preservation-first rule
 
 Se'kret Bip is being shipped in phases, not reduced to a permanently smaller product.
 
 - Do not delete unfinished product work merely because it is outside the current release path.
-- Keep future features available for later build-out through feature flags, hidden routes, documented backlog status, or isolated modules.
-- Do not merge duplicate active implementations indefinitely; select one canonical launch path while preserving the other only when it has clear future value.
-- Mark deprecated or inactive code clearly so future agents do not treat it as current behavior.
+- Keep future features available through flags, hidden routes, documented backlog state, or isolated modules.
+- Do not maintain duplicate active implementations indefinitely. Select one canonical path and preserve another only when it has clear future value or is an explicit rollback seam.
+- Mark deprecated or inactive code clearly.
 - Delete only when code is unsafe, irreparably broken, legally risky, secret-bearing, truly obsolete, or proven to have no future use.
 - Preserve disagreement and rejected alternatives in the handoff or decision record when they explain future risk.
 
-## Ponytail Rule
+## Ponytail rule
 
-Before adding code, pause and ask:
+Before adding code, ask:
 
-1. Does this already exist in the codebase or another active branch?
+1. Does this already exist?
 2. Can existing code be connected instead of replaced?
 3. Can Expo do this already?
 4. Can React Native do this already?
 5. Can Supabase do this already?
-6. Can Cloudflare Workers do this already?
-7. Can an installed dependency or approved provider do this already?
-8. Can this be solved with one small change instead of a new abstraction?
-9. Is another AI already assigned to this artifact?
-10. Is the true bottleneck human authority or platform access rather than code?
+6. Can Cloudflare Workers or a Service Binding do this already?
+7. Can an installed dependency do this already?
+8. Can one small change solve it instead of a new abstraction?
 
-Only write new code after those checks are answered.
+Only write new code after those checks.
 
-## Testing Strategy
+## Testing strategy
 
-Use the smallest testing tool that can prove the behavior being changed.
+Use the smallest tool that proves the changed behavior.
 
-Current testing priority:
+1. Unit, service, contract, and regression tests for core logic, privacy contracts, RLS assumptions, route safety, Worker delegation, and compatibility.
+2. Playwright for web flows, auth routing, parent/teen boundaries, release guardrails, and user-facing runtime changes.
+3. Maestro for real iOS and Android signup, login, onboarding, navigation, linking, Bridge share/revoke, and device smoke journeys.
+4. Detox only if a proven native automation gap requires it.
 
-1. Keep unit, service, contract, and regression tests for core logic, privacy contracts, RLS assumptions, route safety, coordination invariants, and false-success prevention.
-2. Add Playwright for parent/teen web flows and founder-only Control Room flows when browser behavior is the thing being proved.
-3. Add Maestro for real iOS/Android device flows, especially signup, login, onboarding, teen-parent linking, Bridge share/revoke, navigation, and Expo Go or build smoke tests.
-4. Only move to Detox if the app eventually needs deep native automation that Maestro cannot cover.
+For a Worker-purpose split, prove at minimum: auth denial, rate limit, reply, voice, transcription, trace continuity, exact Worker identities, service-binding readback, Bridge non-regression, email non-regression, and rollback.
 
-Do not add Playwright, Maestro, or Detox to a feature PR unless that PR specifically needs the new test layer. Prefer a dedicated testing-infrastructure PR.
+Do not add a new test framework to a feature PR unless that PR specifically requires it.
 
-A dry-run provisioning test must prove that no network account was created, no credential was collected, and the final state is `human_required`.
+If Playwright cannot run because of runner outage, missing secrets, browser dependencies, or unavailable infrastructure, record a verification blocker rather than blaming code.
 
-## Project Priorities
+## Product priorities
 
-Se'kret Bip should stay simple, shippable, and easy to demo while preserving the larger product vision.
+Keep Se'kret Bip simple, shippable, and easy to demo while preserving the larger vision.
 
 Prefer:
 
-- Expo APIs over new third-party packages.
-- React Native primitives over custom UI frameworks.
-- Existing app services over duplicate services.
-- Supabase features over custom backend code when Supabase already covers the need.
-- Cloudflare Workers features over adding another backend provider.
-- Small patches over sweeping refactors.
-- Canonical active paths plus preserved flagged future work.
-- One shared mission with distinct, evidence-backed lanes.
+- Expo APIs;
+- React Native primitives;
+- existing app services;
+- Supabase features;
+- Cloudflare Worker features and Service Bindings where they reduce public/secret blast radius;
+- small patches;
+- canonical active paths plus preserved, clearly flagged rollback/future work.
 
 Avoid:
 
-- New dependencies unless the repo truly needs them.
-- Creating duplicate helpers, services, hooks, types, Control Rooms, or provider authorities.
-- Large architecture rewrites without a direct shipping reason.
-- Moving files just to make the structure look cleaner.
-- Adding placeholder systems that are not wired into the app.
-- Destructive cleanup performed only to make metrics or file counts look smaller.
-- Simulated account, provider, deployment, or runtime states represented as live.
+- unnecessary dependencies;
+- duplicate helpers, services, hooks, types, state systems, schemas, or public deployment authorities;
+- broad architecture rewrites;
+- cosmetic file moves;
+- placeholder systems not wired into the app;
+- destructive cleanup for appearance or metrics.
 
-## Se'kret Bip Product Guardrails
+## Product guardrails
 
-Keep the product tone safe, teen-centered, warm, and non-clinical.
+Keep the product teen-centered, warm, safe, and non-clinical.
 
 The app is not a therapy replacement. Do not add features that claim to diagnose, treat, or replace emergency support.
 
 Preserve these boundaries:
 
-- Teen privacy first.
-- Parent visibility is optional and consent-based unless safety rules require escalation.
-- Keep anonymous Circle identity protected by default.
-- Do not expose private names, journal text, voice notes, or safety data across contexts.
-- Do not log secrets, private user content, tokens, Supabase service keys, passwords, or verification codes.
+- teen privacy first;
+- parent visibility is optional and consent-based unless an approved safety rule requires escalation;
+- anonymous Circle identity protected by default;
+- no private names, journal text, voice notes, messages, or safety data exposed across contexts;
+- no secrets, tokens, service keys, or private user content in logs, docs, issues, tests, or evidence.
 
-## Development Style
-
-When changing code:
+## Development style
 
 - Make the smallest working change.
-- Check existing files and active branches before creating new ones.
-- Keep route names and screen names consistent with Expo Router.
+- Check existing files before creating new ones.
+- Keep route and screen names consistent with Expo Router.
 - Keep TypeScript types strict and shared where they already exist.
-- Do not introduce a new state system unless the existing one cannot support the task.
-- Do not add new environment variables unless unavoidable.
-- Document any required environment variable in the same change that uses it.
-- Keep handoff and truth labels machine-readable where practical.
+- Do not introduce a new state system unless the existing canonical one truly cannot support the task.
+- Do not add environment variables or bindings unless unavoidable.
+- Document every required environment variable/binding in the same change.
 
-## Before Finishing
+## Merge authority
 
-Before marking work complete, verify:
+Merge when it is the correct evidence-backed integration step, not merely because a PR exists or a badge looks green.
 
-- The changed files are necessary and owned by the assigned lane.
-- No duplicate active implementation was introduced.
-- Preserved inactive work is clearly flagged or isolated.
-- No unused imports or dead execution branches were added.
-- The app can still run in Expo Go unless the change intentionally requires a native build.
-- Any safety, privacy, parent/teen, provider, or external-account boundary touched by the change still behaves correctly.
-- Every claimed completion state has the required evidence.
-- The next owner and approval gate are explicit.
+A merge is safe only when:
+
+- repository, target branch, PR, and exact head SHA are verified;
+- scope is focused and no unrelated work is hidden;
+- changed code, configuration, schema, tests, and docs are reviewed;
+- required checks genuinely executed and passed, or an infrastructure outage is classified and the remaining evidence is sufficient for the exact scope;
+- Playwright passed for changed user-facing web/runtime paths or is explicitly inapplicable;
+- Founder Control Room and Cloudflare evidence were checked when release or deployment truth is involved;
+- no unresolved critical review thread remains;
+- teen privacy, parent visibility, auth, RLS, credentials, Worker bindings, brand/IP, user data, and rollback remain intact;
+- the merge does not silently perform deployment, migration, auth/RLS changes, billing, publication, deletion, credential movement, route/binding mutation, or another separately gated action.
+
+If those conditions are not met, keep working or leave the PR open with the exact blocker.
+
+## Separate approval gates
+
+Require explicit founder approval before:
+
+- force-push;
+- production deployment or rollback;
+- auth, authorization, RLS, RPC, identity, or parent-linking changes;
+- destructive database, Storage, cache, memory, or migration operations;
+- secret creation, rotation, deletion, duplication, or exposure;
+- domains, DNS, Worker names, Worker routes, Service Bindings, build triggers, app identifiers, signing, or production environment changes;
+- paid-service changes;
+- expanding parent access or public identity exposure;
+- sending external communications;
+- deleting Ray/Juss material.
+
+An audit authorizes inspection, not mutation. Approval for one gate does not silently approve the next.
+
+## Before finishing
+
+Verify that:
+
+- every changed file is necessary;
+- no duplicate active implementation or public deployment authority was introduced;
+- preserved inactive/rollback work is clearly flagged or isolated;
+- no unused imports or dead execution branches were added;
+- the app can still run in Expo Go unless the change intentionally requires a native build;
+- any safety, privacy, parent-teen, auth, RLS, Worker-binding, or identity boundary touched still behaves correctly;
+- appropriate tests executed against the intended exact head;
+- Playwright passed where applicable or the blocker is recorded;
+- Founder Control Room and Cloudflare truth were checked where applicable;
+- canonical Markdown and ledger truth were reconciled.
+
+## Reds rule — implant on sight (standing law, installed 2026-10-26)
+
+Any error or red that surfaces in this repository — CI/Actions failure,
+failing test, broken build, runtime defect — is diagnosed and fixed in the
+same flow it is seen, with the smallest reversible change, landed through
+this repo's normal gate and verified green on the exact head. A seen red is
+never parked as a report. Never merge over a blocked mandatory gate or a
+red exact head. A credential- or founder-gated red gets a full diagnosis
+plus the one unblocking action named — never silence, never a faked fix.
+Full charter: `.github/agents/reds-implant.agent.md`.
