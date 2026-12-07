@@ -37,16 +37,23 @@ test('root router protects authenticated areas through centralized route access'
   assert.match(routeAccess, /suspended/);
 });
 
-test('a second device restores side and onboarding from the server profile', () => {
+test('restored-session routing uses the authoritative profile and consent bootstrap', () => {
   const index = read('app/index.tsx');
+  const bootstrap = read('src/services/auth/postAuthBootstrap.ts');
   const profile = read('src/features/identity/accountProfile.ts');
 
-  assert.match(index, /hydrateAccountProfile\(buildSide\)/);
+  assert.match(index, /const result = await bootstrapModule\.fetchPostAuthBootstrap\(buildSide\)/);
+  assert.match(index, /setAccountProfile\(result\.profile\)/);
+  assert.match(index, /setRequiredConsentsComplete\(result\.requiredConsentsComplete\)/);
   assert.match(index, /accountProfile\?\.accountSide \?\? buildSide \?\? userSide/);
-  assert.match(index, /setUserSide\(profile\.accountSide\)/);
+  assert.match(index, /setUserSide\(result\.accountSide\)/);
   assert.match(index, /accountProfile\?\.onboardingComplete/);
   assert.doesNotMatch(index, /AsyncStorage/);
 
+  assert.match(bootstrap, /await hydrateAccountProfileForRouting\(requestedSide\)/);
+  assert.match(bootstrap, /return await hydrateAccountProfile\(preferredSide\)/);
+  assert.match(bootstrap, /const accountSide = profile\?\.accountSide \?\? requestedSide/);
+  assert.match(bootstrap, /await consentService\.load\(user\.id\)/);
   assert.match(profile, /\.from\('app_profiles'\)/);
   assert.match(profile, /const remote = await loadServerAccountProfile\(\)/);
   assert.match(profile, /await cacheAccountProfile\(remote\)/);
