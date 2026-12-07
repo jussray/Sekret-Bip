@@ -28,3 +28,27 @@ test('age gate validates strict YYYY-MM-DD input', () => {
   assert.ok(source.includes('^\\d{4}-\\d{2}-\\d{2}$'));
   assert.match(source, /parseIsoDate/);
 });
+
+
+const legacyGate = fs.readFileSync(new URL('../components/AgeGate.tsx', import.meta.url), 'utf8');
+const splash = fs.readFileSync(new URL('../screens/SplashScreen.tsx', import.meta.url), 'utf8');
+
+test('legacy age gate mounts protected children only after an approved status', () => {
+  assert.equal((legacyGate.match(/\{children\}/g) || []).length, 1);
+  assert.match(legacyGate, /if \(status === 'teen' \|\| status === 'guardian'\) \{\s*return <>\{children\}<\/>;\s*\}/);
+});
+
+test('legacy age gate uses a passive splash for loading and unset states', () => {
+  assert.equal((legacyGate.match(/<SplashScreen setScreen=\{\(\) => \{\}\} interactive=\{false\} \/>/g) || []).length, 2);
+});
+
+test('legacy age gate validates persisted status and notifies only allowed restoration', () => {
+  assert.match(legacyGate, /value === 'teen' \|\| value === 'guardian' \|\| value === 'blocked'/);
+  assert.match(legacyGate, /if \(next === 'teen' \|\| next === 'guardian'\) onResolvedRef\.current\?\.\(next\)/);
+});
+
+test('noninteractive splash omits the entry control without changing the default', () => {
+  assert.match(splash, /interactive\?: boolean;/);
+  assert.match(splash, /interactive = true/);
+  assert.match(splash, /\{interactive && \(\s*<TouchableOpacity/);
+});

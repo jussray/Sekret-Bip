@@ -122,3 +122,15 @@ test('legacy API imports resolve to the canonical src implementation', () => {
     assert.match(canonical, new RegExp(`export async function ${name}`));
   }
 });
+
+test('signup and guardian onboarding do not restore the retired account port', () => {
+  const signup = read('app/(auth)/signup.tsx');
+  assert.match(signup, /await fetchPostAuthBootstrap\(preferredSide\)/);
+  assert.doesNotMatch(signup, /profile-setup/);
+  const guardianOnboarding = read('app/(onboarding)/parent-link.tsx');
+  assert.match(guardianOnboarding, /await redeemInviteCodeResult\(normalized\)/);
+  const retiredTables = /\b(?:parent_teen_invites|parent_teen_links|teen_guardian_shares)\b/;
+  for (const path of ['src/features/identity/accountProfile.ts', 'app/(onboarding)/parent-link.tsx', 'app/(auth)/parent-link-verify.tsx']) {
+    assert.doesNotMatch(read(path), retiredTables, path);
+  }
+});
