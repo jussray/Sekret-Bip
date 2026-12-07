@@ -34,6 +34,7 @@ export interface CirclePost {
   // number for locally-created optimistic posts (Date.now()), string for
   // posts loaded from Circle V2's uuid-keyed `posts` table.
   id: number | string;
+  authorPublicId?: string;
   text: string;
   date: string;
   time: string;

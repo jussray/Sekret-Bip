@@ -21,6 +21,13 @@ on:
       - tsconfig.json
       - babel.config.js
       - metro.config.js
+      - app/(teen)/circle/**
+      - src/features/circle/**
+      - supabase/migrations/**circle*.sql
+      - supabase/migrations/20261202190500_block_open_bip_author.sql
+      - public/support/**
+      - public/account-deletion/**
+      - test/open-bip-*.test.mjs
       - e2e/smoke.spec.ts
       - scripts/verify-mobile-store-release.mjs
       - scripts/check-static-image-imports.mjs
@@ -45,6 +52,13 @@ on:
       - tsconfig.json
       - babel.config.js
       - metro.config.js
+      - app/(teen)/circle/**
+      - src/features/circle/**
+      - supabase/migrations/**circle*.sql
+      - supabase/migrations/20261202190500_block_open_bip_author.sql
+      - public/support/**
+      - public/account-deletion/**
+      - test/open-bip-*.test.mjs
       - e2e/smoke.spec.ts
       - scripts/verify-mobile-store-release.mjs
       - scripts/check-static-image-imports.mjs
@@ -106,6 +120,8 @@ jobs:
           retention-days: 14
       - run: node --check scripts/verify-mobile-store-release.mjs
       - run: node scripts/verify-mobile-store-release.mjs
+      - name: Verify Open Bip blocking contract
+        run: node --test test/open-bip-blocking-contract.test.mjs
       - run: npm run type-check
 
   playwright-regression:
@@ -311,22 +327,25 @@ jobs:
           printf '%s\n' "$EXPECTED_HEAD_SHA" > sdk-recovery-evidence/base-sha.txt
           printf '%s\n' 'Uncommitted dependency candidate only. Review lockfile, TypeScript configuration, audio migration, security and CI before adoption.' > sdk-recovery-evidence/limits.txt
       - name: Reinstall candidate lockfile
+        id: candidate_install
+        if: ${{ !cancelled() && steps.resolve.outcome == 'success' && steps.sdk57_followup.outcome == 'success' }}
         run: npm ci
       - name: Candidate Expo Doctor
         id: doctor
+        if: ${{ !cancelled() && steps.resolve.outcome == 'success' && steps.sdk57_followup.outcome == 'success' && steps.candidate_install.outcome == 'success' }}
         run: npx --yes expo-doctor
       - name: Candidate dependency alignment
-        if: ${{ !cancelled() && steps.resolve.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.resolve.outcome == 'success' && steps.sdk57_followup.outcome == 'success' && steps.candidate_install.outcome == 'success' }}
         run: npx --no-install expo install --check
       - name: Candidate store configuration for both variants
-        if: ${{ !cancelled() && steps.resolve.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.resolve.outcome == 'success' && steps.sdk57_followup.outcome == 'success' && steps.candidate_install.outcome == 'success' }}
         run: node scripts/verify-mobile-store-release.mjs
       - name: Candidate type check
-        if: ${{ !cancelled() && steps.resolve.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.resolve.outcome == 'success' && steps.sdk57_followup.outcome == 'success' && steps.candidate_install.outcome == 'success' }}
         run: npm run type-check
       - name: Require FFmpeg and FFprobe for media tests
         id: media_tools
-        if: ${{ !cancelled() && steps.resolve.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.resolve.outcome == 'success' && steps.sdk57_followup.outcome == 'success' && steps.candidate_install.outcome == 'success' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -337,7 +356,7 @@ jobs:
           ffmpeg -version
           ffprobe -version
       - name: Candidate unit regression
-        if: ${{ !cancelled() && steps.resolve.outcome == 'success' && steps.media_tools.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.resolve.outcome == 'success' && steps.sdk57_followup.outcome == 'success' && steps.candidate_install.outcome == 'success' && steps.media_tools.outcome == 'success' }}
         run: npm test
       - name: Retain recovery candidate for explicit review
         if: ${{ always() && hashFiles('sdk-recovery-evidence/base-sha.txt') != '' }}
