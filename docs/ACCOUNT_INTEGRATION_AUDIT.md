@@ -43,3 +43,26 @@ Added `scripts/test-device-sync.mjs` as a contract test for the account/sync gua
 - Add friend request, acceptance, blocking, and permission tables for Bip Crew.
 - Add delete-account/anonymize workflow and retention policy docs.
 - Add authenticated notification preferences and device-token scoping.
+
+## Connection permission audit update
+
+This pass tightens Se'kret Bip's relationship boundaries:
+
+- Global discovery must never search by real name or email. Bip Crew uses only `bip_id` or QR invite exchange.
+- Pending, blocked, or removed crew entries show only `bip_id`/invite state; first names are available only when `connection_status = accepted`.
+- Circle posts carry an explicit `visibility` and `identity_context`; public/community posts use `anonymous_handle` + `avatar_key`.
+- Friends-only Circle is a trusted-audience context. First names may be resolved only after accepted crew membership; otherwise the fallback identity remains anonymous.
+- Parent/guardian visibility is a separate permission context and must not be inferred from Bip Crew acceptance.
+- Logout/sign-out clears local private account data caches before another account can use the device.
+
+## True sign-out and same-device account switching
+
+Sign-out now runs through `signOutAndClearLocalState()`, which signs out of Supabase auth and clears account-scoped AsyncStorage data before another user can enter the app on the same device. The in-memory app state is also reset to empty defaults and routed back to splash/account gating, so User B cannot see User A's journals, voice notes, Circle cache, crew, rewards/streaks, room memory, AI companion memory, or linked parent/teen data.
+
+Safe app-level presentation settings such as theme may remain. Account-scoped notification preferences are included in the private clear list.
+
+## Parent ↔ Teen linking permission model
+
+Parent Window is separate from Bip Crew. Guardians cannot search for teens by real name or email. A teen generates a `BIP-FAM-*` invite/QR code, a guardian submits that code, and the link remains `pending` until the teen approves it. Link statuses are `pending`, `approved`, `blocked`, and `removed`.
+
+Approved guardians can only read rows in `teen_guardian_shares` that the teen explicitly created for that approved link and share kind. Supported share kinds are mood summaries, selected journal-entry summaries, selected Voice Bip summaries, safety alerts, and streak/reward summaries. Private journals and raw voice notes are never readable by default. Blocking or removing a guardian clears permissions and RLS removes access immediately.

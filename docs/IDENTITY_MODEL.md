@@ -63,3 +63,18 @@ Use `profileIdentity(profile, context)` from `utils/account.ts`:
 - `guardian` → allowed real info
 - `public_circle` → `anonymous_handle`
 - `fallback` → `anonymous_handle`
+
+## Connection permission audit update
+
+This pass tightens Se'kret Bip's relationship boundaries:
+
+- Global discovery must never search by real name or email. Bip Crew uses only `bip_id` or QR invite exchange.
+- Pending, blocked, or removed crew entries show only `bip_id`/invite state; first names are available only when `connection_status = accepted`.
+- Circle posts carry an explicit `visibility` and `identity_context`; public/community posts use `anonymous_handle` + `avatar_key`.
+- Friends-only Circle is a trusted-audience context. First names may be resolved only after accepted crew membership; otherwise the fallback identity remains anonymous.
+- Parent/guardian visibility is a separate permission context and must not be inferred from Bip Crew acceptance.
+- Logout/sign-out clears local private account data caches before another account can use the device.
+
+## Parent / guardian links
+
+Guardian visibility is not Bip Crew visibility. Parent/teen links use teen-generated invite or QR codes, never real-name or email search. A guardian request is only a `pending` link until the teen approves it. The teen controls the permission list for each approved guardian link, and only explicitly shared summaries/alerts can be read by the connected guardian.

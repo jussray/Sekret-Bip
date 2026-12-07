@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { isSupabaseConfigured } from '../utils/supabase';
+import { getSupabase, isSupabaseConfigured } from '../utils/supabase';
 import {
   getAuthenticatedProfile,
   getCurrentAccountUserId,
@@ -13,17 +13,19 @@ import {
   type AccountSide,
   type PrivateAccountProfile,
 } from '../utils/account';
+import { clearPrivateLocalState } from '../utils/storage';
 import type { AgeGateStatus } from './AgeGate';
 
 interface AccountGateProps {
   ageGateStatus: AgeGateStatus | 'unknown';
   onReady: (profile: PrivateAccountProfile) => void;
+  onSignedOut?: () => void;
   children: React.ReactNode;
 }
 
 const AVATAR_OPTIONS = ['soft', 'rylane', 'cloud', 'night'] as const;
 
-export function AccountGate({ ageGateStatus, onReady, children }: AccountGateProps) {
+export function AccountGate({ ageGateStatus, onReady, onSignedOut, children }: AccountGateProps) {
   const [loading, setLoading] = useState(true);
   const [mode, setMode] = useState<'create' | 'signin'>('create');
   const [email, setEmail] = useState('');
@@ -40,6 +42,20 @@ export function AccountGate({ ageGateStatus, onReady, children }: AccountGatePro
   useEffect(() => {
     onReadyRef.current = onReady;
   }, [onReady]);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured) return;
+    const sb = getSupabase();
+    const subscription = sb?.auth.onAuthStateChange(async (event) => {
+      if (event === 'SIGNED_OUT') {
+        await clearPrivateLocalState();
+        setProfile(null);
+        setNeedsProfile(false);
+        onSignedOut?.();
+      }
+    }).data.subscription;
+    return () => subscription?.unsubscribe();
+  }, [onSignedOut]);
 
   const side: AccountSide | null = useMemo(() => {
     if (ageGateStatus === 'teen') return 'teen';
