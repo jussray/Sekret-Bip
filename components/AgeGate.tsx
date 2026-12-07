@@ -11,8 +11,6 @@ import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SplashScreen } from '../screens/SplashScreen';
 
-import { SplashScreen } from '../screens/SplashScreen';
-
 const AGE_GATE_KEY = 'age_gate_status';
 export type AgeGateStatus = 'teen' | 'guardian' | 'blocked';
 
@@ -67,10 +65,6 @@ export function AgeGate({ children, onResolved }: Props) {
 
   if (status === 'teen' || status === 'guardian') {
     return <>{children}</>;
-  }
-
-  if (status === 'loading') {
-    return <SplashScreen setScreen={() => {}} interactive={false} />;
   }
 
   if (status === 'blocked') {
