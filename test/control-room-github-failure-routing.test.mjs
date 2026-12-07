@@ -244,6 +244,8 @@ test('post-merge provider and evidence failures enter the scan-only router', () 
     ['cloudflare-branch-authority', 'Audit Cloudflare Worker and Pages Branch Authority'],
     ['cloudflare-workers-build-trigger', 'Reconcile Cloudflare Workers Build Trigger'],
     ['control-room-test-ledger', 'Control Room Test Ledger'],
+    ['eas-build', 'EAS Build'],
+    ['mobile-store-readiness', 'Mobile Store Readiness'],
   ]) {
     assert.ok(read(`.github/workflows/${file}.yml`).split('\n').includes(`name: ${name}`));
     assert.ok(watched.split('\n').some((line) => line.trim() === `- ${name}`), `Missing failure route: ${name}`);
