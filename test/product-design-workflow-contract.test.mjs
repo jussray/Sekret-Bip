@@ -73,3 +73,17 @@ test('Product Design proof remains exact-head and failure-preserving', () => {
     'PR evidence must not validate the synthetic merge SHA',
   );
 });
+
+test('Product Design steps contain one run command and retain both visual proof suites', () => {
+  const contracts = sectionBetween('      - name: Verify Product Design contracts', '      - run: npx playwright install');
+  const browser = sectionBetween('      - name: Capture exact-head Product Design evidence', '      - name: Verify room Playwright');
+  for (const step of [contracts, browser]) {
+    assert.equal((step.match(/^        run:/gm) || []).length, 1, 'duplicate run keys invalidate the workflow');
+  }
+  for (const filename of ['test/scrapbook-ui-contract.test.mjs', 'test/front-door-final-canon.test.mjs']) {
+    assert.ok(contracts.includes(filename), 'missing contract: ' + filename);
+  }
+  for (const filename of ['e2e/scrapbook-companion-check-in.spec.ts', 'e2e/front-door-final-canon.spec.ts']) {
+    assert.ok(browser.includes(filename), 'missing browser proof: ' + filename);
+  }
+});
