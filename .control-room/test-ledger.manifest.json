@@ -11,7 +11,8 @@
     "exactRef": "commit-sha",
     "includeAllDiscoveredChecks": true,
     "dedupe": "latest-by-app-and-name",
-    "excludeObserverCheck": true
+    "excludeObserverCheck": true,
+    "excludedChecks": []
   },
   "workflow": ".github/workflows/control-room-test-ledger.yml",
   "artifact": {
