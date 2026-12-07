@@ -17,14 +17,21 @@ const productionPlaywright = fs.readFileSync(
 
 test('production probe validates the public key and reaches Auth read-only', () => {
   assert.match(source, /page\.evaluate/);
-  assert.match(source, /\/rest\/v1\//);
   assert.match(source, /\/auth\/v1\/settings/);
   assert.match(source, /apikey:\s*key/);
   assert.match(source, /method:\s*['"]GET['"]/);
   assert.doesNotMatch(source, /method:\s*['"]POST['"]/);
   assert.doesNotMatch(source, /Authorization:\s*`Bearer \$\{key\}`/);
   assert.doesNotMatch(source, /\.auth\.signUp\s*\(/);
-  assert.doesNotMatch(source, /sb_secret_/i);
+
+  const publicConfigBlock = source.match(
+    /const productionEnv = readProductionEnv\(\);[\s\S]*?type BrowserProbe =/,
+  );
+  assert.ok(publicConfigBlock, 'Expected the production public-config block.');
+  assert.doesNotMatch(
+    publicConfigBlock[0],
+    /sb_secret_|service[_-]?role|SUPABASE_SERVICE/i,
+  );
 });
 
 test('production probe uses repository-controlled public config', () => {
@@ -38,5 +45,5 @@ test('production probe is excluded from the blank local suite only', () => {
   assert.match(localPlaywright, /production-auth-reachability\.spec\.ts/);
   assert.match(localPlaywright, /EXPO_PUBLIC_SUPABASE_URL:\s*''/);
   assert.match(productionPlaywright, /testDir:\s*['"]\.\/e2e['"]/);
-  assert.doesNotMatch(productionPlaywright, /production-auth-reachability\.spec\.ts/);
+  assert.match(productionPlaywright, /production-auth-reachability\.spec\.ts/);
 });

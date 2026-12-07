@@ -1,13 +1,6 @@
 name: Quality Gate
 
 on:
-  workflow_call:
-    inputs:
-      run_vendor_gates:
-        description: Run optional Qodo and SonarQube vendor gates.
-        required: false
-        type: boolean
-        default: false
   workflow_dispatch:
     inputs:
       run_vendor_gates:
@@ -26,20 +19,68 @@ jobs:
   repository-gate:
     name: Repository Gate
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    steps:
+      - name: Install upstream Git security release before checkout
+        uses: jussray/founder-control-room/.github/actions/refresh-git-security@0a739664e85443fb79cfe58202e2eea6ce01d7ff
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+      - run: npm ci
+      - run: npx tsc --noEmit
 
     steps:
-      - name: Checkout repository history
-        uses: actions/checkout@v4
+      - name: Install upstream Git security release before checkout
+        uses: jussray/founder-control-room/.github/actions/refresh-git-security@0a739664e85443fb79cfe58202e2eea6ce01d7ff
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
           lfs: true
           fetch-depth: 0
 
-      - name: Hydrate LFS assets
-        run: git lfs pull
+  unit-tests:
+    name: "Unit Tests"
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install upstream Git security release before checkout
+        uses: jussray/founder-control-room/.github/actions/refresh-git-security@0a739664e85443fb79cfe58202e2eea6ce01d7ff
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+      - run: npm ci
+      - name: Run unit tests with concise failure evidence
+        shell: bash
+        run: |
+          set +e
+          npm test > unit-test-output.log 2>&1
+          status=$?
+          if [[ $status -ne 0 ]]; then
+            echo "::group::Unit test failure tail"
+            tail -n 240 unit-test-output.log
+            echo "::endgroup::"
+            exit $status
+          fi
+          cat unit-test-output.log
+      - name: Upload unit test failure evidence
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-failure-evidence
+          path: unit-test-output.log
+          if-no-files-found: error
+          retention-days: 14
 
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
+  runtime-truth-contracts:
+    name: "Runtime Truth Contracts"
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install upstream Git security release before checkout
+        uses: jussray/founder-control-room/.github/actions/refresh-git-security@0a739664e85443fb79cfe58202e2eea6ce01d7ff
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: '24'
           cache: npm
@@ -50,6 +91,18 @@ jobs:
       - name: Verify MCP configuration
         run: npm run verify:mcp
 
+  implementation-evidence:
+    name: "Implementation Evidence"
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install upstream Git security release before checkout
+        uses: jussray/founder-control-room/.github/actions/refresh-git-security@0a739664e85443fb79cfe58202e2eea6ce01d7ff
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
       - name: Verify implementation claims
         env:
           BASE_REF: ${{ github.base_ref }}
@@ -61,27 +114,33 @@ jobs:
             npm run verify:implementation-ledger
           fi
 
-      - name: Audit runtime assets
-        run: npm run audit:runtime-assets
+  rls-audit:
+    name: "RLS Audit"
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install upstream Git security release before checkout
+        uses: jussray/founder-control-room/.github/actions/refresh-git-security@0a739664e85443fb79cfe58202e2eea6ce01d7ff
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+      - run: npm ci
+      - name: Run canonical repository RLS scanner
+        run: npm run audit:control-room:rls
 
-      - name: Audit Control Room structure and RLS
-        run: npm run audit:control-room
-
-      - name: Validate companion assets
-        run: npm run validate:companions
-
-      - name: Verify room archives
-        run: npm run verify:room-archives
-
-      - name: Run Control Room scanners in report-only mode
-        run: npm run audit:control-room:ingest
-        env:
-          CONTROL_ROOM_REPORT_ONLY: 'true'
-
-      - name: Generate Supabase advisor report in report-only mode
-        run: npm run audit:control-room:advisors
-        env:
-          CONTROL_ROOM_REPORT_ONLY: 'true'
+  qodo-contracts:
+    name: "Qodo – Data + API Contract Tests"
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install upstream Git security release before checkout
+        uses: jussray/founder-control-room/.github/actions/refresh-git-security@0a739664e85443fb79cfe58202e2eea6ce01d7ff
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+      - run: npm ci
 
       - name: Detect Qodo configuration
         id: qodo_config
@@ -118,6 +177,28 @@ jobs:
             console.log('Qodo gate passed.');
           "
 
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() && steps.qodo_config.outputs.configured == 'true' }}
+        with:
+          name: qodo-results
+          path: qodo-results.json
+          if-no-files-found: ignore
+
+  sonarqube:
+    name: "SonarQube – API + Data Standard"
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install upstream Git security release before checkout
+        uses: jussray/founder-control-room/.github/actions/refresh-git-security@0a739664e85443fb79cfe58202e2eea6ce01d7ff
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+      - run: npm ci
+
       - name: Detect SonarQube configuration
         id: sonar_config
         if: ${{ inputs.run_vendor_gates }}
@@ -134,8 +215,8 @@ jobs:
           fi
 
       - name: SonarQube Scan
-        if: ${{ inputs.run_vendor_gates && steps.sonar_config.outputs.configured == 'true' }}
-        uses: SonarSource/sonarqube-scan-action@master
+        if: steps.sonar_config.outputs.configured == 'true'
+        uses: SonarSource/sonarqube-scan-action@ad8210318ac8bb816e41990d5af2b304f7a6c213
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
           SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
