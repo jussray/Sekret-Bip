@@ -62,7 +62,7 @@ async function restRows<T>(session: ProviderSession, pathAndQuery: string): Prom
 
 async function signIn(page: Page, side: 'teen' | 'parent', email: string, password: string) {
   await page.goto(`/login?side=${side}`);
-  await page.getByPlaceholder('Phone number, username or email').fill(email);
+  await page.getByPlaceholder('Email address').fill(email);
   await page.getByPlaceholder('Password').fill(password);
   await page.getByRole('button', { name: /log in/i }).click();
   await page.waitForLoadState('networkidle', { timeout: 45_000 }).catch(() => null);
@@ -112,7 +112,7 @@ test('exact preview preserves permanent identity, Circle pseudonymity, Teen-cont
   await page.goto('/age');
   await expect(page.getByText('How old are you?')).toBeVisible({ timeout: 30_000 });
   await page.getByRole('button', { name: /13\s*[–-]\s*15/ }).click();
-  await page.getByRole('button', { name: /Continue with teen setup/i }).click();
+  await page.getByRole('button', { name: /Continue to sign up/i }).click();
 
   await expect(page.getByText('Your choices should be clear.')).toBeVisible({ timeout: 30_000 });
   const consentBoxes = page.getByRole('checkbox');
@@ -179,7 +179,21 @@ test('exact preview preserves permanent identity, Circle pseudonymity, Teen-cont
   await signIn(page, 'parent', guardianEmail, guardianPassword);
   await page.goto('/parent-link');
   await page.getByLabel('Teen private invite code').fill(inviteCode!);
-  await page.getByRole('button', { name: 'Connect accounts' }).click();
+  await page.getByRole('button', { name: 'Request teen approval' }).click();
+
+  await expect.poll(async () => {
+    const rows = await restRows<{ verification_state: string; parent_link_state: string }>(
+      teenProvider,
+      `account_verification?select=verification_state,parent_link_state&user_id=eq.${teenProvider.userId}`,
+    );
+    return rows[0] ?? null;
+  }, { timeout: 45_000 }).toEqual(expect.objectContaining({ parent_link_state: 'pending' }));
+
+  await signOut(page);
+  await signIn(page, 'teen', teenEmail, teenPassword);
+  await page.goto('/parent-link-verify');
+  await expect(page.getByRole('button', { name: 'Approve parent request' })).toBeVisible({ timeout: 45_000 });
+  await page.getByRole('button', { name: 'Approve parent request' }).click();
 
   await expect.poll(async () => {
     const rows = await restRows<{ verification_state: string; parent_link_state: string }>(

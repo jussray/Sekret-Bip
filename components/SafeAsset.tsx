@@ -5,7 +5,7 @@
  *
  * Wraps <Image> so that if the source fails to load:
  *   1. The fallback card is shown instead (coloured placeholder).
- *   2. A console.warn is emitted with the asset name so we can track it.
+ *   2. A fixed, non-identifying error event is logged in development.
  *   3. The app never crashes or shows a broken image icon.
  *
  * Usage:
@@ -24,7 +24,7 @@ interface Props {
   source: any;
   style?: StyleProp<ImageStyle>;
   resizeMode?: 'cover' | 'contain' | 'stretch' | 'repeat' | 'center';
-  /** Human-readable name shown in the fallback card + logged on error. */
+  /** Human-readable name shown in the fallback card, never logged. */
   assetName?: string;
   /** Background colour of the fallback card. Defaults to dark navy. */
   fallbackColor?: string;
@@ -65,7 +65,7 @@ export function SafeAsset({
       style={style}
       resizeMode={resizeMode}
       onError={() => {
-        if (__DEV__) console.warn(`[SafeAsset] failed to load: ${assetName}`);
+        if (__DEV__) console.warn('BIP_ASSET_LOAD_FAILED');
         setFailed(true);
       }}
     />

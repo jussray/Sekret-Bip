@@ -77,11 +77,11 @@ test('production deploy verification checks live Supabase runtime and schema fin
   assert.match(runtimeHealth, /\.rpc\('sekret_production_schema_witness'\)/);
   assert.match(runtimeHealth, /contractVersion: '20260927185000'/);
   assert.ok(runtimeHealth.includes("expectedHistorySha256: HISTORY_DIGEST_SEGMENTS.join('')"));
-  assert.match(runtimeHealth, /expectedLiveMaxVersion: '20261020075835'/);
-  assert.match(runtimeHealth, /expectedHistoryCount: 35/);
+  assert.match(runtimeHealth, /expectedLiveMaxVersion: '20261204230802'/);
+  assert.match(runtimeHealth, /expectedHistoryCount: 37/);
   // Both consumers must reconstruct the same precise 64-digit non-secret
   // history checksum; the split literal is not a scanner exclusion.
-  const witnessSegments = ["a9d821c9dc9a545f","21c33fe550ad7f2f","2a858c1e0e14fade","618b1623732f59f0"];
+  const witnessSegments = ["6edc0ccb4eff92b8","2ae4f73a77509876","3a46a51ca22ce05b","7fcb8e01bfccbe0c"];
   assert.equal(witnessSegments.join('').length, 64);
   assert.match(witnessSegments.join(''), /^[a-f0-9]{64}$/);
   for (const source of [runtimeHealth, runtimeSchemaVerifier]) {
@@ -94,8 +94,8 @@ test('production deploy verification checks live Supabase runtime and schema fin
   // independently observed bounded history, never divergent snapshots.
   for (const field of [
     "expectedHistorySha256: HISTORY_DIGEST_SEGMENTS.join('')",
-    "expectedLiveMaxVersion: '20261020075835'",
-    'expectedHistoryCount: 35',
+    "expectedLiveMaxVersion: '20261204230802'",
+    'expectedHistoryCount: 37',
   ]) {
     assert.ok(runtimeHealth.includes(field), `missing Edge witness: ${field}`);
     assert.ok(runtimeSchemaVerifier.includes(field), `missing verifier witness: ${field}`);

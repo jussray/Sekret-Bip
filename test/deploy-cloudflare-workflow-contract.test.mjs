@@ -255,3 +255,21 @@ test('classifier CLI works when invoked through a relative script path', () => {
   assert.equal(production.status, 0, production.stderr);
   assert.equal(production.stdout.trim(), 'true');
 });
+
+test('blocked release receipt stages its dependency closure from one exact trusted main', () => {
+  const source = workflowStepBlock('Validate trusted release target before checkout');
+  const blocked = workflowStepBlock('Publish blocked exact production observation');
+  assert.ok(source.includes('for script in publish-production-release-observation.mjs production-release-checks.mjs; do'));
+  assert.ok(source.includes('/contents/scripts/$script?ref=$current_main'));
+  assert.ok(source.includes('test -s "$trusted_release_dir/$script"'));
+  assert.ok(blocked.includes('node "$RUNNER_TEMP/sekret-production-release-proof/publish-production-release-observation.mjs"'));
+  assert.ok(blocked.includes('if: failure()'));
+});
+
+test('early backend health can outwait native rollout while remaining bounded and fail-closed', () => {
+  const backend = workflowStepBlock('Verify backend health');
+  assert.match(backend, /--fail-with-body/);
+  assert.match(backend, /--retry 8 --retry-delay 15 --retry-max-time 120 --max-time 10 --retry-all-errors/);
+  assert.match(backend, /"\$BACKEND_HEALTH_URL"/);
+  assert.doesNotMatch(backend, /continue-on-error|\|\| true/);
+});
