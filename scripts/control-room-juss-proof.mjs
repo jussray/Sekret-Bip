@@ -104,7 +104,16 @@ function ledgerSha256(ledger) {
 
 export function createJussProofFromTestLedger(ledger, options = {}) {
   assertLedger(ledger);
-  const state = proofState(ledger.aggregate.state);
+  const aggregateState = proofState(ledger.aggregate.state);
+  // Preserve observed failures. Positive federation claims additionally require
+  // complete, stable exact-head observation and resolved provider authority.
+  const blockedAuthority = Array.isArray(ledger.checks)
+    && ledger.checks.some(check => check?.authorityDisposition === 'blocked');
+  const state = aggregateState === 'failed' ? 'failed'
+    : blockedAuthority ? 'unknown'
+    : ledger.source?.includesAllDiscoveredChecks !== true
+      || ledger.runner?.observerState !== 'stable' ? 'unknown'
+    : aggregateState;
   const repository = clean(ledger.repository);
   const commitSha = clean(ledger.commitSha).toLowerCase();
   if (options.expectedRepository !== undefined && clean(options.expectedRepository) !== repository) {
