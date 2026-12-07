@@ -31,6 +31,7 @@ const P_BTN = { top: 0.700, bottom: 0.900, left: 0.05, right: 0.05 };
 interface SplashScreenProps {
   userSide?: "teen" | "parent";
   setScreen: () => void;
+  interactive?: boolean;
 }
 
 interface ImageSize {
@@ -63,7 +64,7 @@ function getContainedLayout(
   };
 }
 
-export function SplashScreen({ userSide = "teen", setScreen }: SplashScreenProps) {
+export function SplashScreen({ userSide = "teen", setScreen, interactive = true }: SplashScreenProps) {
   const fade = useRef(new Animated.Value(0)).current;
   const { width: viewportWidth, height: viewportHeight } = useWindowDimensions();
   const [imageSize, setImageSize] = useState<ImageSize | null>(null);
@@ -114,25 +115,27 @@ export function SplashScreen({ userSide = "teen", setScreen }: SplashScreenProps
       </View>
 
       {/* Invisible clip tracks the painted button inside the contained image. */}
-      <TouchableOpacity
-        style={[
-          s.clip,
-          {
-            top: art.top + art.height * btn.top,
-            height: art.height * (btn.bottom - btn.top),
-            left: art.left + art.width * btn.left,
-            width: art.width * (1 - btn.left - btn.right),
-          },
-        ]}
-        onPress={setScreen}
-        activeOpacity={0.6}
-        accessibilityRole="button"
-        accessibilityLabel={
-          isParent
-            ? "Se'kret Bip — enter your parent space"
-            : "Se'kret Bip — enter your safe space"
-        }
-      />
+      {interactive && (
+        <TouchableOpacity
+          style={[
+            s.clip,
+            {
+              top: art.top + art.height * btn.top,
+              height: art.height * (btn.bottom - btn.top),
+              left: art.left + art.width * btn.left,
+              width: art.width * (1 - btn.left - btn.right),
+            },
+          ]}
+          onPress={setScreen}
+          activeOpacity={0.6}
+          accessibilityRole="button"
+          accessibilityLabel={
+            isParent
+              ? "Se'kret Bip — enter your parent space"
+              : "Se'kret Bip — enter your safe space"
+          }
+        />
+      )}
     </Animated.View>
   );
 }
