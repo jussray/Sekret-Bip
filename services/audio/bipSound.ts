@@ -47,7 +47,13 @@ export async function loadBipSound(uri: string) {
         if (settled) return;
         settled = true;
         clearTimeout(timeout);
-        subscription?.remove();
+        try {
+          subscription?.remove();
+        } catch {
+          // A native cleanup error must reject rather than strand the load.
+          reject(new Error('AUDIO_LOAD_FAILED'));
+          return;
+        }
         if (value) resolve(value);
         else reject(new Error('AUDIO_LOAD_FAILED'));
       };
