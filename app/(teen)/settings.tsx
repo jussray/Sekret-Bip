@@ -24,6 +24,7 @@ import {
 import { createParentLink, redeemParentLink } from '@/utils/parentBridgeCompat';
 import { useSleepGuard, type SleepWindow } from '../../hooks/useSleepGuard';
 import { AccountDeletionControls } from '@/components/settings/AccountDeletionControls';
+import { DataExportControls } from '@/components/settings/DataExportControls';
 import { ParentLinkStatusCard } from '@/components/settings/ParentLinkStatusCard';
 import { advanceStage } from '@/services/onboarding';
 import { getSupabase } from '@/utils/supabase';
@@ -258,7 +259,10 @@ export default function SettingsScreen() {
         {redeemStatus === 'pending' && <Text style={[styles.hint, { color: cs.textSecond }]}>Request sent. Teen approval is required before Bridge sharing.</Text>}
         {redeemStatus !== 'idle' && redeemStatus !== 'pending' && <Text style={[styles.hint, { color: cs.textSecond }]}>Status: {redeemStatus}</Text>}
 
-        <Text style={[styles.sectionTitle, { color: cs.section }]}>Danger zone</Text>
+        <Text style={styles.sectionTitle}>Your data</Text>
+        <DataExportControls />
+
+        <Text style={styles.sectionTitle}>Danger zone</Text>
         <AccountDeletionControls />
         <TouchableOpacity style={[styles.button, styles.danger]} onPress={handleDeleteData}>
           <Text style={styles.buttonText}>Delete local device data</Text>
