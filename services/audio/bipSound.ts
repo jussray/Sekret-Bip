@@ -56,7 +56,8 @@ export async function loadBipSound(uri: string) {
         if (status.error) settle();
         else if (status.isLoaded) settle(status);
       };
-      const timeout = setTimeout(() => settle(), 12_000);
+      const onLoadTimeout = () => settle();
+      const timeout = setTimeout(onLoadTimeout, 12_000);
       try {
         subscription = player.addListener('playbackStatusUpdate', observe);
         if (settled) subscription.remove();
