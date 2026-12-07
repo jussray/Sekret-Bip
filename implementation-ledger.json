@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-07-13",
+  "updatedAt": "2026-07-15",
   "documentationReview": {
     "reviewedAt": "2026-07-13",
     "baseCommit": "3b9673add18108bacf6de9d500ddccbdefa8e844",
@@ -15,6 +15,7 @@
       "Mind and Body Reset guided tools and workouts",
       "Bridge controlled rollout",
       "L4 planned-only boundary",
+      "L5 planned-only boundary",
       "agent architecture and Worker guardrails",
       "historical audit labeling"
     ],
@@ -270,6 +271,8 @@
         "test/supabase-founder-guardian-authorization.test.mjs",
         "test/private-self-data-hardening.test.mjs",
         "test/retired-edge-functions.test.mjs",
+        "test/edge-function-auth-hardening.test.mjs",
+        "test/trigger-function-hardening.test.mjs",
         "e2e/smoke.spec.ts"
       ],
       "verification": {
@@ -293,6 +296,40 @@
         "state": "not-run",
         "evidence": "https://github.com/jussray/Sekret-Bip/issues/357",
         "blocker": "Additional anonymous-auth policy and authenticated database-function denial suites, negative tests for the two custom-auth Edge Functions, and password-breach protection require focused proof before L4 schema activation."
+      }
+    },
+    {
+      "id": "bridge-learning-oracle-grounding",
+      "name": "Bridge Learning Oracle source grounding (search-backed teaching packet)",
+      "status": "planned",
+      "ownerIssue": "https://github.com/jussray/Sekret-Bip/issues/357",
+      "acceptanceCriteria": [
+        "Grounding queries are issued server-side only, from a Worker route, using a Worker-only secret never present in client bundles, logs, or telemetry.",
+        "Grounding queries carry only the shared Bridge Learning session's subject, topic, and current step; never private Study Buddy history, journal content, or content outside the session.",
+        "GroundedSource.sourceType only ever assigns 'reference' to a search-grounded citation, never 'approved_curriculum' or 'user_source'.",
+        "When no citable, on-topic source is found, the packet sets needsOutsideHelp true with a correspondingly low confidence instead of fabricating a citation.",
+        "A scoped usage boundary distinct from the root PERPLEXITY.md creative-IP research contract exists and is followed before any real grounding query is issued."
+      ],
+      "verification": {
+        "state": "not-run",
+        "evidence": "docs/BRIDGE_LEARNING_SEKRET_TEACHER.md",
+        "blocker": "This is Bridge Learning implementation slice 4. Slices 2 (schema/RPCs/RLS) and 3 (teen/parent UI) have not started, and slice 4 depends on them. Only slice 1 (contracts, feature flag, pure state machine) exists today. No Worker route, secret, schema, or grounding call exists. Not implemented yet."
+      }
+    },
+    {
+      "id": "l5-cross-companion-synthesis",
+      "name": "L5 cross-companion synthesis, consented goal proposal",
+      "status": "planned",
+      "ownerIssue": "https://github.com/jussray/Sekret-Bip/issues/357",
+      "acceptanceCriteria": [
+        "Cross-companion memory synthesis requires an explicit, reviewed consent contract before any read spans more than one companion_id.",
+        "Autonomous goal proposals are distinguishable from teen-stated goals in storage and in any surface that displays them, and a teen can reject or delete a proposed goal.",
+        "Self-directed reflection scheduling runs outside the live reply latency path and never promotes relationship phase from empty or synthetic evidence."
+      ],
+      "verification": {
+        "state": "not-run",
+        "evidence": "https://github.com/jussray/Sekret-Bip/issues/357",
+        "blocker": "l4-continuity-memory must reach 'verified' first. L5 contract work (schema, services, consent flow) has not started and must not start before L4 is verified, per .agents/skills/bip-l4-memory/SKILL.md's rule against inventing a parallel implementation ahead of its runtime boundaries."
       }
     }
   ]

@@ -6,6 +6,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   loadTeenRelationshipProfile,
+  DEFAULT_TEEN_RELATIONSHIP_PROFILE,
   learnTeenRelationshipStyle,
   saveTeenRelationshipProfile,
   relationshipProfileToOracleNote,
@@ -37,6 +38,10 @@ export interface ReplyRequestContext {
   oracleContext?: string[];
   /** Surface-specific memory keys folded into the memory bundle (e.g. teenGender). */
   extraMemory?: Record<string, unknown>;
+  /** True only for the user's first introduction to this companion. */
+  isFirstCompanionChat?: boolean;
+  /** Do not read, write or attach cross-session personal context. */
+  ephemeral?: boolean;
 }
 
 export interface SekretReplyRequest {
@@ -52,6 +57,7 @@ export interface SekretReplyRequest {
   conversationPhase: ConversationPhase;
   phaseInstruction: string;
   isArrival: boolean;
+  isFirstCompanionChat: boolean;
   memory: Record<string, unknown>;
 }
 
@@ -82,22 +88,26 @@ export async function buildReplyRequest(ctx: ReplyRequestContext): Promise<Built
   const history = ctx.history ?? [];
   const historyLength = history.length;
 
-  const [currentRelationship, oracleContext] = await Promise.all([
-    loadTeenRelationshipProfile(),
-    resolveOracleContext(ctx.oracleContext),
-  ]);
+  const [currentRelationship, oracleContext] = ctx.ephemeral
+    ? [DEFAULT_TEEN_RELATIONSHIP_PROFILE, [] as string[]] as const
+    : await Promise.all([
+      loadTeenRelationshipProfile(),
+      resolveOracleContext(ctx.oracleContext),
+    ]);
   const relationship = learnTeenRelationshipStyle(ctx.text, currentRelationship);
-  await saveTeenRelationshipProfile(relationship);
+  if (!ctx.ephemeral) await saveTeenRelationshipProfile(relationship);
 
   const conversationPhase = getConversationPhase(historyLength);
+  const isFirstCompanionChat = ctx.isFirstCompanionChat ?? historyLength === 0;
   const phaseInstruction = buildConversationPhaseInstruction(
     conversationPhase,
     historyLength,
     ctx.characterId,
+    isFirstCompanionChat,
   );
   const isArrival = isArrivalMessage(ctx.text, historyLength);
 
-  const memory: Record<string, unknown> = {
+  const memory: Record<string, unknown> = ctx.ephemeral ? {} : {
     relationshipStyle: relationshipProfileToOracleNote(relationship),
     ...(oracleContext.length > 0 ? { oracleContext } : {}),
     ...(ctx.extraMemory ?? {}),
@@ -117,6 +127,7 @@ export async function buildReplyRequest(ctx: ReplyRequestContext): Promise<Built
       conversationPhase,
       phaseInstruction,
       isArrival,
+      isFirstCompanionChat,
       memory,
     },
     relationship,
