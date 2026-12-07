@@ -60,3 +60,11 @@ After credential restoration:
 - Independently confirm Cloudflare deployment, real production smoke/browser proof, Supabase target and release marker. Supabase `ACTIVE_HEALTHY` only proves project health; it is not a claim that all security advisor findings are resolved.
 
 Do not substitute a broad token, weaken the gate, or rotate tokens as part of a source-code PR. The provider-account secret restoration cannot be performed by this repository diff.
+
+## Observed on 2026-12-06 (main `a378580a298faadf38deb4cbea6fd564294cf75d`)
+
+- [Worker/Pages authority](https://github.com/jussray/Sekret-Bip/actions/runs/47659297518): Workers Builds token preflight failed. Provider credentials require independent restoration; this is not proof of a deployed topology defect.
+- [Zone Access coverage](https://github.com/jussray/Sekret-Bip/actions/runs/47659297533): provider audit failed closed; secretless contract and sanitized binding publication succeeded. Do not interpret publication as verified Access coverage.
+- [Control Room ledger](https://github.com/jussray/Sekret-Bip/actions/runs/47659297466): exact-head failures remain; proof relay additionally failed with `FCR_PROOF_RELAY_ACCESS_SERVICE_AUTH_REQUIRED`. The relay needs the scoped `CLOUDFLARE_ACCESS_CLIENT_ID` and `CLOUDFLARE_ACCESS_CLIENT_SECRET` available to its existing workflow, plus the approved Access service-auth policy and existing GitHub OIDC verification. Do not expose the ingress, substitute a public bearer, or bypass the gate.
+
+Recovery: restore scoped provider authority through authorized configuration, then reacquire the independent exact-head receipts. The historical failures remain evidence; no source-only change proves credential recovery or live readiness.
