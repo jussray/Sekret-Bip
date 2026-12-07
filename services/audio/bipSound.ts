@@ -1,0 +1,75 @@
+import { createAudioPlayer, type AudioStatus } from 'expo-audio';
+
+export type BipPlaybackStatus = {
+  isLoaded: boolean;
+  positionMillis: number;
+  durationMillis: number;
+  didJustFinish: boolean;
+  error?: 'AUDIO_PLAYBACK_FAILED';
+};
+
+export async function loadBipSound(uri: string) {
+  const player = createAudioPlayer({ uri }, { updateInterval: 100 });
+  let released = false;
+  let listener: ReturnType<typeof player.addListener> | undefined;
+  const describe = (status: AudioStatus): BipPlaybackStatus => ({
+    isLoaded: status.isLoaded && !status.error,
+    positionMillis: Number.isFinite(status.currentTime) ? Math.round(status.currentTime * 1000) : 0,
+    durationMillis: Number.isFinite(status.duration) ? Math.round(status.duration * 1000) : 0,
+    didJustFinish: status.didJustFinish,
+    ...(status.error ? { error: 'AUDIO_PLAYBACK_FAILED' as const } : {}),
+  });
+
+  const sound = {
+    setOnPlaybackStatusUpdate(callback: ((status: BipPlaybackStatus) => void) | null) {
+      listener?.remove();
+      listener = undefined;
+      if (callback && !released) listener = player.addListener('playbackStatusUpdate', value => callback(describe(value)));
+    },
+    async unloadAsync() {
+      if (released) return;
+      released = true;
+      try { sound.setOnPlaybackStatusUpdate(null); } finally { player.remove(); }
+    },
+    async playAsync() {
+      player.play();
+      return describe(player.currentStatus);
+    },
+    async pauseAsync() { player.pause(); },
+    async setPositionAsync(ms: number) { await player.seekTo(ms / 1000); },
+  };
+
+  try {
+    const status = await new Promise<BipPlaybackStatus>((resolve, reject) => {
+      let settled = false;
+      let subscription: ReturnType<typeof player.addListener> | undefined;
+      const settle = (value?: BipPlaybackStatus) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timeout);
+        subscription?.remove();
+        if (value) resolve(value);
+        else reject(new Error('AUDIO_LOAD_FAILED'));
+      };
+      const observe = (value: AudioStatus) => {
+        const status = describe(value);
+        if (status.error) settle();
+        else if (status.isLoaded) settle(status);
+      };
+      const timeout = setTimeout(() => settle(), 12_000);
+      try {
+        subscription = player.addListener('playbackStatusUpdate', observe);
+        if (settled) subscription.remove();
+        else observe(player.currentStatus);
+      } catch {
+        settle();
+      }
+    });
+    return { sound, status };
+  } catch (error) {
+    await sound.unloadAsync().catch(() => undefined);
+    throw error;
+  }
+}
+
+export type BipSound = Awaited<ReturnType<typeof loadBipSound>>['sound'];
