@@ -7,7 +7,7 @@
 //   - Time-of-day backdrop via getRoomBg(character, time) — 4 phases
 //   - Real LinearGradient scrim (top + bottom fade)
 //   - Cloud companion drifts above the room with breath loop
-//   - Character-aware copy: Raylene soft / Rylane direct / Cloud quiet
+//   - Character-aware copy: Suhana soft / Sy direct / Cloud quiet
 //   - Tips list adapts per companion
 //   - Listening pill mirrors JournalScreen pattern (breath loop)
 //   - Sticky-note hint ("tap the mic") with -2deg tilt
@@ -31,15 +31,21 @@ import {
 import { useVoiceCompanion } from '../hooks/useVoiceCompanion';
 import { SyncBadge, type SyncStatus } from '../components/SyncBadge';
 import type { VoiceNote } from '../types/bridge';
-import { Audio } from 'expo-av';
+import { requestRecordingPermissionsAsync, RecordingPresets, useAudioRecorder } from 'expo-audio';
+import { startBipRecording, stopBipRecording } from '../services/audio/bipRecording';
+import { loadBipSound, type BipSound } from '../services/audio/bipSound';
+import { BipVideo } from '../components/video/BipVideo';
 import * as ImagePicker from 'expo-image-picker';
-import { fetchSekretReply, fetchSekretVoice, fetchSekretTranscribe } from '../utils/api';
+import { uploadVideoToSupabase } from '../services/video/videoUpload';
+import { getSupabase } from '@/utils/supabase';
+import { fetchSekretReply, fetchSekretVoice, fetchSekretTranscribe, type SekretVoiceResponse } from '../utils/api';
 import { useVoiceBipIntelligence } from '../hooks/useVoiceBipIntelligence';
+import { useReducedMotion } from '../hooks/useReducedMotion';
 import type { OracleJournalEntry } from '../types/voiceIntelligence';
 import type { OracleProfile, OracleSide } from '../services/oracleDiscovery';
 import {
   Text, TouchableOpacity, ScrollView, View,
-  Animated, Image, StyleSheet, Easing,
+  Animated, Image, StyleSheet, Easing, Modal,
   type DimensionValue, Platform,
 } from 'react-native';
 import { PresenceAvatar } from '../components/PresenceAvatar';
@@ -49,6 +55,7 @@ import {
   PRESENCE_TIME_BADGE,
 } from '../constants/presence/timeOfDay';
 import { toPresenceCharacter } from '../constants/presence/avatarStates';
+import { PRESENCE_MOTION } from '../src/motion/presenceMotion';
 
 // ── DEBUG ──────────────────────────────────────────────────────────────────
 const DEBUG_HOTSPOTS = false;
@@ -122,23 +129,35 @@ export function VoiceBipScreen({
 }: VoiceBipScreenProps) {
 
   const voiceHistoryRef = useRef<Array<{ role: 'user' | 'assistant'; content: string }>>([]);
+  const reduceMotion = useReducedMotion();
 
   const [showBipMenu,      setShowBipMenu]      = useState(false);
   const [showArchive,      setShowArchive]       = useState(false);
   const [voicePromptIdx,   setVoicePromptIdx]    = useState(0);
   const [isRecording,      setIsRecording]       = useState(false);
   const [isRecordingStarting, setIsRecordingStarting] = useState(false);
+  const [recordingStartError, setRecordingStartError] = useState<string | null>(null);
   const [recorded,         setRecorded]          = useState(false);
   const [sekretReply,      setSekretReply]       = useState('');
   const [replyAudioUri,    setReplyAudioUri]     = useState('');
+  const [replyPlaybackFailed, setReplyPlaybackFailed] = useState(false);
+  const [replyVoiceMeta,   setReplyVoiceMeta]    = useState<Omit<SekretVoiceResponse, 'audioBase64' | 'contentType' | 'characterId'> | null>(null);
   const [isVoiceLoading,   setIsVoiceLoading]    = useState(false);
   const [isThinking,       setIsThinking]        = useState(false);
   const [recordingTime,    setRecordingTime]     = useState(0);
   const [selectedBipType,  setSelectedBipType]   = useState<string | null>(null);
+  const [videoPreviewUri,  setVideoPreviewUri]   = useState<string | null>(null);
+  const [playingVideoUri,  setPlayingVideoUri]   = useState<string | null>(null);
+  const [videoUploading,   setVideoUploading]    = useState(false);
   const [transcriptFailed, setTranscriptFailed]  = useState(false);
 
-  const recordingRef    = useRef<Audio.Recording | null>(null);
+  const recorder        = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+  const recordingRef    = useRef<typeof recorder | null>(null);
+  const startingRef     = useRef(false);
+  const mountedRef      = useRef(false);
   const stopRecordingRef = useRef<() => Promise<void>>(async () => {});
+  const replySoundRef   = useRef<BipSound | null>(null);
+  const replyPlaybackAttemptRef = useRef(0);
 
   // Animations
   const pulseAnim = useRef(new Animated.Value(1)).current;
@@ -146,6 +165,13 @@ export function VoiceBipScreen({
   const pulseLoop = useRef<any>(null);
   const glowLoop  = useRef<any>(null);
   const timerRef  = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  // #667: Cloud's subtle "talking" pulse during reply playback, cued to the
+  // Worker's per-character timing (requested only for this screen's canon
+  // companions, consumed only here — never logged, per the AGENTS.md no
+  // private-content-in-logs boundary this metadata is already held to).
+  const talkAnim = useRef(new Animated.Value(1)).current;
+  const talkTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
 
   // Cloud drift + breath
   const cloudFloat = useRef(new Animated.Value(0)).current;
@@ -191,50 +217,89 @@ export function VoiceBipScreen({
   const formatTime = (s: number) =>
     `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
-  // Cloud drift + breath ────────────────────────────────────────────────────
+  // Cloud + presence-pill ambience follows the same accessibility authority as
+  // the avatar. Reduced motion keeps the room expressive but physically still.
   useEffect(() => {
-    Animated.loop(
-      Animated.sequence([
-        Animated.timing(cloudFloat, { toValue: 1, duration: 3600, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-        Animated.timing(cloudFloat, { toValue: 0, duration: 3600, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-      ])
-    ).start();
-    Animated.loop(
-      Animated.sequence([
-        Animated.timing(cloudBreath, { toValue: 1, duration: 2200, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-        Animated.timing(cloudBreath, { toValue: 0, duration: 2200, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-      ])
-    ).start();
-    Animated.loop(
-      Animated.sequence([
-        Animated.timing(pillBreath, { toValue: 1, duration: 1800, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-        Animated.timing(pillBreath, { toValue: 0, duration: 1800, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-      ])
-    ).start();
-  }, [cloudBreath, cloudFloat, pillBreath]);
+    cloudFloat.stopAnimation();
+    cloudBreath.stopAnimation();
+    pillBreath.stopAnimation();
+    cloudFloat.setValue(0);
+    cloudBreath.setValue(0);
+    pillBreath.setValue(0);
 
-  const cloudStyle = {
+    if (reduceMotion) return undefined;
+
+    const loopValue = (value: Animated.Value, duration: number) => Animated.loop(
+      Animated.sequence([
+        Animated.timing(value, { toValue: 1, duration, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(value, { toValue: 0, duration, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+      ]),
+    );
+
+    const loops = [
+      loopValue(cloudFloat, PRESENCE_MOTION.cloudFloatDurationMs),
+      loopValue(cloudBreath, PRESENCE_MOTION.cloudBreathDurationMs),
+      loopValue(pillBreath, PRESENCE_MOTION.pillBreathDurationMs),
+    ];
+    loops.forEach(loop => loop.start());
+    return () => loops.forEach(loop => loop.stop());
+  }, [cloudBreath, cloudFloat, pillBreath, reduceMotion]);
+
+  const cloudStyle = reduceMotion ? {
+    transform: [{ translateX: 0 }, { translateY: 0 }, { scale: 1 }],
+    opacity: 1,
+  } : {
     transform: [
-      { translateX: cloudFloat.interpolate({ inputRange: [0, 1], outputRange: [-6, 6] }) },
-      { translateY: cloudFloat.interpolate({ inputRange: [0, 1], outputRange: [-3, 3] }) },
-      { scale:      cloudBreath.interpolate({ inputRange: [0, 1], outputRange: [1, 1.04] }) },
+      { translateX: cloudFloat.interpolate({ inputRange: [0, 1], outputRange: PRESENCE_MOTION.cloudTranslateX }) },
+      { translateY: cloudFloat.interpolate({ inputRange: [0, 1], outputRange: PRESENCE_MOTION.cloudTranslateY }) },
+      { scale: cloudBreath.interpolate({ inputRange: [0, 1], outputRange: PRESENCE_MOTION.cloudScale }) },
+      { scale: talkAnim },
     ],
-    opacity: cloudBreath.interpolate({ inputRange: [0, 1], outputRange: [0.78, 1] }),
+    opacity: cloudBreath.interpolate({ inputRange: [0, 1], outputRange: PRESENCE_MOTION.cloudOpacity }),
   };
-  const pillStyle = {
-    opacity: pillBreath.interpolate({ inputRange: [0, 1], outputRange: [0.8, 1] }),
-    transform: [{ scale: pillBreath.interpolate({ inputRange: [0, 1], outputRange: [1, 1.03] }) }],
+  const pillStyle = reduceMotion ? {
+    opacity: 1,
+    transform: [{ scale: 1 }],
+  } : {
+    opacity: pillBreath.interpolate({ inputRange: [0, 1], outputRange: PRESENCE_MOTION.pillOpacity }),
+    transform: [{ scale: pillBreath.interpolate({ inputRange: [0, 1], outputRange: PRESENCE_MOTION.pillScale }) }],
   };
 
   const startRecording = async () => {
-    const { granted } = await Audio.requestPermissionsAsync();
-    if (!granted) return;
-
+    if (!mountedRef.current || startingRef.current || recordingRef.current) return;
+    startingRef.current = true;
     setIsRecordingStarting(true);
+    setRecordingStartError(null);
+    try {
+      const { granted } = await requestRecordingPermissionsAsync();
+      if (!mountedRef.current) return;
+      if (!granted) {
+        setRecordingStartError('Microphone permission is needed to record.');
+        return;
+      }
+      if (!(await startBipRecording(recorder, () => mountedRef.current))) return;
+      if (!mountedRef.current) {
+        await stopBipRecording(recorder).catch(() => null);
+        return;
+      }
+      recordingRef.current = recorder;
+    } catch {
+      if (mountedRef.current) setRecordingStartError('Could not start recording. Please try again.');
+      return;
+    } finally {
+      startingRef.current = false;
+      if (mountedRef.current) setIsRecordingStarting(false);
+    }
     setIsRecording(true);
     setRecorded(false);
     setSekretReply('');
     setReplyAudioUri('');
+    setReplyVoiceMeta(null);
+    setReplyPlaybackFailed(false);
+    invalidateReplyPlayback();
+    talkTimersRef.current.forEach(clearTimeout);
+    talkTimersRef.current = [];
+    talkAnim.setValue(1);
     setRecordingTime(0);
     setTranscriptFailed(false);
     setShowBipMenu(false);
@@ -280,11 +345,6 @@ export function VoiceBipScreen({
     timerRef.current = setInterval(() => {
       setRecordingTime(t => t + 1);
     }, 1000);
-
-    await Audio.setAudioModeAsync({ allowsRecordingIOS: true, playsInSilentModeIOS: true });
-    const { recording } = await Audio.Recording.createAsync(Audio.RecordingOptionsPresets.HIGH_QUALITY);
-    recordingRef.current = recording;
-    setIsRecordingStarting(false);
   };
 
   const stopRecording = async () => {
@@ -305,13 +365,8 @@ export function VoiceBipScreen({
     const recording = recordingRef.current;
     recordingRef.current = null;
     if (recording) {
-      try {
-        await recording.stopAndUnloadAsync();
-      } catch {
-        // Android E_AUDIO_NODATA: Stop tapped before any audio data was captured
-      }
-      await Audio.setAudioModeAsync({ allowsRecordingIOS: false });
-      const uri = recording.getURI();
+      // An incomplete recording must not be uploaded or transcribed.
+      const uri = await stopBipRecording(recording).catch(() => null);
       if (uri) {
         try {
           const fetchRes = await fetch(uri);
@@ -368,8 +423,18 @@ export function VoiceBipScreen({
     ].slice(-20);
     setSekretReply(reply);
     setIsVoiceLoading(true);
-    const audio = await fetchSekretVoice({ reply, characterId: avatarKey });
-    if (audio) setReplyAudioUri(`data:${audio.contentType};base64,${audio.audioBase64}`);
+    // includeTiming only matters when the Worker is in hybrid provider mode —
+    // otherwise it's a harmless no-op flag the server ignores (worker/voice-entry.ts).
+    // Safe to request for every VOICE_BIP_AVATARS entry: all four are canon
+    // companions (suhana/sy/cloud/night), never the legacy/parentCoach ids.
+    const audio = await fetchSekretVoice({ reply, characterId: avatar.personality, includeTiming: true });
+    if (audio) {
+      setReplyAudioUri(`data:${audio.contentType};base64,${audio.audioBase64}`);
+      const { audioBase64, contentType, characterId, ...meta } = audio;
+      setReplyVoiceMeta(meta);
+    } else {
+      setReplyVoiceMeta(null);
+    }
     setIsVoiceLoading(false);
     setIsThinking(false);
     presence.markResponseReady();
@@ -403,8 +468,9 @@ export function VoiceBipScreen({
     }
     const asset = result.assets[0];
     const secs = typeof asset.duration === 'number' ? Math.floor(asset.duration) : 0;
+    const noteId = Date.now();
     const note: VoiceNote = {
-      id: Date.now(),
+      id: noteId,
       title: 'Video Bip',
       date: new Date().toLocaleDateString(),
       time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
@@ -415,24 +481,145 @@ export function VoiceBipScreen({
     };
     (onSave ?? ((n: VoiceNote) => setVoiceNotes(prev => [n, ...prev])))(note);
     setRecorded(true);
+    setVideoPreviewUri(asset.uri);
     setSelectedBipType(null);
+
+    // Background upload — patches local state + DB with remote URL when done
+    void (async () => {
+      setVideoUploading(true);
+      try {
+        const sb = getSupabase();
+        const userId = (await sb?.auth.getUser())?.data?.user?.id;
+        if (!userId) return;
+        const { publicUrl } = await uploadVideoToSupabase(asset.uri, userId);
+        setVoiceNotes(prev =>
+          prev.map(n => n.id === noteId ? { ...n, videoUrl: publicUrl } : n)
+        );
+        await sb!.from('voice_notes')
+          .update({ video_url: publicUrl })
+          .eq('id', noteId)
+          .eq('user_id', userId);
+      } catch {
+        // local URI stays as fallback — not user-facing
+      } finally {
+        setVideoUploading(false);
+      }
+    })();
   };
 
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
       pulseLoop.current?.stop();
       glowLoop.current?.stop();
       waveLoop.current?.stop();
       if (timerRef.current) clearInterval(timerRef.current);
-      recordingRef.current?.stopAndUnloadAsync().catch(() => null);
+      if (recordingRef.current) void stopBipRecording(recordingRef.current).catch(() => null);
+      replySoundRef.current?.unloadAsync().catch(() => null);
+      replySoundRef.current = null;
+      replyPlaybackAttemptRef.current += 1;
+      talkTimersRef.current.forEach(clearTimeout);
     };
   }, []);
 
 
+  // Caps how many character-boundary pulses a single reply can schedule —
+  // long replies still get the effect without flooding setTimeout.
+  const MAX_TALK_PULSES = 60;
+
+  const clearTalkPulses = () => {
+    talkTimersRef.current.forEach(clearTimeout);
+    talkTimersRef.current = [];
+    talkAnim.stopAnimation();
+    talkAnim.setValue(1);
+  };
+
+  const invalidateReplyPlayback = () => {
+    replyPlaybackAttemptRef.current += 1;
+    const prior = replySoundRef.current;
+    replySoundRef.current = null;
+    clearTalkPulses();
+    prior?.unloadAsync().catch(() => null);
+  };
+
+  const scheduleTalkPulses = (timing: SekretVoiceResponse['timing'] | undefined) => {
+    clearTalkPulses();
+    if (reduceMotion) return;
+    const starts = timing?.characterStartTimesSeconds;
+    if (!starts || starts.length === 0) return;
+    starts.slice(0, MAX_TALK_PULSES).forEach(startSeconds => {
+      const timer = setTimeout(() => {
+        Animated.sequence([
+          Animated.timing(talkAnim, { toValue: 1.08, duration: 90, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+          Animated.timing(talkAnim, { toValue: 1,    duration: 90, easing: Easing.in(Easing.quad),  useNativeDriver: true }),
+        ]).start();
+      }, Math.max(0, startSeconds * 1000));
+      talkTimersRef.current.push(timer);
+    });
+  };
+
   const playReplyAudio = async () => {
     if (!replyAudioUri) return;
-    const { sound } = await Audio.Sound.createAsync({ uri: replyAudioUri });
-    await sound.playAsync();
+    const attempt = ++replyPlaybackAttemptRef.current;
+    setReplyPlaybackFailed(false);
+    const reportFailure = () => {
+      if (attempt === replyPlaybackAttemptRef.current) setReplyPlaybackFailed(true);
+    };
+
+    if (replySoundRef.current) {
+      const prior = replySoundRef.current;
+      replySoundRef.current = null;
+      clearTalkPulses();
+      await prior.unloadAsync().catch(() => null);
+    }
+
+    let created;
+    try {
+      created = await loadBipSound(replyAudioUri);
+    } catch {
+      // A decode/load failure must leave the written reply available for retry.
+      reportFailure();
+      return undefined;
+    }
+    const { sound } = created;
+    if (attempt !== replyPlaybackAttemptRef.current || replySoundRef.current) {
+      await sound.unloadAsync().catch(() => null);
+      return;
+    }
+
+    replySoundRef.current = sound;
+    try {
+      sound.setOnPlaybackStatusUpdate(status => {
+        if (replySoundRef.current !== sound) return;
+        const failed = !status.isLoaded && Boolean(status.error);
+        if (failed || ('didJustFinish' in status && status.didJustFinish)) {
+          replySoundRef.current = null;
+          clearTalkPulses();
+          sound.unloadAsync().catch(() => null);
+          if (failed) reportFailure();
+        }
+      });
+      const status = await sound.playAsync().catch(() => null);
+      if (!status || !status.isLoaded) {
+        if (replySoundRef.current === sound) {
+          replySoundRef.current = null;
+          clearTalkPulses();
+          await sound.unloadAsync().catch(() => null);
+        }
+        reportFailure();
+        return;
+      }
+      if (replySoundRef.current === sound) scheduleTalkPulses(replyVoiceMeta?.timing);
+    } catch {
+      if (replySoundRef.current === sound) {
+        replySoundRef.current = null;
+        clearTalkPulses();
+        await sound.unloadAsync().catch(() => null);
+      }
+      reportFailure();
+      return undefined;
+    }
   };
 
   const prompts = avatar.prompts;
@@ -440,7 +627,11 @@ export function VoiceBipScreen({
   const selectAvatar = (nextAvatarKey: VoiceBipAvatarKey) => {
     setVoicePromptIdx(0);
     setSekretReply('');
+    setReplyAudioUri('');
+    setReplyPlaybackFailed(false);
+    invalidateReplyPlayback();
     setRecorded(false);
+    setReplyVoiceMeta(null);
     voiceHistoryRef.current = [];
     onSelectAvatar?.(nextAvatarKey);
   };
@@ -519,8 +710,12 @@ export function VoiceBipScreen({
             pointerEvents="none"
           />
 
-          {/* Cloud companion — drifts above */}
-          <Animated.View style={[styles.cloudWrap, cloudStyle]} pointerEvents="none">
+          {/* Cloud companion — drifts only when motion is enabled */}
+          <Animated.View
+            testID="voice-presence-cloud"
+            style={[styles.cloudWrap, cloudStyle]}
+            pointerEvents="none"
+          >
             <Image source={CLOUD_HP} style={styles.cloudImg} resizeMode="contain" />
           </Animated.View>
 
@@ -538,7 +733,11 @@ export function VoiceBipScreen({
           </View>
 
           {/* Companion presence pill */}
-          <Animated.View style={[styles.presencePill, pillStyle]} pointerEvents="none">
+          <Animated.View
+            testID="voice-presence-pill"
+            style={[styles.presencePill, pillStyle]}
+            pointerEvents="none"
+          >
             <Text style={styles.presenceText}>
               {companion?.presenceMessage || avatar.presence}
             </Text>
@@ -616,6 +815,12 @@ export function VoiceBipScreen({
           )}
         </View>
 
+        {recordingStartError && !isRecording && (
+          <View style={[styles.floatCard, { borderColor: '#f59e0b88', backgroundColor: 'rgba(13,9,20,0.88)' }]}>
+            <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.recordingWarn}>{recordingStartError}</Text>
+          </View>
+        )}
+
         {/* ── Recording state ── */}
         {isRecording && (
           <View style={[styles.recordingCard, { borderColor: '#a855f7', backgroundColor: 'rgba(13,9,20,0.92)', shadowColor: '#a855f7' }]}>
@@ -646,13 +851,27 @@ export function VoiceBipScreen({
         )}
 
         {/* ── Saved confirmation ── */}
-        {recorded && !isRecording && (
+        {recorded && !isRecording && videoPreviewUri ? (
+          <View style={[styles.floatCard, { borderColor: '#a855f7', backgroundColor: 'rgba(13,9,20,0.92)' }]}>
+            <Text style={[styles.savedLabel, { color: '#c4b5fd', marginBottom: 10 }]}>
+              📹 Video Bip saved {videoUploading ? '· uploading…' : ''}
+            </Text>
+            <TouchableOpacity
+              style={styles.videoThumbBtn}
+              onPress={() => setPlayingVideoUri(videoPreviewUri)}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.videoThumbPlay}>▶</Text>
+              <Text style={styles.videoThumbLabel}>tap to preview</Text>
+            </TouchableOpacity>
+          </View>
+        ) : recorded && !isRecording ? (
           <View style={[styles.floatCard, { borderColor: theme.accent, backgroundColor: 'rgba(13,9,20,0.88)' }]}>
             <Text style={[styles.savedLabel, { color: theme.soft }]}>
               Saved to your journal {avatar.emoji}
             </Text>
           </View>
-        )}
+        ) : null}
 
         {/* ── Transcript failed badge ── */}
         {recorded && transcriptFailed && !isThinking && (
@@ -672,7 +891,7 @@ export function VoiceBipScreen({
         )}
 
         {/* ── Reply ── */}
-        {sekretReply && !isThinking && (
+        {Boolean(sekretReply) && !isThinking && (
           <View style={[styles.floatCard, { borderColor: 'rgba(168,85,247,0.5)', backgroundColor: 'rgba(13,9,20,0.92)', shadowColor: '#a855f7' }]}>
             <Text style={[styles.replyLabel, { color: '#a855f7' }]}>{avatar.responseLabel}</Text>
             <Text style={[styles.replyText, { color: theme.soft }]}>{sekretReply}</Text>
@@ -680,7 +899,7 @@ export function VoiceBipScreen({
               <Text style={[styles.voiceStatus, { color: theme.soft }]}>preparing voice…</Text>
             ) : replyAudioUri ? (
               <TouchableOpacity style={styles.voiceBtn} onPress={playReplyAudio}>
-                <Text style={styles.voiceBtnText}>▶ hear this reply</Text>
+                <Text style={styles.voiceBtnText}>{replyPlaybackFailed ? '▶ retry voice reply' : '▶ hear this reply'}</Text>
               </TouchableOpacity>
             ) : null}
           </View>
@@ -727,6 +946,26 @@ export function VoiceBipScreen({
       </ScrollView>
 
       {BottomNav}
+
+      {/* ── Video player modal ── */}
+      {playingVideoUri ? (
+        <Modal visible transparent animationType="fade" onRequestClose={() => setPlayingVideoUri(null)}>
+          <View style={styles.videoModalOverlay}>
+            <TouchableOpacity style={StyleSheet.absoluteFill} onPress={() => setPlayingVideoUri(null)} />
+            <View style={styles.videoModalCard}>
+              <BipVideo
+                key={playingVideoUri}
+                uri={playingVideoUri}
+                style={styles.videoPlayer}
+                presentation="playback"
+              />
+              <TouchableOpacity style={styles.videoCloseBtn} onPress={() => setPlayingVideoUri(null)}>
+                <Text style={styles.videoCloseBtnText}>✕ close</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </Modal>
+      ) : null}
 
       {/* ── Bip type menu ── */}
       {showBipMenu && (
@@ -786,7 +1025,15 @@ export function VoiceBipScreen({
                       <Text style={[styles.noteTitle, { color: '#fff' }]}>{n.title}</Text>
                       <Text style={[styles.noteMeta, { color: '#7c6899' }]}>{n.date} · {n.duration}</Text>
                     </View>
-                    <TouchableOpacity style={[styles.playBtn, { backgroundColor: 'rgba(124,58,237,0.25)' }]}>
+                    <TouchableOpacity
+                      style={[styles.playBtn, { backgroundColor: 'rgba(124,58,237,0.25)' }]}
+                      onPress={() => {
+                        if (n.type === 'video') {
+                          const uri = (n.videoUrl as string | undefined) ?? (n.videoUri as string | undefined);
+                          if (uri) setPlayingVideoUri(uri);
+                        }
+                      }}
+                    >
                       <Text style={[styles.playBtnText, { color: '#c4b5fd' }]}>▶</Text>
                     </TouchableOpacity>
                   </View>
@@ -908,4 +1155,16 @@ const styles = StyleSheet.create({
   playBtn:            { borderRadius: 10, padding: 8 },
   playBtnText:        { fontSize: 14 },
   emptyText:          { fontSize: 13, textAlign: 'center', fontStyle: 'italic' },
+
+  // Video preview tap-target (inside saved confirmation card)
+  videoThumbBtn:      { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: 'rgba(124,58,237,0.25)', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10, borderWidth: 1, borderColor: 'rgba(168,85,247,0.4)' },
+  videoThumbPlay:     { fontSize: 22, color: '#a855f7' },
+  videoThumbLabel:    { color: '#c4b5fd', fontSize: 13, fontWeight: '700' },
+
+  // Video player modal
+  videoModalOverlay:  { flex: 1, backgroundColor: 'rgba(0,0,0,0.88)', alignItems: 'center', justifyContent: 'center' },
+  videoModalCard:     { width: '92%', borderRadius: 20, overflow: 'hidden', backgroundColor: '#0d0914', borderWidth: 1, borderColor: '#3d1a5e' },
+  videoPlayer:        { width: '100%', height: 320 },
+  videoCloseBtn:      { alignItems: 'center', paddingVertical: 14 },
+  videoCloseBtnText:  { color: '#7c5a9e', fontSize: 14, fontWeight: '700' },
 });
