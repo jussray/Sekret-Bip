@@ -28,10 +28,13 @@ import {
   type VibeKey,
 } from '../constants/theme';
 import STICKER_IMAGES from '../constants/stickerImages';
+import { CANON_COMPANION_IMAGES } from '../constants/companionVisualCanon';
 import { FURNISH_CATALOG, type FurnishCategory } from '../constants/furnishingCatalog';
 import { BareRoomRenderer } from '../components/rooms/BareRoomRenderer';
+import { RoomWallScrapbook } from '../components/rooms/RoomWallScrapbook';
 import { AmbientWeatherOverlay } from '../components/AmbientWeatherOverlay';
 import { getCompanionRuntime } from '@/config/companionRuntimeRegistry';
+import { useReducedMotion } from '../hooks/useReducedMotion';
 
 const { width, height } = Dimensions.get('window');
 
@@ -233,8 +236,6 @@ const ROOM_PREVIEWS: Record<Character, ImageSourcePropType> = {
   night:   IMAGES.bgNightRoomEvening,
 };
 
-type QuotePos = { top?: DimensionValue; bottom?: DimensionValue; left?: DimensionValue; right?: DimensionValue; rotation: string };
-
 const VIBE_OVERLAYS: { label: string; emoji: string; color: string }[] = [
   { label: 'none',     emoji: '✦',  color: 'none' },
   { label: 'lavender', emoji: '💜', color: 'rgba(140,90,240,0.20)' },
@@ -256,13 +257,6 @@ const GLOW_COLORS: { label: string; color: string }[] = [
   { label: 'rose',    color: '#fb7185' },
   { label: 'cream',   color: '#fef3c7' },
 ];
-
-const QUOTE_POSITIONS: Record<Character, QuotePos> = {
-  raylene: { top: '12%',   right: '4%',  rotation: '2deg'    },
-  rylane:  { top: '14%',   right: '6%',  rotation: '-1.5deg' },
-  cloud:   { bottom: '38%', left: '6%',  rotation: '3deg'    },
-  night:   { bottom: '34%', right: '6%', rotation: '-2deg'   },
-};
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -490,7 +484,7 @@ function VibeLab2Sheet({ visible, current, onSave, onClose }: VibeLab2SheetProps
             {CHARACTERS.map(id => {
               const meta = ROOM_META[id];
               const selected = draft.companionId === id;
-              const avatarSrc = safe(AVATARS[id]?.neutral, FALLBACK_AVATAR[id]);
+              const avatarSrc = CANON_COMPANION_IMAGES[id];
               return (
                 <TouchableOpacity
                   key={id}
@@ -498,7 +492,7 @@ function VibeLab2Sheet({ visible, current, onSave, onClose }: VibeLab2SheetProps
                   onPress={() => setDraft(d => ({ ...d, companionId: id }))}
                   activeOpacity={0.82}
                 >
-                  <Image source={avatarSrc} style={vl.companionAvatar} resizeMode="contain" />
+                  <Image source={avatarSrc} style={[vl.companionAvatar, vl.canonCompanionPortrait]} resizeMode="cover" accessibilityLabel={`${getCompanionRuntime(id).label} approved companion portrait`} />
                   <Text style={vl.cardEmoji}>{meta.emoji}</Text>
                   <Text style={vl.cardName}>{getCompanionRuntime(id).label}</Text>
                 </TouchableOpacity>
@@ -762,6 +756,7 @@ export function UserRoomScreen({
   const companionScale = useRef(new Animated.Value(0.94)).current;
   const hintAnim       = useRef(new Animated.Value(0)).current;
   const [hintSpot, setHintSpot] = useState<string | null>(null);
+  const reduceMotion   = useReducedMotion();
 
   useEffect(() => {
     Animated.timing(fadeAnim, { toValue: 1, duration: 900, useNativeDriver: true }).start();
@@ -789,18 +784,37 @@ export function UserRoomScreen({
     ]));
     breathLoop.start();
 
-    const guide = setTimeout(() => {
-      setHintSpot('pages');
-      setTimeout(() => setHintSpot(null), 1800);
-    }, 700);
-
     return () => {
-      clearTimeout(guide);
       glowLoop.stop();
       pulseLoop.stop();
       breathLoop.stop();
     };
   }, []);
+
+  // One-time, sequential "what is this" tour: reveal each hotspot's existing
+  // tap-hint label (same isHinted/hintAnim/tapHint path used for a single
+  // hotspot before) once per room mount, so a first-time user learns every
+  // meaningful hotspot's purpose, not just one. Skipped entirely under
+  // reduced motion; does not add any new visual element or touch idle
+  // hotspot styling (pulse rings keep whatever rooms already gave them).
+  useEffect(() => {
+    if (reduceMotion || hotspots.length === 0) return;
+
+    const revealMs = 1400;
+    const gapMs = 260;
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    let cursor = 700;
+
+    for (const spot of hotspots) {
+      const showAt = cursor;
+      const hideAt = showAt + revealMs;
+      timers.push(setTimeout(() => setHintSpot(spot.id), showAt));
+      timers.push(setTimeout(() => setHintSpot(null), hideAt));
+      cursor = hideAt + gapMs;
+    }
+
+    return () => timers.forEach(clearTimeout);
+  }, [reduceMotion, hotspots]);
 
   useEffect(() => {
     Animated.timing(hintAnim, {
@@ -863,22 +877,12 @@ export function UserRoomScreen({
         </View>
       )}
 
-      {/* Room quote sticky note */}
-      {userRoom.roomQuote.length > 0 && (() => {
-        const qp = QUOTE_POSITIONS[userRoom.baseRoomId];
-        return (
-          <Animated.View
-            pointerEvents="none"
-            style={[
-              s.stickyNote,
-              { top: qp.top, bottom: qp.bottom, left: qp.left, right: qp.right },
-              { opacity: fadeAnim, transform: [{ rotate: qp.rotation }] },
-            ]}
-          >
-            <Text style={s.stickyNoteText}>{userRoom.roomQuote}</Text>
-          </Animated.View>
-        );
-      })()}
+      {/* The room art IS the screen. This note lives on its wall and never catches hotspot taps. */}
+      <RoomWallScrapbook
+        character={userRoom.baseRoomId}
+        phase={roomPhase}
+        customMessage={userRoom.roomQuote}
+      />
 
       {/* ── LAYER 2: Hotspots ─────────────────────────────────────────── */}
       <Animated.View style={[StyleSheet.absoluteFill, { opacity: fadeAnim }]}>
@@ -1162,26 +1166,7 @@ const s = StyleSheet.create({
 
   bottomSlot: { position: 'absolute', bottom: 0, left: 0, right: 0 },
 
-  stickyNote: {
-    position: 'absolute',
-    backgroundColor: 'rgba(253,247,236,0.93)',
-    borderRadius: 4,
-    padding: 10,
-    maxWidth: 140,
-    zIndex: 7,
-    shadowColor: '#000',
-    shadowOpacity: 0.15,
-    shadowRadius: 6,
-    shadowOffset: { width: 1, height: 2 },
-    elevation: 4,
-  },
-  stickyNoteText: {
-    color: '#3b0764',
-    fontSize: 11,
-    fontWeight: '600',
-    lineHeight: 16,
-    fontStyle: 'italic',
-  },
+
 });
 
 // ─── VibeLab styles ───────────────────────────────────────────────────────────
@@ -1262,6 +1247,7 @@ const vl = StyleSheet.create({
     alignItems: 'center', paddingBottom: 10,
   },
   companionAvatar: { width: 100, height: 120 },
+  canonCompanionPortrait: { borderRadius: 7, borderWidth: 3, borderColor: '#F4E4D1', backgroundColor: '#240D37' },
 
   // ── Decor tab ────────────────────────────────────────────────────────────────
 

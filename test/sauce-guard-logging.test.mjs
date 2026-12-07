@@ -110,3 +110,56 @@ test('rejects structured console object dumps and computed dynamic log calls', (
     assert.equal(auditAddedDiff(diff, { [file]: source }).length, 0, source);
   }
 });
+
+test('runtime UI error paths emit fixed event codes without raw private details', () => {
+  for (const [file, expected, leaked] of [
+    ['app/index.tsx', 'FRONT_DOOR_FOUNDER_LOOKUP_FAILED', /console\.warn\('Founder-status lookup failed during front-door routing',\s*error\)/],
+    ['app/(teen)/calm/breathe.tsx', 'BREATHE_REMINDER_SCHEDULE_FAILED', /console\.warn\('Failed to schedule breathing reminder',\s*error\)/],
+    ['components/SafeAsset.tsx', 'BIP_ASSET_LOAD_FAILED', /console\.warn\(`\[SafeAsset\]/],
+  ]) {
+    const source = read(file);
+    assert.ok(source.includes(`console.warn('${expected}')`), `${file}: fixed event`);
+    assert.doesNotMatch(source, leaked, `${file}: no raw source details in log`);
+  }
+});
+
+test('email routing operational events use fixed stdout codes without deployment identifiers', () => {
+  const source = read('scripts/reconcile-cloudflare-email-routing.mjs');
+  for (const event of ['ROUTE_CREATED', 'ROUTE_OK', 'ROUTE_REPAIRED', 'EMAIL_ROUTING_DNS_OK', 'EMAIL_ROUTING_DNS_ENABLED', 'EMAIL_ROUTING_RECONCILED']) {
+    assert.match(source, new RegExp("process\\.stdout\\.write\\(\\s*'" + event + "'\\s*\\)"));
+  }
+  assert.doesNotMatch(source, /ROUTE_(?:CREATED|OK|REPAIRED)[^'\n]*\$\{/);
+  assert.doesNotMatch(source, /EMAIL_ROUTING_RECONCILED[^'\n]*\$\{/);
+});
+
+test('safety scan logs fixed event codes without alert severity or provider details', () => {
+  const source = read('supabase/functions/safety-scan/index.ts');
+  assert.match(source, /console\.log\('SAFETY_SCAN_PARENT_NOTIFY_QUEUED'\)/);
+  assert.match(source, /console\.error\('SAFETY_SCAN_ALERT_INSERT_FAILED'\)/);
+  assert.doesNotMatch(source, /console\.log\(\`\[safety-scan\][^\`]*\$\{severity\}/);
+  assert.doesNotMatch(source, /console\.error\('\[safety-scan\] public-source alert insert failed'\)/);
+});
+
+test('production schema witness emits fixed event codes, keeping proof data out of CI logs', () => {
+  const file = 'scripts/verify-supabase-production-schema.mjs';
+  const source = read(file);
+  const lines = source.split('\n');
+  const fullSourceDiff = '+++ b/' + file + '\n@@ -0,0 +1,' + lines.length + ' @@\n'
+    + lines.map(line => '+' + line).join('\n');
+  assert.deepEqual(auditAddedDiff(fullSourceDiff, { [file]: source }), []);
+  assert.match(source, /console\.log\('SUPABASE_PRODUCTION_SCHEMA_VERIFY_PASSED'\)/);
+  assert.match(source, /console\.error\('SUPABASE_PRODUCTION_SCHEMA_VERIFY_FAILED'\)/);
+});
+
+
+test('environment validation emits only fixed event codes without exposing configuration details', () => {
+  const file = 'src/utils/env.ts';
+  const source = read(file);
+  const lines = source.split('\n');
+  const diff = '+++ b/' + file + '\n@@ -0,0 +1,' + lines.length + ' @@\n' + lines.map(line => '+' + line).join('\n');
+  assert.deepEqual(auditAddedDiff(diff, { [file]: source }), []);
+  for (const event of ["BIP_ENV_SUPABASE_URL_MISSING","BIP_ENV_SUPABASE_KEY_MISSING","BIP_ENV_BACKEND_URL_MISSING","BIP_ENV_SERVER_SECRET_PRESENT","BIP_ENV_CONFIGURED"]) {
+    assert.ok(source.includes("'" + event + "'"));
+  }
+  assert.match(source, /if \(runtimeEnv\[key\]\)/);
+});
