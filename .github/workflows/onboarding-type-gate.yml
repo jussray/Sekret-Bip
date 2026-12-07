@@ -28,6 +28,8 @@ on:
       - src/features/bridgeLearning/teachingPolicy.ts
       - src/features/control-room/WorkerPanel.tsx
       - worker/health.ts
+      - worker/audit/**
+      - test/openai-audit-contract.test.mjs
       - prototypes/teen-welcome/app.js
       - prototypes/welcome-web/app.js
       - docs/archive/code-snapshots/**
