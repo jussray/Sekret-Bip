@@ -69,3 +69,26 @@ test('leaving the screen during recorder preparation never starts capture', asyn
   assert.equal(await startBipRecording(recorder, () => false), false);
   assert.equal(modes.at(-1).allowsRecording, false);
 });
+
+test('recording startup failures and denied permission show safe feedback without beginning capture', async () => {
+  const screen = read('screens/VoiceBipScreen.tsx');
+  const source = screen.slice(screen.indexOf('  const startRecording = async () => {'), screen.indexOf('  const stopRecording = async () => {'));
+  for (const [granted, failure, expected] of [
+    [true, true, 'Could not start recording. Please try again.'],
+    [false, false, 'Microphone permission is needed to record.'],
+  ]) {
+    const errors = [], active = [];
+    const startingRef = {current: false};
+    const start = runInNewContext(source + '\nstartRecording;', {
+      mountedRef: {current: true}, startingRef, recordingRef: {current: null},
+      setIsRecordingStarting() {}, setRecordingStartError(value) { errors.push(value); },
+      requestRecordingPermissionsAsync: async () => ({granted}),
+      startBipRecording: async () => { if (failure) throw Error('private provider output'); return false; },
+      recorder: {}, setIsRecording(value) { active.push(value); },
+    });
+    await start();
+    assert.equal(errors.at(-1), expected);
+    assert.equal(active.length, 0);
+    assert.equal(startingRef.current, false);
+  }
+});
