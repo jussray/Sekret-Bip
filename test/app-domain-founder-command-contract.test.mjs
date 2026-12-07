@@ -7,80 +7,107 @@ const workflow = fs.readFileSync(
   'utf8',
 );
 
-test('app-domain founder command is bound to active launch gate 925 and founder authority', () => {
-  assert.match(workflow, /issue_comment:/);
-  assert.match(workflow, /github\.event\.issue\.number == 925/);
-  assert.doesNotMatch(workflow, /github\.event\.issue\.number == 825/);
-  assert.match(workflow, /github\.event\.comment\.user\.login == 'jussray'/);
-  assert.match(workflow, /startsWith\(github\.event\.comment\.body, '\/reconcile-app-domain '\)/);
-  assert.match(workflow, /Expected exactly: \/reconcile-app-domain <40-char-main-sha> <approval-reference>/);
-  assert.match(workflow, /re\.fullmatch\(r'\[0-9a-f\]\{40\}', sha\)/);
-});
+const dispatchJob = workflow.slice(workflow.indexOf('  dispatch:\n'));
 
-/**
- * The file now carries two founder-command bridges. Scope each credential
- * assertion to its own job so a second bridge cannot quietly relax the first
- * one's guarantees, and so adding a third does not simply delete a check.
- */
-const JOBS = (() => {
-  const lines = workflow.split('\n');
-  const jobsAt = lines.indexOf('jobs:');
-  assert.notEqual(jobsAt, -1, 'workflow must declare jobs');
-
-  const found = new Map();
-  let current = null;
-
-  for (const line of lines.slice(jobsAt + 1)) {
-    const header = /^ {2}([a-z][\w-]*):\s*$/.exec(line);
-    if (header) {
-      current = header[1];
-      found.set(current, []);
-      continue;
-    }
-    if (current) found.get(current).push(line);
-  }
-
-  return new Map([...found].map(([name, body]) => [name, body.join('\n')]));
-})();
-
-function job(name) {
-  const body = JOBS.get(name);
-  assert.ok(body, `job ${name} must exist`);
-  return body;
+function stepBlock(name) {
+  const marker = `- name: ${name}\n`;
+  const start = workflow.indexOf(marker);
+  assert.notEqual(start, -1, `missing founder command step: ${name}`);
+  const next = workflow.indexOf('\n      - name:', start + marker.length);
+  return workflow.slice(start, next === -1 ? workflow.length : next);
 }
 
-test('bridge verifies exact current main before dispatching the existing bounded reconcile', () => {
-  const dispatch = job('dispatch');
-
-  assert.match(dispatch, /\/git\/ref\/heads\/main/);
-  assert.match(dispatch, /test "\$CURRENT_MAIN_SHA" = "\$EXPECTED_HEAD_SHA"/);
-  assert.match(dispatch, /reconcile-cloudflare-app-domain\.yml\/dispatches/);
-  assert.match(dispatch, /"apply":true/);
-
-  // The bridge dispatches an existing bounded workflow. It must never hold
-  // deploy credentials or reach another system itself.
-  assert.doesNotMatch(dispatch, /wrangler deploy/);
-  assert.doesNotMatch(dispatch, /CLOUDFLARE_API_TOKEN/);
-  assert.doesNotMatch(dispatch, /CLOUDFLARE_ACCOUNT_ID/);
-  assert.doesNotMatch(dispatch, /SUPABASE_ACCESS_TOKEN|SUPABASE_DB_PASSWORD|SUPABASE_SERVICE_ROLE/);
-  assert.doesNotMatch(dispatch, /supabase db push|supabase migration|psql /);
-
-  // The bridge states its own boundary in the run summary; keep it stating it.
-  assert.match(dispatch, /Supabase\/database mutation in bridge: none/);
+test('founder command workflow always executes one routing job instead of producing zero-step skipped jobs', () => {
+  assert.match(workflow, /issue_comment:/);
+  assert.match(dispatchJob, /name: Route bounded founder reconciliation command/);
+  assert.match(dispatchJob, /- name: Classify founder command/);
+  assert.match(dispatchJob, /FOUNDER_COMMAND_ROUTE=/);
+  assert.match(dispatchJob, /- name: Record ignored comment/);
+  assert.doesNotMatch(
+    dispatchJob.slice(0, dispatchJob.indexOf('    steps:')),
+    /\n\s+if:/u,
+    'the single router job must not be job-condition skipped on unrelated comments',
+  );
 });
 
-test('the Supabase history bridge holds no credentials and no mutation authority of its own', () => {
-  const dispatch = job('dispatch-supabase-history');
+test('router recognizes commands only on launch gate 925 from founder jussray', () => {
+  const route = stepBlock('Classify founder command');
+  assert.match(route, /issue == '925'/);
+  assert.match(route, /author == 'jussray'/);
+  assert.match(route, /body\.startswith\('\/reconcile-app-domain '\)/);
+  assert.match(route, /body\.startswith\('\/reconcile-supabase-history '\)/);
+  assert.match(route, /body\.startswith\('\/verify-production '\)/);
+  assert.match(route, /body\.startswith\('\/apply-supabase-migrations '\)/);
+  assert.match(route, /command = 'none'/);
+});
 
-  assert.match(dispatch, /github\.event\.issue\.number == 925/);
-  assert.match(dispatch, /github\.event\.comment\.user\.login == 'jussray'/);
-  assert.match(dispatch, /re\.fullmatch\(r'\[0-9a-f\]\{40\}', sha\)/);
-  assert.match(dispatch, /test "\$CURRENT_MAIN_SHA" = "\$EXPECTED_HEAD_SHA"/);
-  assert.match(dispatch, /reconcile-supabase-production-history\.yml\/dispatches/);
+test('app-domain command binds exact approved main into only its existing bounded reconcile', () => {
+  const parse = stepBlock('Parse app-domain founder command');
+  const verify = stepBlock('Verify app-domain SHA is current main');
+  const dispatch = stepBlock('Dispatch existing bounded app-domain reconcile');
 
-  assert.doesNotMatch(dispatch, /SUPABASE_ACCESS_TOKEN/);
-  assert.doesNotMatch(dispatch, /SUPABASE_DB_PASSWORD/);
-  assert.doesNotMatch(dispatch, /SUPABASE_SERVICE_ROLE/);
-  assert.doesNotMatch(dispatch, /supabase db push|supabase migration|psql /);
+  assert.match(parse, /steps\.route\.outputs\.command == 'app-domain'/);
+  assert.match(parse, /Expected exactly: \/reconcile-app-domain <40-char-main-sha> <approval-reference>/);
+  assert.match(parse, /re\.fullmatch\(r'\[0-9a-f\]\{40\}', sha\)/);
+  assert.match(verify, /\/git\/ref\/heads\/main/);
+  assert.match(verify, /test "\$CURRENT_MAIN_SHA" = "\$EXPECTED_HEAD_SHA"/);
+  assert.match(dispatch, /reconcile-cloudflare-app-domain\.yml\/dispatches/);
+  assert.match(dispatch, /EXPECTED_HEAD_SHA: \$\{\{ steps\.app-domain-command\.outputs\.expected_head_sha \}\}/);
+  assert.match(dispatch, /target_sha:\$sha/);
+  assert.match(dispatch, /apply:true/);
+  assert.doesNotMatch(dispatch, /wrangler deploy/);
   assert.doesNotMatch(dispatch, /CLOUDFLARE_API_TOKEN/);
+  assert.doesNotMatch(dispatch, /SUPABASE_ACCESS_TOKEN/);
+  assert.doesNotMatch(dispatch, /reconcile-supabase-production-history/);
+});
+
+test('Supabase history command remains founder-bound and separate from app-domain mutation authority', () => {
+  const parse = stepBlock('Parse Supabase history founder command');
+  const verify = stepBlock('Verify Supabase history SHA is current main');
+  const dispatch = stepBlock('Dispatch exact six-receipt Supabase history reconciliation');
+
+  assert.match(parse, /steps\.route\.outputs\.command == 'supabase-history'/);
+  assert.match(parse, /Expected exactly: \/reconcile-supabase-history <40-char-main-sha> <approval-reference>/);
+  assert.match(parse, /re\.fullmatch\(r'\[0-9a-f\]\{40\}', sha\)/);
+  assert.match(verify, /test "\$CURRENT_MAIN_SHA" = "\$EXPECTED_HEAD_SHA"/);
+  assert.match(dispatch, /reconcile-supabase-production-history\.yml\/dispatches/);
+  assert.match(dispatch, /target_sha: \$sha/);
+  assert.match(dispatch, /RECONCILE SIX SECURITY RECEIPT ALIASES/);
+  assert.doesNotMatch(dispatch, /SUPABASE_ACCESS_TOKEN/);
+  assert.doesNotMatch(dispatch, /CLOUDFLARE_API_TOKEN/);
+});
+
+test('production verification command can force the real exact-current-main proof path without provider mutation authority in the bridge', () => {
+  const parse = stepBlock('Parse production verification founder command');
+  const verify = stepBlock('Verify production target SHA is current main');
+  const dispatch = stepBlock('Dispatch exact-current-main production verification');
+
+  assert.match(parse, /steps\.route\.outputs\.command == 'production-verify'/);
+  assert.match(parse, /Expected exactly: \/verify-production <40-char-main-sha> <approval-reference>/);
+  assert.match(parse, /re\.fullmatch\(r'\[0-9a-f\]\{40\}', sha\)/);
+  assert.match(verify, /test "\$CURRENT_MAIN_SHA" = "\$EXPECTED_HEAD_SHA"/);
+  assert.match(dispatch, /deploy-cloudflare\.yml\/dispatches/);
+  assert.match(dispatch, /target_sha:\$sha/);
+  assert.doesNotMatch(dispatch, /CLOUDFLARE_API_TOKEN|SUPABASE_ACCESS_TOKEN|SUPABASE_DB_PASSWORD/);
+  assert.doesNotMatch(dispatch, /wrangler deploy|migration repair|db push/);
+});
+
+
+test('Supabase production migration command is founder-bound and delegates only to the existing version-preserving workflow', () => {
+  const parse = stepBlock('Parse Supabase production migration founder command');
+  const verify = stepBlock('Verify Supabase production apply SHA is current main');
+  const dispatch = stepBlock('Dispatch version-preserving Supabase production migration apply');
+
+  assert.match(parse, /steps\.route\.outputs\.command == 'supabase-production-apply'/);
+  assert.match(parse, /Expected exactly: \/apply-supabase-migrations <40-char-main-sha> <approval-reference>/);
+  assert.match(parse, /re\.fullmatch\(r'\[0-9a-f\]\{40\}', sha\)/);
+  assert.match(verify, /\/git\/ref\/heads\/main/);
+  assert.match(verify, /test "\$CURRENT_MAIN_SHA" = "\$EXPECTED_HEAD_SHA"/);
+  assert.match(dispatch, /deploy-supabase-migrations\.yml\/dispatches/);
+  assert.match(dispatch, /target_sha: \$sha/);
+  assert.match(dispatch, /mode: "apply"/);
+  assert.match(dispatch, /confirm_project: "tbsevonvegdnlyjgplmm"/);
+  assert.match(dispatch, /apply_confirmation: "APPLY PRODUCTION MIGRATIONS"/);
+  assert.doesNotMatch(dispatch, /SUPABASE_ACCESS_TOKEN|SUPABASE_DB_PASSWORD/);
+  assert.doesNotMatch(dispatch, /execute_sql|apply_migration|supabase migration repair|supabase db push/i);
 });

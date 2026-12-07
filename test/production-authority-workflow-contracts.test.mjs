@@ -53,6 +53,25 @@ test('Production Gate obeys the exact-head supply-chain and scheduler boundary i
   assert.match(content, /test\/production-authority-workflow-contracts\.test\.mjs/);
 });
 
+test('GitHub merge membrane evaluates untrusted PRs only from trusted base source', () => {
+  const content = workflow('github-merge-membrane.yml');
+
+  assertPinnedNodeWorkflow(content);
+  assertCancelsSupersededRuns(content);
+  assertKnownWorkingProofRunner(content);
+  assert.match(content, /\n  pull_request_target:\n/);
+  assert.doesNotMatch(content, /\n  pull_request:\n/);
+  assert.match(content, /EXPECTED_HEAD_SHA: \$\{\{ github\.event\.pull_request\.head\.sha \}\}/);
+  assert.match(content, /TRUSTED_BASE_SHA: \$\{\{ github\.event\.pull_request\.base\.sha \}\}/);
+  assert.match(content, /ref: \$\{\{ env\.TRUSTED_BASE_SHA \}\}/);
+  assert.doesNotMatch(content, /ref: \$\{\{ env\.EXPECTED_HEAD_SHA \}\}/);
+  assert.match(content, /contents: read/);
+  assert.match(content, /checks: read/);
+  assert.match(content, /pull-requests: read/);
+  assert.doesNotMatch(content, /contents: write|pull-requests: write|actions: write/);
+  assert.match(content, /node scripts\/verify-github-merge-membrane\.mjs/);
+});
+
 test('Product Design proof uses a deterministic runner and cancels superseded UX evidence', () => {
   const content = workflow('product-design-playwright-proof.yml');
 
@@ -189,4 +208,41 @@ test('Pages deploy hook is manual-only, exact-current-main, and cannot masquerad
   assert.ok(exactMainGuard >= 0);
   assert.ok(hookSecret > exactMainGuard);
   assert.ok(hookCall > hookSecret);
+});
+
+test('runtime-contract-health has a founder-gated exact-main deploy path without changing JWT verification', () => {
+  const content = workflow('deploy-supabase-function.yml');
+  const choices = content.split('function_name:')[1]?.split('confirm_project:')[0] ?? '';
+  assert.ok(choices.includes('          - runtime-contract-health'));
+
+  const deployStep = content.slice(content.indexOf('- name: Deploy selected function'));
+  assert.ok(
+    deployStep.includes(
+      'if [ "${{ inputs.function_name }}" = "account-delete" ] || [ "${{ inputs.function_name }}" = "runtime-contract-health" ]; then',
+    ),
+    'the existing unauthenticated runtime health endpoint must retain --no-verify-jwt',
+  );
+  assert.match(deployStep, /--no-verify-jwt/);
+  assert.ok(content.includes('environment: production'));
+  assert.ok(content.includes('test "$EXPECTED_HEAD_SHA" = "$current_main"'));
+});
+
+test('the required PR deployability gate observes offline source contracts without production authority', () => {
+  const candidateGate = workflow('required-deploy-gate.yml');
+  const triggers = candidateGate.slice(0, candidateGate.indexOf('\npermissions:'));
+  assert.match(triggers, /pull_request:\s*\n\s*branches:\s*\n\s*- main/);
+  assert.doesNotMatch(triggers, /\bpaths(?:-ignore)?:|pull_request_target:/);
+  assert.doesNotMatch(candidateGate, /\benvironment:|\bsecrets\.|:\s*write\b/);
+  const block = candidateGate.match(/- name: Verify release source contracts without provider credentials\n([\s\S]+?)(?=\n      - name:)/)?.[1];
+  assert.ok(block, 'the checks must run in the existing required deploy job');
+  for (const file of [
+    'cloudflare-access-coverage-audit', 'cloudflare-zone-access-coverage-audit',
+    'cloudflare-app-binding-authority-audit', 'cloudflare-branch-authority-workflow-contract',
+    'cloudflare-pages-branch-authority', 'deploy-cloudflare-workflow-contract',
+    'production-smoke-workflow-contract',
+  ]) assert.ok(block.includes(`test/${file}.test.mjs`), file);
+  assert.doesNotMatch(block, /\n\s*if:|continue-on-error:|authorize/i);
+  assert.match(candidateGate, /"productionMutation": false/);
+  assert.match(candidateGate, /"productionProviderReadback": false/);
+  assert.match(candidateGate, /"authority": "deployability-only"/);
 });

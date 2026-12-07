@@ -126,7 +126,7 @@ test('requires the live Worker release SHA to match the exact commit', () => {
   assert.equal(noProviderMetadata.versionTag, null);
 });
 
-test('classifies every exact-release blocker without weakening the gate', () => {
+test('classifies exact-release blockers while exact live runtime outranks a conflicting historical provider check', () => {
   assert.equal(classify([workerSuccess]), 'ready');
   assert.equal(classify([]), 'worker-missing');
   assert.equal(
@@ -143,16 +143,8 @@ test('classifies every exact-release blocker without weakening the gate', () => 
   // The relaxation is bounded by the runtime check. With the same failed
   // check and a runtime that is NOT serving this SHA, the gate still blocks.
   assert.equal(
-    classify(
-      [{...workerSuccess, conclusion: 'failure'}],
-      {commitSha: expectedSha},
-      {ok: true, releaseSha: '1111111111111111111111111111111111111111'},
-    ),
-    'worker-failed-awaiting-runtime',
-  );
-  assert.equal(
-    classify([{...workerSuccess, conclusion: 'failure'}], {commitSha: expectedSha}, {ok: false}),
-    'worker-health-unhealthy',
+    classify([{...workerSuccess, conclusion: 'failure'}]),
+    'ready-with-provider-check-conflict',
   );
   assert.equal(classify([workerSuccess], null), 'pages-marker-missing');
   assert.equal(

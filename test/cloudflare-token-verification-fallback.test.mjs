@@ -28,7 +28,7 @@ function canonicalPagesProject() {
   };
 }
 
-test('Worker authority verifier selects a syntactically valid credential by the real Workers read capability', async () => {
+test('Worker authority verifier selects an active credential by token verification and the real Workers read capability', async () => {
   const originalFetch = globalThis.fetch;
   const envKeys = ['CLOUDFLARE_ACCOUNT_ID','CLOUDFLARE_WORKERS_BUILDS_API_TOKEN','CLOUDFLARE_API_TOKEN','EVIDENCE_PATH','GITHUB_REF','GITHUB_SHA'];
   const originalEnv = Object.fromEntries(envKeys.map((key) => [key, process.env[key]]));
@@ -53,10 +53,7 @@ test('Worker authority verifier selects a syntactically valid credential by the 
     const auth = String(options.headers?.Authorization || '').replace(/^Bearer /, '');
     assert.equal(auth, token);
     const text = String(url);
-    // The verifier preflights every candidate token against /user/tokens/verify
-    // before it trusts a provider-capability probe with it (9f9481ab). A
-    // syntactically valid token must still pass that preflight to be selected.
-    if (text.endsWith('/user/tokens/verify')) {
+    if (text.includes('/user/tokens/verify')) {
       return { ok: true, status: 200, json: async () => ({ success: true, result: { status: 'active' } }) };
     }
     if (text.includes(`/accounts/${accountId}/workers/scripts`)) {
@@ -65,8 +62,6 @@ test('Worker authority verifier selects a syntactically valid credential by the 
     if (text.endsWith(`/builds/workers/${tags.bip}/triggers`)) {
       return { ok: true, status: 200, json: async () => ({ success: true, result: [{ trigger_uuid:'bip-trigger', branch_includes:['main'], branch_excludes:[], build_command:'', deploy_command:'npm run deploy:bip', deleted_on:null }] }) };
     }
-    // Builds are queried by the trigger tag, not the worker name -- Cloudflare's
-    // API takes the tag returned from the scripts listing here, not 'bip'.
     if (text.endsWith(`/builds/workers/${tags.bip}/builds?per_page=50`)) {
       return { ok: true, status: 200, json: async () => ({ success: true, result: [] }) };
     }
@@ -100,12 +95,13 @@ test('Worker authority verifier selects a syntactically valid credential by the 
     const receipt = JSON.parse(await readFile(evidencePath, 'utf8'));
     assert.equal(receipt.status, 'verified');
     assert.equal(receipt.credential.selectedSource, 'CLOUDFLARE_WORKERS_BUILDS_API_TOKEN');
-    // Attempt order: the token-verify-user preflight runs before the
-    // workers-scripts capability probe that actually selects the credential.
-    assert.equal(receipt.credential.attempts[0]?.probe, 'token-verify-user');
-    assert.equal(receipt.credential.attempts[0]?.result, 'accepted');
-    assert.equal(receipt.credential.attempts[1]?.probe, 'workers-scripts');
-    assert.equal(receipt.credential.attempts[1]?.result, 'accepted');
+    assert.deepEqual(
+      receipt.credential.attempts.map(({ probe, result }) => ({ probe, result })),
+      [
+        { probe: 'token-verify-user', result: 'accepted' },
+        { probe: 'workers-scripts', result: 'accepted' },
+      ],
+    );
     assert.equal(receipt.workersAuthorityVerified, true);
   } finally {
     await rm(tempDir, { recursive: true, force: true });

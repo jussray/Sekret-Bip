@@ -47,6 +47,20 @@ test('production exposes the exact expected Pages and Worker release commit', as
     worker: 'sekret-backend',
     releaseSha: expectedReleaseSha,
   });
+
+  
+  // Public disclosure is verified only after matching frontend and backend SHAs.
+  const disclosureResponse = await request.get('https://sekretbip.net/.well-known/security.txt', {
+    maxRedirects: 0,
+    headers: { 'cache-control': 'no-cache' },
+  });
+  expect(disclosureResponse.status()).toBe(200);
+  expect(disclosureResponse.headers()['content-type'] ?? '').toContain('text/plain');
+  const contents = await disclosureResponse.text();
+  expect(contents).toMatch(/^Contact: mailto:founder@jussco\.company$/m);
+  const expiration = contents.match(/^Expires: ([^\r\n]+)$/m);
+  expect(expiration).not.toBeNull();
+  expect(Date.parse(expiration![1])).toBeGreaterThan(Date.now());
 });
 
 test('production Teen front door renders and Enter reaches Teen onboarding', async ({ page }, testInfo) => {
@@ -75,7 +89,9 @@ test('production Bip Jr front door renders and Enter reaches parent onboarding',
 
   await expect(page.getByTestId('web-welcome-hero-bip-jr')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText('YOUR FAMILY. YOUR SPACE.', { exact: true })).toBeVisible();
-  await expect(page.getByText('Come on in.', { exact: true })).toBeVisible();
+  await expect(
+    page.getByText('A calm family space for younger kids, with a grown-up beside them.', { exact: true }),
+  ).toBeVisible();
   await expect(page.getByTestId('web-welcome-suhana')).toHaveCount(0);
   await expectNoHorizontalOverflow(page);
 
@@ -113,7 +129,7 @@ test('unauthenticated visitor cannot reach a protected parent route from a blank
 
   await page.goto('/approvals');
 
-  await expect(page.getByText('sign in to continue')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole('button', { name: 'Log in' })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole('button', { name: 'Log in' })).toBeVisible();
   await expect(page.getByText('To Review')).not.toBeVisible();
   await expect(page.getByText('Bridge')).toHaveCount(0);
@@ -168,8 +184,8 @@ test('signup recovers from an ambiguous Supabase timeout without creating a real
 
   await page.goto('/signup?side=teen');
   await expect(page.getByText('How old are you?')).toBeVisible({ timeout: 30_000 });
-  await page.getByRole('button', { name: /13\s*[–-]\s*15 Teen mode starts/i }).click();
-  await page.getByRole('button', { name: /Continue with teen setup/i }).click();
+  await page.getByRole('button', { name: /13\s*[–-]\s*15/i }).click();
+  await page.getByRole('button', { name: /Continue to sign up/i }).click();
   await page.getByPlaceholder('email').fill('playwright-signup-timeout@example.invalid');
   await page.getByPlaceholder('password (8+ characters)').fill('PlaywrightOnly-123!');
   await page.getByPlaceholder('confirm password').fill('PlaywrightOnly-123!');
