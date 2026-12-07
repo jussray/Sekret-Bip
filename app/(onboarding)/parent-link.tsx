@@ -15,37 +15,86 @@ import { router } from 'expo-router';
 import {
   PARENT_INVITE_CODE_LENGTH,
   normalizeParentInviteCode,
-  redeemInviteCode,
+  redeemInviteCodeResult,
 } from '@/utils/parentLink';
 import { useAppContext } from '@/context/AppContext';
+import {
+  createDevTestFamily,
+  isDevTestFamilyEnabled,
+} from '@/features/testing/devTestFamily';
+import { advanceStage } from '@/services/onboarding';
+import { getSupabase } from '@/utils/supabase';
 
 export default function ParentLinkOnboarding() {
   const { setUserSide } = useAppContext();
   const [code, setCode] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [needsCodeHelp, setNeedsCodeHelp] = useState(false);
+  const [pendingApproval, setPendingApproval] = useState(false);
+  const showFounderTools = isDevTestFamilyEnabled();
 
   const normalized = normalizeParentInviteCode(code);
   const ready = normalized.length === PARENT_INVITE_CODE_LENGTH && !loading;
 
   async function handleLink() {
-    if (!ready) return;
+    if (!ready) {
+      setError('Enter the full eight-character code from your teen.');
+      return;
+    }
+
     setLoading(true);
     setError('');
 
     try {
-      const teenId = await redeemInviteCode(normalized);
-      if (!teenId) {
-        setError('That code is invalid, expired, or already used. Ask your teen for a new one.');
+      const result = await redeemInviteCodeResult(normalized);
+      if (!result.ok) {
+        await AsyncStorage.removeItem('linked_teen_id');
+        setError(result.message);
         return;
       }
 
+      if (result.value.status !== 'pending') {
+        await AsyncStorage.removeItem('linked_teen_id');
+        setError('The secure server did not return a pending approval request.');
+        return;
+      }
       setUserSide('parent');
-      await AsyncStorage.multiSet([
-        ['parent_profile_done', 'true'],
-        ['linked_teen_id', teenId],
-      ]);
+      await AsyncStorage.removeItem('linked_teen_id');
+      setPendingApproval(true);
+    } catch {
+      await AsyncStorage.removeItem('linked_teen_id');
+      setError('Could not connect right now. Check your connection and try again.');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleLinkLater() {
+    if (loading) return;
+    setLoading(true);
+    setError('');
+    try {
+      setUserSide('parent');
+      await AsyncStorage.removeItem('linked_teen_id');
+      getSupabase()?.auth.getUser().then(({ data }) => {
+        if (data.user) advanceStage(data.user.id, 'parent_link_skipped').catch(() => null);
+      });
+      router.replace('/(auth)/guardian-verification');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleCreateTestFamily() {
+    setLoading(true);
+    setError('');
+    try {
+      await createDevTestFamily();
+      setUserSide('parent');
       router.replace('/(parent)/room');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not create the test family.');
     } finally {
       setLoading(false);
     }
@@ -66,7 +115,7 @@ export default function ParentLinkOnboarding() {
         <Text style={styles.kicker}>LINK YOUR TEEN</Text>
         <Text style={styles.title}>Enter their private code.</Text>
         <Text style={styles.body}>
-          Your teen creates an eight-character code from Limited Mode. Enter it here to connect your sides and finish verification.
+          Connect now with the eight-character code from your teen, or complete guardian verification first and link them afterward.
         </Text>
 
         <View style={styles.codeWrap}>
@@ -75,6 +124,8 @@ export default function ParentLinkOnboarding() {
             onChangeText={text => {
               setCode(text);
               setError('');
+              setNeedsCodeHelp(false);
+              setPendingApproval(false);
             }}
             placeholder="AB12CD34"
             placeholderTextColor="#355246"
@@ -84,13 +135,28 @@ export default function ParentLinkOnboarding() {
             returnKeyType="go"
             onSubmitEditing={handleLink}
             style={styles.codeInput}
+            accessibilityLabel="Teen private invite code"
           />
         </View>
 
         <Text style={styles.privacy}>
-          You will only see what your teen chooses to share. Their private journals, voice notes, and companion conversations stay private.
+          This code only establishes the trusted teen-parent connection. You will only see what your teen intentionally sends through Bridge. Teen age assurance is a separate explicit action.
         </Text>
 
+        {needsCodeHelp ? (
+          <View style={styles.helpCard}>
+            <Text style={styles.helpTitle}>Need a code?</Text>
+            <Text style={styles.helpBody}>
+              Ask your teen to open Parent Link and create a fresh eight-character code. Stay here and enter it when they share it with you.
+            </Text>
+          </View>
+        ) : null}
+
+        {pendingApproval ? (
+          <Text style={styles.privacy}>
+            Request sent. Your teen must approve it under Parent Link in Teen Settings before any sharing begins.
+          </Text>
+        ) : null}
         {error ? <Text style={styles.error}>{error}</Text> : null}
 
         <TouchableOpacity
@@ -99,15 +165,40 @@ export default function ParentLinkOnboarding() {
           activeOpacity={0.85}
           style={[styles.primary, !ready && styles.disabled]}
         >
-          {loading ? (
+          {loading && ready ? (
             <ActivityIndicator color="#062015" />
           ) : (
-            <Text style={styles.primaryText}>Approve and connect</Text>
+            <Text style={styles.primaryText}>Request teen approval</Text>
           )}
         </TouchableOpacity>
 
-        <TouchableOpacity onPress={() => router.replace('/(onboarding)/parent-welcome')} style={styles.help}>
+        {showFounderTools ? (
+          <View style={styles.devCard}>
+            <Text style={styles.devLabel}>FOUNDER TEST MODE</Text>
+            <Text style={styles.devBody}>Create a local simulated teen-parent pair so you can enter Parent Side without a real invite code.</Text>
+            <TouchableOpacity disabled={loading} onPress={handleCreateTestFamily} style={styles.devButton}>
+              <Text style={styles.devButtonText}>Create Test Family</Text>
+            </TouchableOpacity>
+          </View>
+        ) : null}
+
+        <TouchableOpacity
+          disabled={loading}
+          onPress={() => {
+            setNeedsCodeHelp(true);
+            setError('');
+          }}
+          style={styles.help}
+        >
           <Text style={styles.helpText}>I do not have a code yet</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity disabled={loading} onPress={handleLinkLater} style={styles.linkLater}>
+          {loading && !ready ? (
+            <ActivityIndicator color="#789082" />
+          ) : (
+            <Text style={styles.helpText}>Continue to guardian verification</Text>
+          )}
         </TouchableOpacity>
       </View>
     </KeyboardAvoidingView>
@@ -125,10 +216,19 @@ const styles = StyleSheet.create({
   codeWrap: { borderRadius: 22, borderWidth: 1.5, borderColor: '#a7f3d044', backgroundColor: '#ffffff08', paddingHorizontal: 20, marginBottom: 18 },
   codeInput: { height: 86, color: '#fff', fontSize: 30, fontWeight: '900', letterSpacing: 6, textAlign: 'center' },
   privacy: { color: '#789082', fontSize: 12, lineHeight: 18, marginBottom: 18 },
+  helpCard: { borderRadius: 18, borderWidth: 1, borderColor: '#a7f3d033', backgroundColor: '#a7f3d010', padding: 14, marginBottom: 14 },
+  helpTitle: { color: '#a7f3d0', fontSize: 13, fontWeight: '900', marginBottom: 6 },
+  helpBody: { color: '#8aaf9c', fontSize: 12, lineHeight: 18 },
   error: { color: '#fca5a5', fontSize: 13, lineHeight: 19, textAlign: 'center', marginBottom: 14 },
   primary: { height: 60, borderRadius: 20, backgroundColor: '#a7f3d0', alignItems: 'center', justifyContent: 'center' },
   disabled: { opacity: 0.35 },
   primaryText: { color: '#062015', fontSize: 16, fontWeight: '900' },
-  help: { alignItems: 'center', paddingVertical: 22 },
+  devCard: { marginTop: 16, borderRadius: 18, borderWidth: 1, borderColor: '#f59e0b55', backgroundColor: '#f59e0b12', padding: 16 },
+  devLabel: { color: '#fbbf24', fontSize: 10, fontWeight: '900', letterSpacing: 1.7, marginBottom: 6 },
+  devBody: { color: '#d7c9a1', fontSize: 12, lineHeight: 18, marginBottom: 12 },
+  devButton: { minHeight: 50, borderRadius: 15, backgroundColor: '#f59e0b', alignItems: 'center', justifyContent: 'center' },
+  devButtonText: { color: '#2b1700', fontSize: 14, fontWeight: '900' },
+  help: { alignItems: 'center', paddingTop: 20, paddingBottom: 8 },
+  linkLater: { alignItems: 'center', paddingVertical: 12 },
   helpText: { color: '#789082', fontSize: 13, fontWeight: '700' },
 });

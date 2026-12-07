@@ -1,23 +1,29 @@
 // =============================================================================
-// BIP VIBE SYSTEM — Figma Plugin  v1.0
-// Creates 6 × 390×844 mobile frames with all spec components
+// BIP VIBE SYSTEM — Figma Plugin  v1.2
+// Creates 6 × 390×844 vibe frames + 2 verification screens (Manual Review, Suspended)
+// Viewing style: dark night-first per src/constants/designTokens.ts BIP_COLORS
+// (night #120D1F · deepPlum #24112F · indigo #2B2E59 · paperBeige #E7D8C4 ·
+//  moonGold #D5B56B · cloudBlue #98B7D3 · softBerry #9E4D64). Each vibe shares the
+// dark room chrome and carries a distinct accent.
 // Install: Figma → Plugins → Development → Import plugin from manifest…
 //          Select figma/manifest.json, then Run
 // =============================================================================
 
+// Dark night-first chrome shared by every vibe (BIP_COLORS). Each vibe differs
+// only by accent so the six read as one system in the night room.
 const VIBES = {
-  raylene: { key:"raylene", label:"Raylene's Room",    bg:"#FFF8EE", card:"#FFF1E6", cardAlt:"#FFE8D6", accentA:"#FFB289", accentB:"#FFD166", accentC:"#F4A0C8", textHigh:"#2C1A0E", textMid:"#7A5030", textLow:"#B08060", glowColor:"#FFB289", glowR:48, isDark:false },
-  rylane:  { key:"rylane",  label:"Rylane After Dark", bg:"#EFF6FA", card:"#E4EFF6", cardAlt:"#D6E8F3", accentA:"#7EC8E3", accentB:"#A8E6CF", accentC:"#FFB289", textHigh:"#0E2433", textMid:"#3A6070", textLow:"#7AACBA", glowColor:"#7EC8E3", glowR:52, isDark:false },
-  cloud:   { key:"cloud",   label:"Cloud Drift",       bg:"#F3FEFA", card:"#E8FAF4", cardAlt:"#D8F5EC", accentA:"#A8E6CF", accentB:"#7EC8E3", accentC:"#FFD166", textHigh:"#0E2E22", textMid:"#3A6A52", textLow:"#7ABAA2", glowColor:"#A8E6CF", glowR:44, isDark:false },
-  night:   { key:"night",   label:"Night Comfort",     bg:"#1E1A2E", card:"#2A2440", cardAlt:"#332D50", accentA:"#FFD166", accentB:"#FFB289", accentC:"#A8E6CF", textHigh:"#FFF8EE", textMid:"#C4B49A", textLow:"#7A6A52", glowColor:"#FFD166", glowR:56, isDark:true  },
-  rain:    { key:"rain",    label:"Window Rain",       bg:"#EEF4F9", card:"#E4EEF6", cardAlt:"#D6E6F2", accentA:"#7EC8E3", accentB:"#FFB289", accentC:"#A8E6CF", textHigh:"#0E2030", textMid:"#3A5A6E", textLow:"#6A9AAE", glowColor:"#7EC8E3", glowR:40, isDark:false },
-  sunset:  { key:"sunset",  label:"Sunset Exhale",     bg:"#FFF4E6", card:"#FFE8CC", cardAlt:"#FFD9B3", accentA:"#FFD166", accentB:"#FFB289", accentC:"#E07A9F", textHigh:"#2C1A0E", textMid:"#7A4A20", textLow:"#B07840", glowColor:"#FFD166", glowR:60, isDark:false },
+  raylene: { key:"raylene", label:"Raylene's Room",    bg:"#120D1F", card:"#24112F", cardAlt:"#2B2E59", accentA:"#D5B56B", accentB:"#9E4D64", accentC:"#E7D8C4", textHigh:"#F7F2F8", textMid:"#B8AEC0", textLow:"#7D7288", glowColor:"#D5B56B", glowR:48, isDark:true },
+  rylane:  { key:"rylane",  label:"Rylane After Dark", bg:"#120D1F", card:"#24112F", cardAlt:"#2B2E59", accentA:"#98B7D3", accentB:"#E7D8C4", accentC:"#D5B56B", textHigh:"#F7F2F8", textMid:"#B8AEC0", textLow:"#7D7288", glowColor:"#98B7D3", glowR:52, isDark:true },
+  cloud:   { key:"cloud",   label:"Cloud Drift",       bg:"#120D1F", card:"#24112F", cardAlt:"#2B2E59", accentA:"#E7D8C4", accentB:"#98B7D3", accentC:"#F7F2F8", textHigh:"#F7F2F8", textMid:"#B8AEC0", textLow:"#7D7288", glowColor:"#98B7D3", glowR:44, isDark:true },
+  night:   { key:"night",   label:"Night Comfort",     bg:"#120D1F", card:"#24112F", cardAlt:"#2B2E59", accentA:"#D5B56B", accentB:"#98B7D3", accentC:"#6A3D63", textHigh:"#F7F2F8", textMid:"#B8AEC0", textLow:"#7D7288", glowColor:"#D5B56B", glowR:56, isDark:true },
+  rain:    { key:"rain",    label:"Window Rain",       bg:"#120D1F", card:"#24112F", cardAlt:"#2B2E59", accentA:"#98B7D3", accentB:"#2B2E59", accentC:"#E7D8C4", textHigh:"#F7F2F8", textMid:"#B8AEC0", textLow:"#7D7288", glowColor:"#98B7D3", glowR:40, isDark:true },
+  sunset:  { key:"sunset",  label:"Sunset Exhale",     bg:"#120D1F", card:"#24112F", cardAlt:"#2B2E59", accentA:"#D5B56B", accentB:"#9E4D64", accentC:"#E7D8C4", textHigh:"#F7F2F8", textMid:"#B8AEC0", textLow:"#7D7288", glowColor:"#D5B56B", glowR:60, isDark:true },
 };
 
 const INV = {
-  privacy:  { bg:"#E8F5FA", border:"#7EC8E3", text:"#1A4A5C" },
-  verified: { bg:"#E8FAF4", text:"#0E2E22" },
-  parent:   { bg:"#FFFBE6", border:"#FFD166", text:"#2C1A0E" },
+  privacy:  { bg:"#1C2433", border:"#98B7D3", text:"#98B7D3" },
+  verified: { bg:"#241B2F", text:"#E7D8C4" },
+  parent:   { bg:"#2A2016", border:"#D5B56B", text:"#D5B56B" },
 };
 
 function h(hex) {
@@ -180,6 +186,72 @@ async function buildFrame(v, offsetX) {
   return mf;
 }
 
+// ── Verification terminal-state screens ──────────────────────────────────────
+// Dark-first ("/ Night") screens for the two states the route guard redirects to:
+// MANUAL_REVIEW → /(safety)/manual-review and SUSPENDED → /(auth)/suspended.
+// Frame names match FIGMA_FRAME_SPECS in src/constants/figmaFrames.ts.
+const SAFETY = { bg:"#2A1620", text:"#E7D8C4", border:"#9E4D64" };
+const VERIFY = [
+  {
+    frameName:"Bip / Safety / Manual Review / Night", stateKey:"MANUAL_REVIEW",
+    route:"/(safety)/manual-review", glyph:"🛟", chip:"Under review",
+    title:"We're taking a closer look",
+    body:"Your account is in a short safety review. You're safe here — comfort and support stay open the whole time.",
+    sections:["What is happening","What stays open","Estimated timing","Reach support"],
+    primary:"Talk to support", secondary:"Open Comfort",
+  },
+  {
+    frameName:"Bip / Auth / Suspended / Night", stateKey:"SUSPENDED",
+    route:"/(auth)/suspended", glyph:"⏸️", chip:"Suspended",
+    title:"Access is paused",
+    body:"This account is paused for now. You can open an appeal and a real person will review it with care.",
+    sections:["What this means","How to appeal","Support contact","Grounding footer"],
+    primary:"Open an appeal", secondary:"Contact support",
+  },
+];
+
+async function buildVerifyFrame(cfg, offsetX) {
+  const v=VIBES.night;
+  const mf=mkFrame(cfg.frameName,offsetX,0,390,844,v.bg);
+
+  const nb=mkFrame("Nav Bar",0,0,390,56,v.bg); nb.fills=solid(v.bg,0.94);
+  const logo=await mkText("bip",20,18,60,20,"Bold",v.accentA,"Logo"); nb.appendChild(logo);
+  const sk=await mkText(cfg.stateKey,0,20,220,12,"Medium",v.textLow,"State Key","RIGHT");
+  sk.x=390-sk.width-20; nb.appendChild(sk);
+  mf.appendChild(nb);
+
+  const art=mkRect("Status Art",20,96,350,150,v.card,1,20);
+  art.strokes=[{type:"SOLID",color:h(v.accentA),opacity:0.18}]; art.strokeWeight=1;
+  mf.appendChild(art);
+  const glyph=await mkText(cfg.glyph,0,148,390,56,"Regular",v.textHigh,"Glyph","CENTER");
+  mf.appendChild(glyph);
+
+  await badge(mf,cfg.chip,20,268,SAFETY.bg,SAFETY.text,SAFETY.border,"Status Chip");
+
+  const title=await mkText(cfg.title,20,314,350,24,"SemiBold",v.textHigh,"Title");
+  mf.appendChild(title);
+  const body=await mkText(cfg.body,20,352,350,15,"Regular",v.textMid,"Body");
+  mf.appendChild(body);
+
+  const cardH=24+cfg.sections.length*30;
+  const sc=mkFrame("Sections",20,430,350,cardH,v.card); sc.cornerRadius=16;
+  sc.strokes=[{type:"SOLID",color:h(v.textHigh),opacity:0.07}]; sc.strokeWeight=1;
+  let sy=14;
+  for(const s of cfg.sections){
+    const row=await mkText("•  "+s,16,sy,318,14,"Regular",v.textMid,"Section "+s);
+    sc.appendChild(row); sy+=30;
+  }
+  mf.appendChild(sc);
+
+  await button(mf,cfg.primary,672,v.accentA,v.bg,null,"Primary Button");
+  await button(mf,cfg.secondary,728,v.card,v.textHigh,v.accentA,"Secondary Button");
+  const rt=await mkText("route → "+cfg.route,0,792,390,11,"Regular",v.textLow,"Route","CENTER");
+  mf.appendChild(rt);
+
+  figma.currentPage.appendChild(mf);
+  return mf;
+}
+
 (async () => {
   try {
     const order=["raylene","rylane","cloud","night","rain","sunset"];
@@ -187,8 +259,11 @@ async function buildFrame(v, offsetX) {
     for(let i=0;i<order.length;i++){
       frames.push(await buildFrame(VIBES[order[i]],i*440));
     }
+    for(let i=0;i<VERIFY.length;i++){
+      frames.push(await buildVerifyFrame(VERIFY[i],(order.length+i)*440));
+    }
     figma.viewport.scrollAndZoomIntoView(frames);
-    figma.notify("✅ 6 Bip Vibe frames created!",{timeout:4000});
+    figma.notify("✅ 6 vibe + 2 verification frames created!",{timeout:4000});
   } catch(e) {
     figma.notify("❌ "+e.message,{timeout:8000,error:true});
     console.error(e);
