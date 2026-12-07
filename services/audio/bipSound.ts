@@ -39,45 +39,46 @@ export async function loadBipSound(uri: string) {
     async setPositionAsync(ms: number) { await player.seekTo(ms / 1000); },
   };
 
-  try {
-    const status = await new Promise<BipPlaybackStatus>((resolve, reject) => {
-      let settled = false;
-      let subscription: ReturnType<typeof player.addListener> | undefined;
-      const settle = (value?: BipPlaybackStatus) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timeout);
+  const waitForLoad = async () => {
+    let subscription: ReturnType<typeof player.addListener> | undefined;
+    try {
+      return await new Promise<BipPlaybackStatus>((resolve, reject) => {
+        let settled = false;
+        const settle = (value?: BipPlaybackStatus) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timeout);
+          if (value) resolve(value);
+          else reject(new Error('AUDIO_LOAD_FAILED'));
+        };
+        const observe = (value: AudioStatus) => {
+          const status = describe(value);
+          if (status.error) settle();
+          else if (status.isLoaded) settle(status);
+        };
+        const onLoadTimeout = () => settle();
+        const timeout = setTimeout(onLoadTimeout, 12_000);
         try {
-          subscription?.remove();
+          subscription = player.addListener('playbackStatusUpdate', observe);
+          if (!settled) observe(player.currentStatus);
         } catch {
-          // A native cleanup error must reject rather than strand the load.
-          reject(new Error('AUDIO_LOAD_FAILED'));
-          return;
+          // Reject through the same cleanup path as a playback error or timeout.
+          settle();
+          return undefined;
         }
-        if (value) resolve(value);
-        else reject(new Error('AUDIO_LOAD_FAILED'));
-      };
-      const observe = (value: AudioStatus) => {
-        const status = describe(value);
-        if (status.error) settle();
-        else if (status.isLoaded) settle(status);
-      };
-      const onLoadTimeout = () => settle();
-      const timeout = setTimeout(onLoadTimeout, 12_000);
-      try {
-        subscription = player.addListener('playbackStatusUpdate', observe);
-        if (settled) subscription.remove();
-        else observe(player.currentStatus);
-      } catch {
-        // Reject through the same cleanup path as a playback error or timeout.
-        settle();
-        return undefined;
-      }
-    });
+      });
+    } finally {
+      // Release even on early failure. Cleanup cannot strand the load promise.
+      subscription?.remove();
+    }
+  };
+
+  try {
+    const status = await waitForLoad();
     return { sound, status };
-  } catch (error) {
+  } catch {
     await sound.unloadAsync().catch(() => undefined);
-    throw error;
+    throw new Error('AUDIO_LOAD_FAILED');
   }
 }
 

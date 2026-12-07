@@ -51,14 +51,20 @@ test('failed playback releases resources and hides provider detail', async () =>
 });
 
 test('throwing load-listener cleanup still settles and releases the player', { timeout: 1000 }, async () => {
-  let releases = 0;
-  const { loadBipSound } = load('services/audio/bipSound.ts', { createAudioPlayer: () => ({
-    currentStatus: { isLoaded: true, currentTime: 0, duration: 2, didJustFinish: false },
-    addListener: () => ({ remove() { throw new Error('private native error'); } }),
-    remove() { releases++; },
-  }) });
-  await assert.rejects(loadBipSound('fixture://audio'), /^Error: AUDIO_LOAD_FAILED$/);
-  assert.equal(releases, 1);
+  for (const emitsDuringSubscription of [false, true]) {
+    let releases = 0;
+    const loaded = { isLoaded: true, currentTime: 0, duration: 2, didJustFinish: false };
+    const { loadBipSound } = load('services/audio/bipSound.ts', { createAudioPlayer: () => ({
+      currentStatus: loaded,
+      addListener(_event, observe) {
+        if (emitsDuringSubscription) observe(loaded);
+        return { remove() { throw new Error('private native error'); } };
+      },
+      remove() { releases++; },
+    }) });
+    await assert.rejects(loadBipSound('fixture://audio'), /^Error: AUDIO_LOAD_FAILED$/);
+    assert.equal(releases, 1);
+  }
 });
 
 test('recording keeps background disabled and resets audio mode after stop failure', async () => {
