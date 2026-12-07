@@ -15,7 +15,7 @@ import {
 } from '@/services/crewRelationshipRepository';
 import { syncCrewMember, deleteCrewMember } from '@/utils/sync';
 import { scheduleCrewReminder, cancelCrewReminder } from '@/utils/notifications';
-import type { SyncStatus } from '../components/SyncBadge';
+import { SyncBadge, type SyncStatus } from '../components/SyncBadge';
 
 interface Props {
   t: Record<string, any>;
