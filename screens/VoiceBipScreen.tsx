@@ -31,7 +31,10 @@ import {
 import { useVoiceCompanion } from '../hooks/useVoiceCompanion';
 import { SyncBadge, type SyncStatus } from '../components/SyncBadge';
 import type { VoiceNote } from '../types/bridge';
-import { Audio, Video, ResizeMode } from 'expo-av';
+import { requestRecordingPermissionsAsync, RecordingPresets, useAudioRecorder } from 'expo-audio';
+import { startBipRecording, stopBipRecording } from '../services/audio/bipRecording';
+import { loadBipSound, type BipSound } from '../services/audio/bipSound';
+import { BipVideo } from '../components/video/BipVideo';
 import * as ImagePicker from 'expo-image-picker';
 import { uploadVideoToSupabase } from '../services/video/videoUpload';
 import { getSupabase } from '@/utils/supabase';
@@ -133,6 +136,7 @@ export function VoiceBipScreen({
   const [voicePromptIdx,   setVoicePromptIdx]    = useState(0);
   const [isRecording,      setIsRecording]       = useState(false);
   const [isRecordingStarting, setIsRecordingStarting] = useState(false);
+  const [recordingStartError, setRecordingStartError] = useState<string | null>(null);
   const [recorded,         setRecorded]          = useState(false);
   const [sekretReply,      setSekretReply]       = useState('');
   const [replyAudioUri,    setReplyAudioUri]     = useState('');
@@ -147,9 +151,12 @@ export function VoiceBipScreen({
   const [videoUploading,   setVideoUploading]    = useState(false);
   const [transcriptFailed, setTranscriptFailed]  = useState(false);
 
-  const recordingRef    = useRef<Audio.Recording | null>(null);
+  const recorder        = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+  const recordingRef    = useRef<typeof recorder | null>(null);
+  const startingRef     = useRef(false);
+  const mountedRef      = useRef(false);
   const stopRecordingRef = useRef<() => Promise<void>>(async () => {});
-  const replySoundRef   = useRef<Audio.Sound | null>(null);
+  const replySoundRef   = useRef<BipSound | null>(null);
   const replyPlaybackAttemptRef = useRef(0);
 
   // Animations
@@ -259,10 +266,30 @@ export function VoiceBipScreen({
   };
 
   const startRecording = async () => {
-    const { granted } = await Audio.requestPermissionsAsync();
-    if (!granted) return;
-
+    if (!mountedRef.current || startingRef.current || recordingRef.current) return;
+    startingRef.current = true;
     setIsRecordingStarting(true);
+    setRecordingStartError(null);
+    try {
+      const { granted } = await requestRecordingPermissionsAsync();
+      if (!mountedRef.current) return;
+      if (!granted) {
+        setRecordingStartError('Microphone permission is needed to record.');
+        return;
+      }
+      if (!(await startBipRecording(recorder, () => mountedRef.current))) return;
+      if (!mountedRef.current) {
+        await stopBipRecording(recorder).catch(() => null);
+        return;
+      }
+      recordingRef.current = recorder;
+    } catch {
+      if (mountedRef.current) setRecordingStartError('Could not start recording. Please try again.');
+      return;
+    } finally {
+      startingRef.current = false;
+      if (mountedRef.current) setIsRecordingStarting(false);
+    }
     setIsRecording(true);
     setRecorded(false);
     setSekretReply('');
@@ -318,11 +345,6 @@ export function VoiceBipScreen({
     timerRef.current = setInterval(() => {
       setRecordingTime(t => t + 1);
     }, 1000);
-
-    await Audio.setAudioModeAsync({ allowsRecordingIOS: true, playsInSilentModeIOS: true });
-    const { recording } = await Audio.Recording.createAsync(Audio.RecordingOptionsPresets.HIGH_QUALITY);
-    recordingRef.current = recording;
-    setIsRecordingStarting(false);
   };
 
   const stopRecording = async () => {
@@ -343,13 +365,8 @@ export function VoiceBipScreen({
     const recording = recordingRef.current;
     recordingRef.current = null;
     if (recording) {
-      try {
-        await recording.stopAndUnloadAsync();
-      } catch {
-        // Android E_AUDIO_NODATA: Stop tapped before any audio data was captured
-      }
-      await Audio.setAudioModeAsync({ allowsRecordingIOS: false });
-      const uri = recording.getURI();
+      // An incomplete recording must not be uploaded or transcribed.
+      const uri = await stopBipRecording(recording).catch(() => null);
       if (uri) {
         try {
           const fetchRes = await fetch(uri);
@@ -491,12 +508,14 @@ export function VoiceBipScreen({
   };
 
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
       pulseLoop.current?.stop();
       glowLoop.current?.stop();
       waveLoop.current?.stop();
       if (timerRef.current) clearInterval(timerRef.current);
-      recordingRef.current?.stopAndUnloadAsync().catch(() => null);
+      if (recordingRef.current) void stopBipRecording(recordingRef.current).catch(() => null);
       replySoundRef.current?.unloadAsync().catch(() => null);
       replySoundRef.current = null;
       replyPlaybackAttemptRef.current += 1;
@@ -557,7 +576,7 @@ export function VoiceBipScreen({
 
     let created;
     try {
-      created = await Audio.Sound.createAsync({ uri: replyAudioUri });
+      created = await loadBipSound(replyAudioUri);
     } catch {
       // A decode/load failure must leave the written reply available for retry.
       reportFailure();
@@ -796,6 +815,12 @@ export function VoiceBipScreen({
           )}
         </View>
 
+        {recordingStartError && !isRecording && (
+          <View style={[styles.floatCard, { borderColor: '#f59e0b88', backgroundColor: 'rgba(13,9,20,0.88)' }]}>
+            <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.recordingWarn}>{recordingStartError}</Text>
+          </View>
+        )}
+
         {/* ── Recording state ── */}
         {isRecording && (
           <View style={[styles.recordingCard, { borderColor: '#a855f7', backgroundColor: 'rgba(13,9,20,0.92)', shadowColor: '#a855f7' }]}>
@@ -928,12 +953,11 @@ export function VoiceBipScreen({
           <View style={styles.videoModalOverlay}>
             <TouchableOpacity style={StyleSheet.absoluteFill} onPress={() => setPlayingVideoUri(null)} />
             <View style={styles.videoModalCard}>
-              <Video
-                source={{ uri: playingVideoUri }}
+              <BipVideo
+                key={playingVideoUri}
+                uri={playingVideoUri}
                 style={styles.videoPlayer}
-                useNativeControls
-                resizeMode={ResizeMode.CONTAIN}
-                shouldPlay
+                presentation="playback"
               />
               <TouchableOpacity style={styles.videoCloseBtn} onPress={() => setPlayingVideoUri(null)}>
                 <Text style={styles.videoCloseBtnText}>✕ close</Text>
