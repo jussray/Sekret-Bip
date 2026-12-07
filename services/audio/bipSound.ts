@@ -62,7 +62,9 @@ export async function loadBipSound(uri: string) {
         if (settled) subscription.remove();
         else observe(player.currentStatus);
       } catch {
+        // Reject through the same cleanup path as a playback error or timeout.
         settle();
+        return undefined;
       }
     });
     return { sound, status };
