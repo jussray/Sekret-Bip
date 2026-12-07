@@ -77,7 +77,7 @@ export function validateEnv(): void {
       "[Se'kret Bip] ℹ️  EXPO_PUBLIC_BACKEND_URL is not set.\n" +
       "   Se'kret AI is running in fallback mode (pre-written replies).\n" +
       '   Set it to your Cloudflare Worker URL after `wrangler deploy` for live AI replies.\n' +
-      '   Example: EXPO_PUBLIC_BACKEND_URL=https://sekret-reply.<account>.workers.dev'
+      '   Example: EXPO_PUBLIC_BACKEND_URL=https://api.sekretbip.net'
     );
   }
 
@@ -88,7 +88,7 @@ export function validateEnv(): void {
     if (runtimeEnv[key]) {
       console.error(
         `[Se'kret Bip] 🚨 SECURITY: "${key}" is present in client environment.\n` +
-        '   This key must NEVER be in Expo, Vercel, or client code.\n' +
+        '   This key must NEVER be in Expo or client code.\n' +
         '   Remove it immediately and rotate the secret.'
       );
     }
