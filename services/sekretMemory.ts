@@ -237,8 +237,8 @@ export async function loadSekretMemory(): Promise<SekretMemory> {
       comfortUsage: mergeUnique(stored.comfortUsage, legacy.comfortUsage),
       recurringTopics: normalizeTopics([...stored.recurringTopics, ...legacy.recurringTopics]),
     };
-  } catch (error) {
-    console.warn('Unable to load Sekret memory', error);
+  } catch {
+    console.warn('SEKRET_MEMORY_LOAD_FAILED');
     return normalizeMemory(undefined);
   }
 }
@@ -247,8 +247,8 @@ export async function saveSekretMemory(memory: SekretMemory): Promise<boolean> {
   try {
     await AsyncStorage.setItem(SEKRET_MEMORY_STORAGE_KEY, JSON.stringify(normalizeMemory(memory)));
     return true;
-  } catch (error) {
-    console.warn('Unable to save Sekret memory', error);
+  } catch {
+    console.warn('SEKRET_MEMORY_SAVE_FAILED');
     return false;
   }
 }
@@ -379,4 +379,28 @@ export function summarizeSekretMemory(memory: SekretMemory): MemorySummary {
     recentGrowth,
     winningStreak,
   };
+}
+
+/**
+ * Bump the daily streak counter. Idempotent: calling multiple times on the
+ * same day is a no-op. Call this on any meaningful user activity.
+ */
+export async function bumpStreak(): Promise<void> {
+  try {
+    const mem = await loadSekretMemory();
+    const today     = new Date().toISOString().slice(0, 10);
+    const lastDate  = mem.streaks.lastUpdated?.slice(0, 10) ?? '';
+    if (lastDate === today) return;
+    const yesterday = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
+    const next      = lastDate === yesterday ? mem.streaks.current + 1 : 1;
+    const longest   = Math.max(mem.streaks.longest, next);
+    const now       = new Date().toISOString();
+    await saveSekretMemory({
+      ...mem,
+      streaks:     { current: next, longest, lastUpdated: now },
+      lastUpdated: now,
+    });
+  } catch {
+    // never surface — streak is a soft feature
+  }
 }

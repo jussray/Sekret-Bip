@@ -1,5 +1,5 @@
 // screens/GrowthScreen.tsx
-// Se'kret Bip — Growth (Rylane-led life skills hub)
+// Se'kret Bip — Growth (Sy-led life skills hub)
 //
 // Phase 2 build: separates pure "life skills" Growth from Bippin2 (which stays
 // as the Womanhood/Manhood content layer). Same voice and polish patterns as
@@ -19,13 +19,17 @@
 // to onMilestone() so progress can count toward streaks once Supabase lands.
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   Text, TouchableOpacity, ScrollView, View,
   ImageBackground, Animated, Easing, StyleSheet, Platform,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
+
+const GROWTH_COMPLETED_KEY = 'bip_growth_completed';
 import { getRoomBg, TimeOfDay } from '../constants/theme';
 import { glowForMood as glowFor } from '../constants/moodGlow';
+import { getMoodEngine } from '../src/utils/moodEngine';
 
 // ── Glow palette ─────────────────────────────────────────────────────────────
 function timeOfDay(): TimeOfDay {
@@ -159,7 +163,7 @@ interface GrowthScreenProps {
   selectedSekret:  string;
   setScreen:       (s: string) => void;
   BottomNav:       React.ReactNode;
-  onMilestone?:    () => void;
+  onMilestone?:    (trackKey: string) => void;
   streakDays?:     number;
 }
 
@@ -169,17 +173,32 @@ export function GrowthScreen({
 
   const isRylane = selectedSekret === 'rylane';
   const charKey: 'raylene' | 'rylane' = isRylane ? 'rylane' : 'raylene';
-  const charName = isRylane ? 'Rylane' : 'Star';
+  const charName = isRylane ? 'Sy' : 'Suhana';
 
   const time     = useMemo(() => timeOfDay(), []);
   const bgSource = useMemo(() => getRoomBg(charKey, time), [charKey, time]);
   const glow     = useMemo(() => glowFor(mood), [mood]);
+  const growthGuidance = useMemo(() => getMoodEngine(mood), [mood]);
 
   const [openKey, setOpenKey] = useState<TrackKey | null>(null);
   const [completed, setCompleted] = useState<Record<TrackKey, boolean>>({
     focus: false, confidence: false, mindset: false,
     money: false, school: false, social: false, habits: false,
   });
+
+  useEffect(() => {
+    AsyncStorage.getItem(GROWTH_COMPLETED_KEY).then(raw => {
+      if (!raw) return;
+      try {
+        const keys = JSON.parse(raw) as TrackKey[];
+        setCompleted(prev => {
+          const next = { ...prev };
+          keys.forEach(k => { if (k in next) next[k] = true; });
+          return next;
+        });
+      } catch {}
+    });
+  }, []);
 
   // ── Animations ──────────────────────────────────────────────────────────
   const fadeHero   = useRef(new Animated.Value(0)).current;
@@ -217,8 +236,13 @@ export function GrowthScreen({
   const breathOpacity = breath.interpolate({ inputRange: [0, 1], outputRange: [0.82, 1   ] });
 
   const markComplete = (key: TrackKey) => {
-    setCompleted(prev => ({ ...prev, [key]: true }));
-    onMilestone?.();
+    setCompleted(prev => {
+      const next = { ...prev, [key]: true };
+      const done = (Object.keys(next) as TrackKey[]).filter(k => next[k]);
+      AsyncStorage.setItem(GROWTH_COMPLETED_KEY, JSON.stringify(done)).catch(() => {});
+      return next;
+    });
+    onMilestone?.(key);
   };
 
   const heroTitle = isRylane ? 'Growth 🪱' : 'Growth 🌱';
@@ -275,6 +299,22 @@ export function GrowthScreen({
             </View>
           </View>
         </Animated.View>
+
+        {/* Recovered mood guidance; no additional data collection or sharing. */}
+        <View style={[styles.cloudBubble, { borderColor: glow + '66', marginBottom: 18 }]}>
+          <Text style={styles.trackTitle}>Bippin2Grow · Current growth room</Text>
+          <Text style={styles.cloudText}>{growthGuidance.room}</Text>
+          <Text style={styles.trackTitle}>{growthGuidance.title}</Text>
+          <Text style={styles.cloudText}>{growthGuidance.message}</Text>
+          <Text style={styles.cloudText}>{growthGuidance.action}</Text>
+          <TouchableOpacity
+            accessibilityRole="button"
+            style={[styles.doneBtn, { backgroundColor: glow, marginTop: 12 }]}
+            onPress={() => setScreen('bippin2')}
+          >
+            <Text style={styles.doneBtnText}>Explore growing-up guides</Text>
+          </TouchableOpacity>
+        </View>
 
         {/* Streak */}
         <Animated.View style={{ opacity: fadeStreak, transform: [{ translateY: transStreak }] }}>
@@ -376,7 +416,7 @@ export function GrowthScreen({
 
 // ── Styles ───────────────────────────────────────────────────────────────────
 const styles = StyleSheet.create({
-  root:         { flex: 1 },
+  root:         { flex: 1, width: '100%', height: '100%' },
   container:    { padding: 20, paddingTop: Platform.OS === 'ios' ? 60 : 40, paddingBottom: 100, ...(Platform.OS === 'web' ? { maxWidth: 520, width: '100%', alignSelf: 'center' as const } : {}) },
 
   headerRow:    { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 },
