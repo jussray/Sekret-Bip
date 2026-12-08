@@ -83,3 +83,16 @@ test('skill entries with an extra field are not reviewed', t => {
   assert.deepEqual(result.reviewed, sarif);
   assert.equal(result.receipt.confirmed.length, 0);
 });
+
+test('only a regular lockfile can establish digest proof', t => {
+  const { root, sarif, source } = fixture(t);
+  const lockPath = join(root, 'skills-lock.json');
+  rmSync(lockPath);
+  mkdirSync(lockPath);
+  assert.deepEqual(reviewSkillDigests(root, sarif).reviewed, sarif);
+  rmSync(lockPath, { recursive: true });
+  const target = join(root, 'other-lock.json');
+  writeFileSync(target, source);
+  symlinkSync(target, lockPath);
+  assert.deepEqual(reviewSkillDigests(root, sarif).reviewed, sarif);
+});

@@ -145,11 +145,6 @@ export default function ParentCircleRoute() {
 
   return (
     <ParentCircleScreen
-      parentCirclePosts={parentCirclePosts}
-      parentCirclePostText={parentCirclePostText}
-      setParentCirclePostText={setParentCirclePostText}
-      saveParentCirclePost={saveParentCirclePost}
-      reactToParentPost={(id: string | number, type: string) => reactToParentPost(id, type)}
       parentCirclePosts={communityToLocal(posts)}
       reportablePostIds={new Set(posts.map(post => String(post.id)))}
       allowSeedPosts={false}
