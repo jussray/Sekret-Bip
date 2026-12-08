@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {REQUIRED_CLOUDFLARE_CHECKS} from './production-release-checks.mjs';
 
 export const RELEASE_OBSERVATION_MARKER = '<!-- sekret-production-release-observation -->';
 export const RELEASE_BLOCKER_MARKER = '<!-- sekret-production-release-blocker -->';
@@ -18,8 +19,8 @@ function assertObject(value, label) {
 
 export function validateReleaseEvidence(evidence, expectedSha) {
   const normalizedExpected = normalizeSha(expectedSha);
-  if (!normalizedExpected) {
-    throw new Error('Expected release SHA is required.');
+  if (!/^[0-9a-f]{40}$/.test(normalizedExpected)) {
+    throw new Error('Expected release SHA is required and must be a full commit SHA.');
   }
 
   const payload = assertObject(evidence, 'Release evidence');
@@ -27,7 +28,7 @@ export function validateReleaseEvidence(evidence, expectedSha) {
     throw new Error(`Release evidence version 5 is required; observed ${payload.version ?? 'missing'}.`);
   }
 
-  const observedSha = normalizeSha(payload.commitSha || payload.expectedSha);
+  const observedSha = normalizeSha(payload.commitSha);
   if (observedSha !== normalizedExpected) {
     throw new Error(
       `Release evidence SHA mismatch: expected ${normalizedExpected}, observed ${observedSha || 'missing'}.`,
@@ -39,7 +40,7 @@ export function validateReleaseEvidence(evidence, expectedSha) {
   }
 
   const pagesRelease = assertObject(payload.pagesRelease, 'Pages release evidence');
-  const pagesSha = normalizeSha(pagesRelease.commitSha || pagesRelease.expectedSha);
+  const pagesSha = normalizeSha(pagesRelease.commitSha);
   if (pagesRelease.complete !== true || pagesSha !== normalizedExpected) {
     throw new Error(
       `Pages release marker is not exact: expected ${normalizedExpected}, observed ${pagesSha || 'missing'}.`,
@@ -61,6 +62,10 @@ export function validateReleaseEvidence(evidence, expectedSha) {
   }
 
   const requiredChecks = assertObject(payload.requiredChecks, 'Required Cloudflare checks');
+  const missingChecks = REQUIRED_CLOUDFLARE_CHECKS.filter((name) => !Object.hasOwn(requiredChecks, name));
+  if (missingChecks.length > 0) {
+    throw new Error(`Required Cloudflare checks are missing: ${missingChecks.join(', ')}.`);
+  }
   const failedChecks = Object.entries(requiredChecks)
     .filter(([, check]) => check?.status !== 'completed' || check?.conclusion !== 'success')
     .map(([name]) => name);
@@ -192,7 +197,7 @@ ${stepLines}
 - Repository migration head: \`${safeValue(schema.expectedVersion, 'not observed')}\`
 - Live migration head: \`${safeValue(schema.liveMaxVersion, 'not observed')}\`
 - Witness verified: \`${schemaVerified}\`
-- Witness error: \`${safeValue(schema.error, 'none reported')}\`
+- Witness error: \`${safeValue(schema.error, 'none reported')}\`\n- Circle authenticated-only policies: \`${schema.circleAuthObserved === true ? String(schema.circleAuthCount ?? 'unknown') + '/' + String(schema.circleAuthExpected ?? 4) : 'not observed'}\`\n- PUBLIC-role policies: \`${schema.publicRoleObserved === true ? String(schema.publicRoleCount ?? 'unknown') + '/' + String(schema.publicRoleExpected ?? 0) : 'not observed'}\`
 
 ### Required Cloudflare checks
 ${workerLines}

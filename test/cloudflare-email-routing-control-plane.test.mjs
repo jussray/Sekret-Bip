@@ -7,6 +7,8 @@ import {
   buildWorkerRule,
   configFromEnv,
   findDuplicateSupportedRules,
+  main,
+  maskEmail,
 } from '../scripts/reconcile-cloudflare-email-routing.mjs';
 
 const REQUIRED_ALIASES = [
@@ -108,9 +110,9 @@ test('email routing workflow is manual, secrets-backed, token-type-aware, and re
 
   assert.match(reconciler, /\/user\/tokens\/verify/);
   assert.match(reconciler, /\/accounts\/\$\{config\.accountId\}\/tokens\/verify/);
-  assert.match(reconciler, /const verifier = path\.startsWith\('\/accounts\/'\) \? 'account' : 'user';/);
-  assert.match(reconciler, /CLOUDFLARE_API_TOKEN_ACTIVE verifier=\$\{verifier\}/);
-  assert.match(reconciler, /CLOUDFLARE_API_TOKEN_ACTIVE verifier=zone-access/);
+  assert.match(reconciler, /CLOUDFLARE_API_TOKEN_ACTIVE/);
+  assert.doesNotMatch(reconciler, /CLOUDFLARE_API_TOKEN_ACTIVE verifier=/);
+  assert.doesNotMatch(reconciler, /const verifier = path\.startsWith/);
   assert.match(reconciler, /CLOUDFLARE_API_TOKEN_INVALID_OR_UNSCOPED/);
   assert.match(reconciler, /\/zones\/\$\{config\.zoneId\}/);
   const verifyIndex = reconciler.indexOf('await verifyToken(config);');
@@ -122,6 +124,29 @@ test('email routing workflow is manual, secrets-backed, token-type-aware, and re
   assert.match(reconciler, /DUPLICATE_SUPPORTED_ROUTES/);
   assert.match(reconciler, /CATCH_ALL_ENABLED/);
   assert.match(reconciler, /cloudflare-email-routing-evidence\.json/);
-  assert.match(reconciler, /catchAllDesired:\s*'disabled'/);
+  assert.match(reconciler, /CLOUDFLARE_EMAIL_ROUTING_PLAN/);
+  assert.match(reconciler, /assertCatchAllSafe\(preCatchAll\)/);
+  assert.match(reconciler, /assertCatchAllSafe\(finalCatchAll\)/);
   assert.doesNotMatch(reconciler, /method:\s*['"]DELETE['"]/);
+});
+
+test('Cloudflare email routing emits only fixed plan status, never destination data', async () => {
+  assert.equal(maskEmail('private.founder@example.com'), 'p***@example.com');
+  assert.equal(maskEmail(''), '[redacted]');
+  assert.equal(maskEmail('not-an-email'), '[redacted]');
+
+  let output = '';
+  const originalWrite = process.stdout.write;
+  process.stdout.write = ((chunk) => {
+    output += String(chunk);
+    return true;
+  });
+  try {
+    await main([], { BIP_EMAIL_DESTINATION: 'private.founder@example.com' });
+  } finally {
+    process.stdout.write = originalWrite;
+  }
+  assert.equal(output, 'CLOUDFLARE_EMAIL_ROUTING_PLAN');
+  assert.equal(output.includes('private.founder@example.com'), false);
+  assert.equal(output.includes('p***@example.com'), false);
 });

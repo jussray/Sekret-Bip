@@ -4,6 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
+import { assertReadOnlySql } from './helpers/assert-read-only-sql.mjs';
+
 import {
   PRODUCTION_PGJWT_POLICY,
   buildReadOnlyQuery,
@@ -63,7 +65,7 @@ test('production witness reads pgjwt presence and exact version without mutation
   assert.match(query, /pgjwt_installed/i);
   assert.match(query, /pgjwt_version/i);
   assert.match(query, /extversion/i);
-  assert.doesNotMatch(query, /\b(insert|update|delete|alter|drop|create|grant|revoke)\b/i);
+  assertReadOnlySql(query);
 });
 
 test('intentional founder-approved pgjwt 0.2.0 state verifies green', async () => {
