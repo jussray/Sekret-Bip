@@ -1,4 +1,4 @@
-name = "bip-mail"
+name = "sekret-backend"
 main = "worker/voice-entry.ts"
 compatibility_date = "2026-06-13"
 compatibility_flags = ["nodejs_compat"]
