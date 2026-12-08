@@ -12,6 +12,7 @@ on:
           - account-request-cancel
           - account-delete
           - parent-link-revoke
+          - runtime-contract-health
       confirm_project:
         description: Type tbsevonvegdnlyjgplmm to confirm the target project
         required: true
@@ -72,6 +73,16 @@ jobs:
         run: |
           test -n "$SUPABASE_ACCESS_TOKEN" || { echo "Missing SUPABASE_ACCESS_TOKEN"; exit 1; }
 
+      - name: Set up Node for runtime health verification
+        if: inputs.function_name == 'runtime-contract-health'
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+
+      - name: Test runtime health deployment contract
+        if: inputs.function_name == 'runtime-contract-health'
+        run: node --test test/supabase-runtime-contract-health.test.mjs test/supabase-function-deployment-contract.test.mjs
+
       - name: Re-verify current main immediately before mutation
         shell: bash
         run: |
@@ -86,7 +97,7 @@ jobs:
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
         run: |
-          if [ "${{ inputs.function_name }}" = "account-delete" ]; then
+          if [ "${{ inputs.function_name }}" = "account-delete" ] || [ "${{ inputs.function_name }}" = "runtime-contract-health" ]; then
             supabase functions deploy "${{ inputs.function_name }}" \
               --project-ref tbsevonvegdnlyjgplmm \
               --no-verify-jwt
@@ -94,6 +105,23 @@ jobs:
             supabase functions deploy "${{ inputs.function_name }}" \
               --project-ref tbsevonvegdnlyjgplmm
           fi
+
+      - name: Verify deployed runtime health witness
+        id: runtime_witness
+        if: inputs.function_name == 'runtime-contract-health'
+        env:
+          SUPABASE_RUNTIME_HEALTH_URL: https://tbsevonvegdnlyjgplmm.supabase.co/functions/v1/runtime-contract-health
+          SUPABASE_RUNTIME_HEALTH_EVIDENCE_PATH: artifacts/supabase-runtime-contract-health.json
+        run: node scripts/verify-supabase-runtime-contract-health.mjs
+
+      - name: Retain runtime health verification evidence
+        if: ${{ always() && inputs.function_name == 'runtime-contract-health' && (steps.runtime_witness.outcome == 'success' || steps.runtime_witness.outcome == 'failure') }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: supabase-runtime-contract-health-${{ env.EXPECTED_HEAD_SHA }}
+          path: artifacts/supabase-runtime-contract-health.json
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Summary
         run: echo "Deployed ${{ inputs.function_name }} from exact main $EXPECTED_HEAD_SHA to tbsevonvegdnlyjgplmm."

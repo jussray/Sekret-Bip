@@ -104,11 +104,12 @@ export function routePatternMayMatchHost(pattern, hostname) {
   const normalized = normalizePattern(pattern);
   if (!normalized || !target) return false;
 
-  const escaped = normalized
+  // Match the hostname independently of path-specific routing.
+  const hostPattern = normalized.split('/', 1)[0];
+  const escaped = hostPattern
     .replace(/[.+?^${}()|[\]\\]/g, '\\$&')
     .replace(/\*/g, '.*');
-  const matcher = new RegExp(`^${escaped}$`);
-  return matcher.test(target) || matcher.test(`${target}/`) || matcher.test(`${target}/probe`);
+  return new RegExp(`^${escaped}$`).test(target);
 }
 
 export function classifyWorkerBindings(
