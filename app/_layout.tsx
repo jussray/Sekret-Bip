@@ -6,6 +6,7 @@ import { AppProvider, useAppContext } from '@/context/AppContext';
 import { VerificationProvider, useVerificationContext } from '@/context/VerificationContext';
 import { OnboardingProvider } from '@/context/OnboardingContext';
 import { installSekretBipGuardrailRuntime } from '@/config/visionGuardrails';
+import { isFounderPreviewEnabled } from '@/constants/founderPreview';
 import { decideRouteAccess } from '@/services/routeAccess';
 import { validateEnv } from '@/utils/env';
 import { getSupabase, isSupabaseConfigured } from '@/utils/supabase';
@@ -40,19 +41,15 @@ function RouteBoundary() {
     if (!sb) return;
 
     const { data: { subscription } } = sb.auth.onAuthStateChange((event, session) => {
-      if (session) return;
-      if (event === 'SIGNED_OUT') {
-        void (async () => {
-          try {
-            await clearPrivateAccountCache();
-            await clearProfileIdentityCache();
-          } finally {
-            router.replace('/(auth)/login');
-          }
-        })();
-        return;
-      }
-      router.replace('/(auth)/login');
+      if (session || event !== 'SIGNED_OUT') return;
+      void (async () => {
+        try {
+          await clearPrivateAccountCache();
+          await clearProfileIdentityCache();
+        } finally {
+          router.replace('/(auth)/login');
+        }
+      })();
     });
     return () => subscription.unsubscribe();
   }, []);
@@ -72,6 +69,12 @@ function RouteBoundary() {
       }
       return;
     }
+
+    // Founder Preview is a development-only route-inspection mode. It may
+    // bypass onboarding/verification routing after the normal auth boundary,
+    // but it never grants a Supabase session, relationship, RLS permission,
+    // or screen-level data capability.
+    if (isFounderPreviewEnabled()) return;
 
     const effectiveUserSide = getDevSplitViewSideOverride() ?? userSide;
     if (!effectiveUserSide) return;
