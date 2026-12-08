@@ -10,7 +10,7 @@ import {
   auditFailureTruth,
   scopeFailureTruthFindings,
 } from '../scripts/audit-failure-truth.mjs';
-import { auditBranchHygiene } from '../scripts/audit-branch-hygiene.mjs';
+import { auditBranchHygiene, isProhibitedBranchName } from '../scripts/audit-branch-hygiene.mjs';
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -332,4 +332,57 @@ test('CI-SKIP BIP05 deny broadened metadata, rollover, or always-on execution', 
     () => assertContinuityJobCondition(mutant, 'rollover', "github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'"),
     /Unsafe or missing job-level if/,
   );
+});
+
+
+test('branch hygiene distinguishes the documented Parent Circle V2 API from duplicate branch revisions', () => {
+  const cases = [
+  [
+    "fix/parent-circle-v2-rpc-cutover-9c7c91e",
+    false
+  ],
+  [
+    "fix/parent-circle-v2-rpc-cutover",
+    false
+  ],
+  [
+    "fix/reminder-v2",
+    true
+  ],
+  [
+    "fix/reminder-v2-new",
+    true
+  ],
+  [
+    "fix/parent-circle-v2-rpc-cutover-copy",
+    true
+  ],
+  [
+    "fix/parent-circle-v2-rpc-cutover-v3",
+    true
+  ],
+  [
+    "fix/parent-circle-v2-rpc-cutover-backup",
+    true
+  ],
+  [
+    "fix/parent-circle-v2-rpc-cutover-duplicate",
+    true
+  ],
+  [
+    "fix/parent-circle-v2-rpc-cutover-current-main",
+    true
+  ],
+  [
+    "fix/reminder",
+    false
+  ],
+  [
+    "fix/other-v2-rpc-cutover",
+    true
+  ]
+];
+  for (const [name, prohibited] of cases) {
+    assert.equal(isProhibitedBranchName(name), prohibited, name);
+  }
 });

@@ -16,9 +16,9 @@ PASS=0
 FAIL=0
 WARN=0
 
-pass() { echo -e "${GREEN}✓${NC} $1"; ((PASS++)); }
-fail() { echo -e "${RED}✗${NC} $1"; ((FAIL++)); }
-warn() { echo -e "${YELLOW}⚠${NC} $1"; ((WARN++)); }
+pass() { echo -e "${GREEN}✓${NC} $1"; ((++PASS)); }
+fail() { echo -e "${RED}✗${NC} $1"; ((++FAIL)); }
+warn() { echo -e "${YELLOW}⚠${NC} $1"; ((++WARN)); }
 header() { echo -e "\n${BLUE}▶ $1${NC}"; }
 
 echo -e "${BLUE}"
@@ -48,14 +48,15 @@ fi
 # ── Step 3: Live deployment health checks ────────────────────────────
 header "Step 3 — Live Deployment Health"
 
-WORKER_URL="https://sekret-backend.mcgill-raylene.workers.dev/health"
+# wrangler.toml sets workers_dev=false. Only the canonical custom domain is live.
 CUSTOM_URL="https://api.sekretbip.net/health"
-RELEASE_URL="https://sekretbip.net/release.json"
+RELEASE_URL="https://sekretbip.net/.well-known/sekret-release.json"
 
 check_url() {
   local url="$1" label="$2"
   local status
-  status=$(curl -s -o /dev/null -w "%{http_code}" --max-time 10 "$url" 2>/dev/null || echo "000")
+  status=$(curl -s -o /dev/null -w "%{http_code}" --max-time 10 "$url" 2>/dev/null || true)
+  status=${status:-000}
   if [ "$status" = "200" ]; then
     pass "$label → HTTP $status"
   elif [ "$status" = "000" ]; then
@@ -65,20 +66,21 @@ check_url() {
   fi
 }
 
-check_url "$WORKER_URL" "Worker health (.workers.dev)"
 check_url "$CUSTOM_URL" "Worker health (api.sekretbip.net)"
-check_url "$RELEASE_URL" "Pages release marker"
-
-# Verify commit SHA matches
-if command -v jq &>/dev/null; then
-  REMOTE_SHA=$(curl -s --max-time 10 "$RELEASE_URL" 2>/dev/null | jq -r '.commitSha // .commit // empty' 2>/dev/null || echo "")
-  LOCAL_SHA=$(git rev-parse HEAD 2>/dev/null || echo "")
-  if [ -n "$REMOTE_SHA" ] && [ "$REMOTE_SHA" = "$LOCAL_SHA" ]; then
-    pass "Deployed commit matches local HEAD ($REMOTE_SHA)"
-  elif [ -n "$REMOTE_SHA" ]; then
-    warn "Deployed commit ($REMOTE_SHA) differs from local HEAD ($LOCAL_SHA) — may be expected if CI is still running"
+# Fetch the canonical marker once; never use a legacy fallback.
+if ! marker=$(curl --fail --silent --max-time 10 "$RELEASE_URL" 2>/dev/null); then
+  fail "Canonical Pages release marker is unavailable"
+elif ! command -v jq &>/dev/null; then
+  warn "jq unavailable — cannot verify the deployed commit"
+else
+  REMOTE_SHA=$(printf '%s' "$marker" | jq -er '.commitSha | strings | select(test("^[a-f0-9]{40}$"))' 2>/dev/null || true)
+  LOCAL_SHA=$(git rev-parse HEAD 2>/dev/null || true)
+  if [[ -n "$REMOTE_SHA" && "$REMOTE_SHA" == "$LOCAL_SHA" ]]; then
+    pass "Canonical Pages marker matches local HEAD ($REMOTE_SHA)"
+  elif [[ -n "$REMOTE_SHA" && -n "$LOCAL_SHA" ]]; then
+    warn "Canonical Pages marker differs from local HEAD"
   else
-    warn "Could not read commit SHA from release.json — verify manually"
+    warn "Cannot verify an exact commit from the canonical Pages marker"
   fi
 fi
 
@@ -100,18 +102,7 @@ run_check "lint" "ESLint"
 if npm run test --silent 2>/dev/null; then
   pass "Unit tests"
 else
-  warn "Unit tests failed or not configured"
-fi
-
-# ── Step 5: Custom domain status ─────────────────────────────────────
-header "Step 5 — Custom Domain (api.sekretbip.net)"
-
-CUSTOM_STATUS=$(curl -s -o /dev/null -w "%{http_code}" --max-time 10 "https://api.sekretbip.net/health" 2>/dev/null || echo "000")
-if [ "$CUSTOM_STATUS" = "200" ]; then
-  pass "api.sekretbip.net is live and routing correctly"
-else
-  warn "api.sekretbip.net not yet live (HTTP $CUSTOM_STATUS) — add custom domain in CF Dashboard:"
-  warn "  Workers & Pages → sekret-backend → Settings → Triggers → Custom Domains → api.sekretbip.net"
+  fail "Unit tests failed or not configured — fix before demo"
 fi
 
 # ── Final Summary ─────────────────────────────────────────────────────
@@ -121,8 +112,8 @@ if [ "$FAIL" -gt 0 ]; then
   echo -e "${RED}✗ NOT demo-ready. Fix $FAIL failing check(s) above.${NC}"
   exit 1
 elif [ "$WARN" -gt 0 ]; then
-  echo -e "${YELLOW}⚠ Demo-ready with $WARN warning(s). Review before investor meeting.${NC}"
-  exit 0
+  echo -e "${YELLOW}⚠ NOT FULLY VERIFIED. Resolve $WARN warning(s) before claiming readiness.${NC}"
+  exit 2
 else
   echo -e "${GREEN}✓ DEMO READY. All checks passed.${NC}"
   exit 0
