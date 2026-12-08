@@ -1,5 +1,5 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
-import { lstatSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -47,8 +47,16 @@ function verifiedLines(root) {
   const lines = new Map();
   try {
     const path = join(root, LOCK);
-    if (!lstatSync(path).isFile()) return lines;
-    const source = readFileSync(path, 'utf8');
+    // Validate and read the same open file; never follow a lockfile symlink.
+    if (typeof constants.O_NOFOLLOW !== 'number' || typeof constants.O_NONBLOCK !== 'number') return lines;
+    const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    let source;
+    try {
+      if (!fstatSync(fd).isFile()) return lines;
+      source = readFileSync(fd, 'utf8');
+    } finally {
+      closeSync(fd);
+    }
     const lock = JSON.parse(source);
     if (lock.version !== 1 || !lock.skills || Object.keys(lock).length !== 2 || JSON.stringify(lock, null, 2) + '\n' !== source) return lines;
     const text = source.split('\n');
