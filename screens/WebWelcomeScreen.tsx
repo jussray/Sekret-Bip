@@ -1,6 +1,11 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
+  AccessibilityInfo,
+  Animated,
+  Easing,
   Image,
+  Linking,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -8,217 +13,1085 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
+import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import type { AccountSide } from '@/features/identity/accountProfile';
+import { FRONT_DOOR_THEME } from '@/constants/frontDoorTheme';
+import { FRONT_DOOR_MOTION } from '@/motion/frontDoorMotion';
+import { CANON_FAMILY_POSTER_IMAGE } from '../constants/companionVisualCanon';
+import { CanonCompanionShowcase } from '../components/companions/CanonCompanionShowcase';
 
-const TEEN_HERO = require('../assets/brand/sekret-bip-teen-family-v1.jpg');
 const BIP_JR_HERO = require('../assets/images/parent-space-splash.png');
+const TEEN_CUE_REST_OPACITY = 0.62;
+const GRID_POSITIONS = ['20%', '40%', '60%', '80%'] as const;
+
+export type WelcomeAudience = 'teen' | 'bip-jr';
 
 type WebWelcomeScreenProps = {
   onEnter: (side: AccountSide) => void;
   variant?: AccountSide;
+  audience?: WelcomeAudience;
+  showSignIn?: boolean;
+  allowAudienceSwitch?: boolean;
 };
 
-type ScreenName = 'home' | 'enter' | 'family' | 'moments' | 'more' | 'bip-jr';
-
-type NavItem = {
-  icon: string;
-  label: string;
-  screen: Exclude<ScreenName, 'bip-jr'>;
-  center?: boolean;
-};
-
-const navItems: readonly NavItem[] = [
-  { icon: '⌂', label: 'Home', screen: 'home' },
-  { icon: '♧', label: 'Family', screen: 'family' },
-  { icon: '♥', label: 'Enter', screen: 'enter', center: true },
-  { icon: '✦', label: 'Moments', screen: 'moments' },
-  { icon: '•••', label: 'More', screen: 'more' },
-];
-
-function getPreviewVariant(variant: AccountSide): AccountSide {
-  if (typeof window === 'undefined') return variant;
-  const override = new URLSearchParams(window.location.search).get('bipDevSide');
-  return override === 'teen' || override === 'parent' ? override : variant;
+export function welcomeAudienceForAccountSide(side: AccountSide): WelcomeAudience {
+  return side === 'parent' ? 'bip-jr' : 'teen';
 }
 
-function playWelcomeTone(): void {
-  if (typeof window === 'undefined') return;
-  const AudioContextCtor = window.AudioContext ?? (window as typeof window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-  if (!AudioContextCtor) return;
+export function accountSideForWelcomeAudience(audience: WelcomeAudience): AccountSide {
+  return audience === 'bip-jr' ? 'parent' : 'teen';
+}
 
-  const context = new AudioContextCtor();
-  const gain = context.createGain();
-  gain.gain.setValueAtTime(0.0001, context.currentTime);
-  gain.gain.exponentialRampToValueAtTime(0.08, context.currentTime + 0.03);
-  gain.gain.exponentialRampToValueAtTime(0.0001, context.currentTime + 0.75);
-  gain.connect(context.destination);
+function getPreviewAudience(defaultAudience: WelcomeAudience): WelcomeAudience {
+  if (Platform.OS !== 'web' || typeof window === 'undefined') return defaultAudience;
 
-  [523.25, 659.25, 783.99].forEach((frequency, index) => {
-    const oscillator = context.createOscillator();
-    oscillator.type = 'sine';
-    oscillator.frequency.value = frequency;
-    oscillator.connect(gain);
-    oscillator.start(context.currentTime + index * 0.1);
-    oscillator.stop(context.currentTime + 0.75);
+  const params = new URLSearchParams(window.location.search);
+  const audienceOverride = params.get('bipDevAudience');
+  if (audienceOverride === 'teen' || audienceOverride === 'bip-jr') {
+    return audienceOverride;
+  }
+
+  const legacySideOverride = params.get('bipDevSide');
+  if (legacySideOverride === 'teen' || legacySideOverride === 'parent') {
+    return welcomeAudienceForAccountSide(legacySideOverride);
+  }
+
+  return defaultAudience;
+}
+
+function getInitialReducedMotionPreference(): boolean | null {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return null;
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+export function WebWelcomeScreen({
+  onEnter,
+  variant = 'teen',
+  audience,
+  showSignIn = false,
+  allowAudienceSwitch = true,
+}: WebWelcomeScreenProps) {
+  const { width, height } = useWindowDimensions();
+  const [aboutOpen, setAboutOpen] = useState(false);
+  const [reduceMotion, setReduceMotion] = useState<boolean | null>(getInitialReducedMotionPreference);
+  const defaultAudience = audience ?? welcomeAudienceForAccountSide(variant);
+  const [activeAudience, setActiveAudience] = useState<WelcomeAudience>(() =>
+    getPreviewAudience(defaultAudience),
+  );
+  const [heroLoadedFor, setHeroLoadedFor] = useState<WelcomeAudience | null>(null);
+  const motionEnabled = reduceMotion === false;
+  const compact = width < 520;
+  const shortViewport = compact && height < 700;
+  const shellHeight = compact ? height : Math.min(height, 900);
+  const entrySide = accountSideForWelcomeAudience(activeAudience);
+  const isBipJr = activeAudience === 'bip-jr';
+  // All teen viewport sizes now share the same approved family composition.
+  const heroContract = isBipJr
+    ? FRONT_DOOR_THEME.heroSafeArea.bipJr
+    : FRONT_DOOR_THEME.heroSafeArea.teen;
+  const heroHeight = !isBipJr
+    ? compact
+      ? Math.min(300, Math.max(216, (width - 12) / 1.5))
+      : Math.min(620, (Math.min(width - 40, 1120) - 28) / 1.5)
+    : shortViewport
+      ? heroContract.shortHeight
+      : compact
+        ? heroContract.compactHeight
+        : heroContract.desktopHeight;
+  const worldPulse = useRef(new Animated.Value(0)).current;
+  const heroDrift = useRef(new Animated.Value(0)).current;
+  // A first paint at full opacity would flash before the reveal effect starts.
+  const firstFrameReveal = motionEnabled ? 0 : 1;
+  const audienceCopyReveal = useRef(new Animated.Value(firstFrameReveal)).current;
+  const audienceHeroReveal = useRef(new Animated.Value(firstFrameReveal)).current;
+  const audienceCuesReveal = useRef(new Animated.Value(firstFrameReveal)).current;
+
+  useEffect(() => {
+    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+      const query = window.matchMedia('(prefers-reduced-motion: reduce)');
+      const update = () => setReduceMotion(query.matches);
+      update();
+      query.addEventListener?.('change', update);
+      return () => query.removeEventListener?.('change', update);
+    }
+
+    let mounted = true;
+
+    AccessibilityInfo.isReduceMotionEnabled()
+      .then(value => {
+        if (mounted) setReduceMotion(value);
+      })
+      .catch(() => {
+        if (mounted) setReduceMotion(true);
+      });
+
+    const subscription = AccessibilityInfo.addEventListener?.(
+      'reduceMotionChanged',
+      setReduceMotion,
+    );
+
+    return () => {
+      mounted = false;
+      subscription?.remove?.();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!motionEnabled) {
+      worldPulse.stopAnimation();
+      heroDrift.stopAnimation();
+      worldPulse.setValue(FRONT_DOOR_MOTION.reducedPulseRestValue);
+      heroDrift.setValue(0);
+      return;
+    }
+
+    const pulseLoop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(worldPulse, {
+          toValue: 1,
+          duration: FRONT_DOOR_MOTION.pulseDurationMs,
+          easing: Easing.inOut(Easing.quad),
+          useNativeDriver: true,
+        }),
+        Animated.timing(worldPulse, {
+          toValue: 0,
+          duration: FRONT_DOOR_MOTION.pulseDurationMs,
+          easing: Easing.inOut(Easing.quad),
+          useNativeDriver: true,
+        }),
+      ]),
+    );
+    const driftLoop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(heroDrift, {
+          toValue: 1,
+          duration: FRONT_DOOR_MOTION.driftDurationMs,
+          easing: Easing.inOut(Easing.quad),
+          useNativeDriver: true,
+        }),
+        Animated.timing(heroDrift, {
+          toValue: 0,
+          duration: FRONT_DOOR_MOTION.driftDurationMs,
+          easing: Easing.inOut(Easing.quad),
+          useNativeDriver: true,
+        }),
+      ]),
+    );
+
+    pulseLoop.start();
+    driftLoop.start();
+
+    return () => {
+      pulseLoop.stop();
+      driftLoop.stop();
+    };
+  }, [heroDrift, motionEnabled, worldPulse]);
+
+  // Reset before the first paint of each audience (not in a passive effect).
+  // A slow image cannot be revealed until its current Image mount has finished loading.
+  // Characters remain in their approved composite art; never redraw or cover Cloud.
+  useLayoutEffect(() => {
+    const values = [audienceCopyReveal, audienceHeroReveal, audienceCuesReveal];
+    values.forEach(value => value.stopAnimation());
+
+    if (!motionEnabled) {
+      values.forEach(value => value.setValue(1));
+      return;
+    }
+
+    values.forEach(value => value.setValue(0));
+    const copyReveal = Animated.timing(audienceCopyReveal, {
+      toValue: 1,
+      duration: FRONT_DOOR_MOTION.audienceRevealDurationMs,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    });
+    copyReveal.start();
+    return () => copyReveal.stop();
+  }, [activeAudience, audienceCopyReveal, audienceHeroReveal, audienceCuesReveal, motionEnabled]);
+
+  useEffect(() => {
+    if (!motionEnabled || heroLoadedFor !== activeAudience) return;
+
+    // Copy can reveal immediately; the image and subsequent cues wait for image load.
+    const reveal = Animated.sequence([
+      Animated.delay(FRONT_DOOR_MOTION.audienceRevealStaggerMs),
+      Animated.stagger(FRONT_DOOR_MOTION.audienceRevealStaggerMs, [
+        Animated.timing(audienceHeroReveal, {
+          toValue: 1,
+          duration: FRONT_DOOR_MOTION.audienceRevealDurationMs,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }),
+        Animated.timing(audienceCuesReveal, {
+          toValue: 1,
+          duration: FRONT_DOOR_MOTION.audienceRevealDurationMs,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }),
+      ]),
+    ]);
+    reveal.start();
+    return () => reveal.stop();
+  }, [activeAudience, audienceHeroReveal, audienceCuesReveal, heroLoadedFor, motionEnabled]);
+
+  const audienceRevealStyle = (value: Animated.Value, restOpacity = 1) => ({
+    opacity: motionEnabled
+      ? value.interpolate({ inputRange: [0, 1], outputRange: [0, restOpacity] })
+      : restOpacity,
+    transform: [{
+      translateY: motionEnabled
+        ? value.interpolate({
+            inputRange: [0, 1],
+            outputRange: FRONT_DOOR_MOTION.audienceRevealTranslateY,
+          })
+        : 0,
+    }],
   });
 
-  window.setTimeout(() => void context.close(), 900);
-}
-
-export function WebWelcomeScreen({ onEnter, variant = 'teen' }: WebWelcomeScreenProps) {
-  const { width, height } = useWindowDimensions();
-  const compact = width < 520;
-  const shellHeight = compact ? height : Math.min(height, 900);
-  const activeVariant = getPreviewVariant(variant);
-  const [screen, setScreen] = useState<ScreenName>(activeVariant === 'parent' ? 'bip-jr' : 'home');
-  const [soundOn, setSoundOn] = useState(false);
-
-  const activeCopy = useMemo(() => {
-    switch (screen) {
-      case 'family':
-        return { symbol: '♧', eyebrow: 'OUR CIRCLE', title: 'Everybody has a place here.', body: 'A shared view for staying close, checking in, and making room for what matters.' };
-      case 'moments':
-        return { symbol: '✦', eyebrow: 'MOMENTS', title: 'Keep what matters close.', body: 'A gentle place for memories, check-ins, and the small signals families do not want to lose.' };
-      case 'more':
-        return { symbol: '•••', eyebrow: 'MORE TO EXPLORE', title: 'Two worlds, one family.', body: 'The teen welcome stays distinct while Bip Jr remains available as its softer younger-family space.' };
-      default:
-        return null;
-    }
-  }, [screen]);
-
-  const toggleSound = () => {
-    setSoundOn(value => {
-      const next = !value;
-      if (next) playWelcomeTone();
-      return next;
-    });
+  const audienceHeroRevealStyle = {
+    opacity: motionEnabled ? audienceHeroReveal : 1,
+    transform: [{
+      scale: motionEnabled
+        ? audienceHeroReveal.interpolate({
+            inputRange: [0, 1],
+            outputRange: FRONT_DOOR_MOTION.audienceHeroScale,
+          })
+        : 1,
+    }],
   };
 
-  return (
-    <View style={[styles.page, { minHeight: height }]}>
-      <View pointerEvents="none" style={styles.ambientTop} />
-      <View pointerEvents="none" style={styles.ambientBottom} />
-      <View pointerEvents="none" style={styles.starField}>
-        {['✦', '·', '✧', '·', '✦', '·', '✧', '·'].map((star, index) => (
-          <Text key={`${star}-${index}`} style={[styles.star, { left: `${8 + index * 12}%`, top: `${8 + (index % 3) * 19}%` }]}>{star}</Text>
-        ))}
-      </View>
+  const ambientMotionStyle = motionEnabled
+    ? {
+        opacity: worldPulse.interpolate({
+          inputRange: [0, 1],
+          outputRange: FRONT_DOOR_MOTION.ambientOpacity,
+        }),
+        transform: [
+          {
+            scale: worldPulse.interpolate({
+              inputRange: [0, 1],
+              outputRange: FRONT_DOOR_MOTION.ambientScale,
+            }),
+          },
+        ],
+      }
+    : {
+        opacity: 0.84,
+        transform: [{ scale: 1 }],
+      };
 
-      <View testID="web-welcome-shell" accessibilityLabel="Se'kret Bip teen welcome" style={[styles.shell, { height: shellHeight }, compact && styles.shellCompact]}>
-        <View style={styles.topBar}>
-          <Pressable accessibilityRole="button" accessibilityLabel="About Se'kret Bip" onPress={() => setScreen('more')} style={styles.roundButton}>
-            <Text style={styles.roundButtonText}>i</Text>
-          </Pressable>
-          <View style={styles.wordmark}>
-            <LinearGradient colors={['#f07bc3', '#8b64ff', '#596be1']} style={styles.wordmarkBadge}><Text style={styles.wordmarkHeart}>♡</Text></LinearGradient>
-            <Text style={styles.wordmarkText}>{screen === 'bip-jr' ? 'BIP JR' : 'SE’KRET BIP'}</Text>
+  const heroMotionStyle = motionEnabled
+    ? {
+        transform: [
+          {
+            translateY: heroDrift.interpolate({
+              inputRange: [0, 1],
+              outputRange: FRONT_DOOR_MOTION.heroTranslateY,
+            }),
+          },
+          {
+            scale: worldPulse.interpolate({
+              inputRange: [0, 1],
+              outputRange: FRONT_DOOR_MOTION.heroScale,
+            }),
+          },
+        ],
+      }
+    : {
+        transform: [{ translateY: 0 }, { scale: 1 }],
+      };
+
+  const sparkMotionStyle = motionEnabled
+    ? {
+        opacity: worldPulse.interpolate({
+          inputRange: [0, 1],
+          outputRange: FRONT_DOOR_MOTION.sparkOpacity,
+        }),
+        transform: [
+          {
+            translateY: heroDrift.interpolate({
+              inputRange: [0, 1],
+              outputRange: FRONT_DOOR_MOTION.sparkTranslateY,
+            }),
+          },
+          {
+            rotate: worldPulse.interpolate({
+              inputRange: [0, 1],
+              outputRange: FRONT_DOOR_MOTION.sparkRotate,
+            }),
+          },
+        ],
+      }
+    : {
+        opacity: 0.86,
+        transform: [{ translateY: 0 }, { rotate: '0deg' }],
+      };
+
+  const copy = isBipJr
+    ? {
+        eyebrow: 'YOUR FAMILY. YOUR SPACE.',
+        title: 'A softer doorway for growing together.',
+        lead: 'Bip Jr. + Family',
+        subtitle: 'A calm family space for younger kids, with a grown-up beside them.',
+        hero: BIP_JR_HERO,
+        heroLabel: 'The Bip Jr family welcome artwork',
+        cues: [
+          { symbol: '☁', label: 'set up together' },
+          { symbol: '♡', label: 'stay connected' },
+          { symbol: '✦', label: 'room to grow' },
+        ],
+        cueLabel: 'Bip Jr world cues: set up together, stay connected, room to grow',
+        note: 'Made for real family rhythms.',
+        enterText: 'Enter with a grown-up',
+        enterLabel: 'Bip Jr family welcome — continue to family setup',
+        switchText: 'Looking for Teen space? →',
+        switchLabel: "Switch to the Se'kret Bip Teen welcome",
+        nextAudience: 'teen' as WelcomeAudience,
+      }
+    : {
+        eyebrow: 'YOUR PEOPLE. YOUR PEACE.',
+        title: 'Come on in.',
+        lead: 'A safe little world where teens and parents can stay close—without losing their own space.',
+        subtitle: 'stay awhile.',
+        hero: CANON_FAMILY_POSTER_IMAGE,
+        heroLabel: 'Approved unified Se’kret Bip family artwork',
+        cues: [
+          { symbol: '☾', label: 'start quiet' },
+          { symbol: '♡', label: 'stay close' },
+          { symbol: '✦', label: 'keep your space' },
+        ],
+        cueLabel: "Se'kret Bip world cues: start quiet, stay close, keep your space",
+        note: 'MAKE IT YOURS.',
+        enterText: 'Enter Se’kret Bip',
+        enterLabel: "Se'kret Bip teen welcome — continue to age setup",
+        switchText: 'Looking for Bip Jr. + Family? →',
+        switchLabel: 'Switch to the Bip Jr and Family welcome',
+        nextAudience: 'bip-jr' as WelcomeAudience,
+      };
+
+  const secondaryContent = (
+    <>
+          <View style={styles.topBar}>
+            <Pressable
+              testID="web-welcome-about"
+              accessibilityRole="button"
+              accessibilityLabel={aboutOpen ? "Close About Se'kret Bip" : "About Se'kret Bip"}
+              accessibilityState={{ expanded: aboutOpen }}
+              onPress={() => setAboutOpen(value => !value)}
+              style={({ pressed }) => [styles.roundButton, pressed && styles.controlPressed]}
+            >
+              <Text style={styles.roundButtonText}>i</Text>
+            </Pressable>
+
+            <View
+              accessible
+              accessibilityLabel="Se'kret Bip"
+              style={styles.brandLockup}
+            >
+              <LinearGradient
+                colors={FRONT_DOOR_THEME.gradient.action}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={styles.brandMark}
+              >
+                <Text style={styles.brandHeart}>♡</Text>
+              </LinearGradient>
+              <Text style={styles.wordmarkText}>SE’KRET BIP</Text>
+            </View>
+
+            <View
+              accessible={false}
+              importantForAccessibility="no-hide-descendants"
+              style={styles.sparkButton}
+            >
+              <Animated.Text style={[styles.decorativeSparkText, sparkMotionStyle]}>✦</Animated.Text>
+            </View>
           </View>
-          <Pressable accessibilityRole="button" accessibilityLabel={soundOn ? 'Turn welcome sound off' : 'Play welcome sound'} accessibilityState={{ selected: soundOn }} onPress={toggleSound} style={[styles.roundButton, soundOn && styles.roundButtonActive]}>
-            <Text style={styles.music}>{soundOn ? '♫' : '♪'}</Text>
-          </Pressable>
-        </View>
 
-        <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false} bounces={false}>
-          {screen === 'home' && (
-            <View testID="web-welcome-home">
-              <View style={styles.copy}>
-                <Text testID="web-welcome-eyebrow" style={styles.eyebrow}>YOUR PEOPLE. YOUR PEACE.</Text>
-                <View style={styles.titleRow}><Text style={styles.title}>Come on in.</Text><Text style={styles.spark}>✦</Text></View>
-                <Text testID="web-welcome-subtitle" style={styles.subtitle}>A safe little world where teens and parents can stay close without losing their own space.</Text>
-              </View>
-              <View testID="web-welcome-hero-wrap" style={[styles.heroWrap, compact && styles.heroWrapCompact]}>
-                <View style={styles.heroGlow} /><View style={styles.orbitOne} /><View style={styles.orbitTwo} />
-                <Text style={styles.moon}>☾</Text><Text style={styles.doodleHeart}>♡</Text>
-                <Image testID="web-welcome-hero-teen" source={TEEN_HERO} resizeMode="cover" style={styles.hero} accessibilityLabel="Night on the left, Suhana in the center, Sy on the right, Cloud, and their parents together" />
-              </View>
-              <View style={styles.namePill} accessibilityLabel="Night, Suhana, and Sy">
-                <Text style={styles.nameText}>Night</Text><Text style={styles.nameDot}>·</Text><Text testID="web-welcome-suhana" style={styles.nameText}>Suhana</Text><Text style={styles.nameDot}>·</Text><Text style={styles.nameText}>Sy</Text>
-              </View>
-              <Text style={styles.handNote}>☁  stay awhile. you’re safe here.</Text>
-              <EnterButton label="Enter" onPress={() => setScreen('enter')} />
-              <Text style={styles.privacyNote}>◉  Built for trust. Made for real families.</Text>
+          {aboutOpen && (
+            <View
+              testID="web-welcome-about-panel"
+              accessible
+              accessibilityLabel="Se'kret Bip has separate Teen and Bip Jr welcome experiences. Account setup controls what each person can access."
+              style={styles.aboutPanel}
+            >
+              <Text style={styles.aboutTitle}>Two welcome worlds. One connected family.</Text>
+              <Text style={styles.aboutBody}>
+                Teen and Bip Jr use separate presentation paths. Account setup and age-appropriate permissions decide what each person can access.
+              </Text>
             </View>
           )}
 
-          {screen === 'enter' && (
-            <Panel onBack={() => setScreen('home')} symbol="♡" eyebrow="STEP INTO YOUR SPACE" title="Who’s entering today?">
-              <Text style={styles.panelIntro}>Choose your side. The real account flow begins after this welcome.</Text>
-              <View style={styles.roleGrid}>
-                <Pressable testID="web-welcome-enter-teen" accessibilityRole="button" accessibilityLabel="Enter Teen Side" onPress={() => onEnter('teen')} style={({ pressed }) => [styles.roleCard, pressed && styles.pressed]}><Text style={styles.roleIcon}>✦</Text><Text style={styles.roleTitle}>Teen</Text><Text style={styles.roleBody}>My space, my pace</Text></Pressable>
-                <Pressable testID="web-welcome-enter-parent" accessibilityRole="button" accessibilityLabel="Enter Parent Side" onPress={() => onEnter('parent')} style={({ pressed }) => [styles.roleCard, pressed && styles.pressed]}><Text style={[styles.roleIcon, styles.parentIcon]}>♡</Text><Text style={styles.roleTitle}>Parent</Text><Text style={styles.roleBody}>Stay close, stay trusted</Text></Pressable>
-              </View>
-              <Pressable accessibilityRole="button" onPress={() => setScreen('home')}><Text style={styles.textLink}>Not ready yet? Go back</Text></Pressable>
-            </Panel>
-          )}
+          <Animated.View
+            testID="web-welcome-copy-reveal"
+            style={[styles.copy, isBipJr && styles.copyBipJr, compact && !isBipJr && styles.copyTeenCompact, audienceRevealStyle(audienceCopyReveal)]}
+          >
+            <Text
+              testID="web-welcome-eyebrow"
+              style={[styles.eyebrow, isBipJr && styles.eyebrowBipJr]}
+            >
+              {copy.eyebrow}
+            </Text>
+            <Text style={[styles.title, isBipJr && styles.titleBipJr, compact && !isBipJr && styles.titleTeenCompact]}>{copy.title}</Text>
+            <Text style={[styles.lead, isBipJr && styles.leadBipJr]}>{copy.lead}</Text>
+            <Text style={[styles.subtitle, isBipJr && styles.subtitleBipJr]}>{copy.subtitle}</Text>
+          </Animated.View>
 
-          {activeCopy && (
-            <Panel onBack={() => setScreen('home')} symbol={activeCopy.symbol} eyebrow={activeCopy.eyebrow} title={activeCopy.title}>
-              <Text style={styles.panelIntro}>{activeCopy.body}</Text>
-              <View style={styles.comingCard}><View style={styles.pulseDot} /><View style={styles.comingCopy}><Text style={styles.comingTitle}>Preview destination</Text><Text style={styles.comingBody}>Explore this public preview, then use Enter to continue into the real account flow.</Text></View></View>
-              {screen === 'more' && (
-                <Pressable accessibilityRole="button" accessibilityLabel="Open Bip Jr welcome" onPress={() => setScreen('bip-jr')} style={styles.bipJrLink}><Text style={styles.bipJrMark}>☁</Text><View style={styles.bipJrCopy}><Text style={styles.bipJrTitle}>Bip Jr</Text><Text style={styles.bipJrBody}>The softer original, kept as its own world.</Text></View><Text style={styles.bipJrArrow}>→</Text></Pressable>
-              )}
-              <EnterButton label="Choose a side" onPress={() => setScreen('enter')} compact />
-            </Panel>
-          )}
+    </>
+  );
 
-          {screen === 'bip-jr' && (
-            <Panel onBack={() => setScreen('more')} symbol="☁" eyebrow="THE SOFTER ORIGINAL" title="Bip Jr">
-              <Text style={styles.panelIntro}>A separate, younger welcome world, kept intact while the main Se’kret Bip experience grows with teens.</Text>
-              <View style={styles.bipJrArtWrap}><Image testID="web-welcome-hero-bip-jr" source={BIP_JR_HERO} resizeMode="contain" style={styles.bipJrHero} accessibilityLabel="The Bip Jr family welcome artwork" /><Text style={styles.bipJrFloatingHeart}>♡</Text></View>
-              <EnterButton label="Enter Bip Jr" onPress={() => onEnter('parent')} compact />
-              <Pressable accessibilityRole="button" onPress={() => setScreen('home')}><Text style={styles.textLink}>Go to teen welcome</Text></Pressable>
-            </Panel>
-          )}
-        </ScrollView>
+  return (
+    <View style={[styles.page, Platform.OS === 'web' && { minHeight: height }]}>
+      <Animated.View pointerEvents="none" style={[styles.ambientTop, ambientMotionStyle]} />
+      <Animated.View pointerEvents="none" style={[styles.ambientBottom, ambientMotionStyle]} />
 
-        <View testID="web-welcome-bottom-nav" accessibilityRole="tablist" style={[styles.bottomNav, compact && styles.bottomNavCompact]}>
-          {navItems.map(item => {
-            const active = screen === item.screen;
-            return (
-              <Pressable key={item.label} accessibilityRole="tab" accessibilityLabel={item.label} accessibilityState={{ selected: active }} onPress={() => setScreen(item.screen)} style={({ pressed }) => [styles.navItem, item.center && styles.centerNavItem, pressed && styles.navItemPressed]}>
-                {item.center ? (
-                  <LinearGradient colors={['#8065fb', '#d66eb6']} style={[styles.navIconWrap, styles.centerIconWrap, active && styles.centerIconActiveWrap]}><Text style={[styles.navIcon, styles.centerIcon]}>{item.icon}</Text></LinearGradient>
-                ) : (
-                  <View style={[styles.navIconWrap, active && styles.navIconActiveWrap]}><Text style={[styles.navIcon, active && styles.navIconActive]}>{item.icon}</Text></View>
-                )}
-                <Text style={[styles.navLabel, active && styles.navLabelActive]}>{item.label}</Text>
-              </Pressable>
-            );
-          })}
+      <View
+        pointerEvents="none"
+        testID="web-welcome-living-world"
+        accessible={false}
+        importantForAccessibility="no-hide-descendants"
+        style={styles.livingWorld}
+      >
+        <Animated.Text style={[styles.livingMoon, sparkMotionStyle]}>☾</Animated.Text>
+        <Animated.Text style={[styles.livingStar, sparkMotionStyle]}>✦</Animated.Text>
+        <Animated.Text style={[styles.livingCloud, sparkMotionStyle]}>☁</Animated.Text>
+      </View>
+
+      <View
+        testID="web-welcome-shell"
+        accessibilityLabel={isBipJr ? 'Bip Jr welcome' : "Se'kret Bip teen welcome"}
+        style={[styles.shell, !isBipJr && styles.shellTeen, Platform.OS === 'web' ? { height: shellHeight } : { flex: 1 }, compact && styles.shellCompact]}
+      >
+        <View
+          pointerEvents="none"
+          accessible={false}
+          importantForAccessibility="no-hide-descendants"
+          style={styles.gridLayer}
+        >
+          {GRID_POSITIONS.map(position => (
+            <View key={`v-${position}`} style={[styles.gridLineVertical, { left: position }]} />
+          ))}
+          {GRID_POSITIONS.map(position => (
+            <View key={`h-${position}`} style={[styles.gridLineHorizontal, { top: position }]} />
+          ))}
         </View>
+
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
+          bounces={false}
+        >
+          {isBipJr && secondaryContent}
+
+          {isBipJr && (
+          <View
+            testID="web-welcome-hero-safe-area"
+            style={{ paddingBottom: heroContract.bottomGap }}
+          >
+            <Animated.View testID="web-welcome-hero-reveal" style={audienceHeroRevealStyle}>
+              <Animated.View
+                testID="web-welcome-hero-motion"
+                style={[
+                  styles.heroWrap,
+                  { height: heroHeight },
+                  isBipJr && styles.heroWrapBipJr,
+                  heroMotionStyle,
+                ]}
+              >
+                <Animated.View style={[styles.heroGlow, ambientMotionStyle]} />
+                <Image
+                  key={activeAudience}
+                  onLoadEnd={() => setHeroLoadedFor(activeAudience)}
+                  testID={isBipJr ? 'web-welcome-hero-bip-jr' : 'web-welcome-hero-teen'}
+                  source={copy.hero}
+                  resizeMode="contain"
+                  style={[styles.hero, isBipJr && styles.heroBipJr]}
+                  accessibilityLabel={copy.heroLabel}
+                />
+              </Animated.View>
+            </Animated.View>
+          </View>
+          )}
+
+          {!isBipJr && (
+            <CanonCompanionShowcase motionEnabled={motionEnabled} onContinue={() => onEnter(entrySide)} />
+          )}
+
+          {isBipJr && (
+          <Animated.View
+            testID="web-welcome-world-cues"
+            accessible
+            accessibilityLabel={copy.cueLabel}
+            style={[
+              styles.worldCues,
+              !isBipJr && styles.worldCuesTeen,
+              audienceRevealStyle(audienceCuesReveal, isBipJr ? 1 : TEEN_CUE_REST_OPACITY),
+            ]}
+          >
+            {copy.cues.map(cue => (
+              <View
+                key={cue.label}
+                accessible={false}
+                importantForAccessibility="no-hide-descendants"
+                style={styles.worldCue}
+              >
+                <Text style={styles.worldCueSymbol}>{cue.symbol}</Text>
+                <Text style={styles.worldCueLabel}>{cue.label}</Text>
+              </View>
+            ))}
+          </Animated.View>
+          )}
+
+          <Text style={[styles.handNote, !isBipJr && styles.handNoteTeen]}>{copy.note}</Text>
+
+          <Pressable
+            testID="web-welcome-enter"
+            accessibilityRole="button"
+            accessibilityLabel={copy.enterLabel}
+            onPress={() => onEnter(entrySide)}
+          >
+            {({ pressed }) => (
+              <LinearGradient
+                colors={isBipJr ? FRONT_DOOR_THEME.gradient.action : ['#FFE49B', '#F0A62B', '#FFD778']}
+                start={{ x: 0, y: 0.5 }}
+                end={{ x: 1, y: 0.5 }}
+                style={[styles.enterButton, pressed && styles.enterPressed]}
+              >
+                <Text style={[styles.enterText, !isBipJr && styles.teenEnterText]}>{copy.enterText}{!isBipJr && '  →'}</Text>
+              </LinearGradient>
+            )}
+          </Pressable>
+
+          {showSignIn && (
+            <Pressable
+              testID="web-welcome-sign-in"
+              accessibilityRole="button"
+              accessibilityLabel="Sign in to your existing Se'kret Bip account"
+              onPress={() => router.push(`/(auth)/login?side=${entrySide}` as never)}
+              style={({ pressed }) => [styles.signInButton, pressed && styles.signInPressed]}
+            >
+              <Text style={styles.signInPrompt}>Already have an account?</Text>
+              <Text style={[styles.signInText, !isBipJr && { color: '#FFD16B' }]}>Sign in</Text>
+            </Pressable>
+          )}
+
+          {!isBipJr && secondaryContent}
+
+          <Pressable
+            testID="web-welcome-find-doorway"
+            accessibilityRole="button"
+            accessibilityLabel="Find your doorway helper"
+            onPress={() => router.push('/find-family' as never)}
+            style={({ pressed }) => [styles.findDoorwayButton, pressed && styles.controlPressed]}
+          >
+            <Text style={styles.findDoorwayText}>Not sure where to start? Find your doorway →</Text>
+          </Pressable>
+          {allowAudienceSwitch && (
+          <Pressable
+            testID="web-welcome-audience-switch"
+            accessibilityRole="button"
+            accessibilityLabel={copy.switchLabel}
+            onPress={() => {
+              setHeroLoadedFor(null);
+              setActiveAudience(copy.nextAudience);
+            }}
+            style={({ pressed }) => [styles.audienceSwitch, pressed && styles.controlPressed]}
+          >
+            <Text style={styles.audienceSwitchText}>{copy.switchText}</Text>
+          </Pressable>
+          )}
+
+          <Pressable
+            testID="web-welcome-parent-side"
+            accessibilityRole="link"
+            accessibilityLabel="Open the independent Se’kret Bip Parent Side"
+            onPress={() => { void Linking.openURL('https://parents.sekretbip.net/'); }}
+            style={({ pressed }) => [styles.findDoorwayButton, pressed && styles.controlPressed]}
+          >
+            <Text style={styles.findDoorwayText}>Parents &amp; guardians: Open Parent Side →</Text>
+          </Pressable>
+
+          <Pressable
+            testID="web-welcome-site-map"
+            accessibilityRole="link"
+            accessibilityLabel="Open the public Se'kret Bip site map"
+            onPress={() => { void Linking.openURL('https://sekretbip.net/site-map/'); }}
+            style={({ pressed }) => [styles.publicSiteMapLink, pressed && styles.controlPressed]}
+          >
+            <Text style={styles.publicSiteMapLinkText}>Public site map</Text>
+          </Pressable>
+        </ScrollView>
       </View>
     </View>
   );
 }
 
-function Panel({ onBack, symbol, eyebrow, title, children }: { onBack: () => void; symbol: string; eyebrow: string; title: string; children: React.ReactNode }) {
-  return <View style={styles.panel}><Pressable accessibilityRole="button" accessibilityLabel="Back to welcome" onPress={onBack} style={styles.backButton}><Text style={styles.backText}>←</Text></Pressable><View style={styles.panelSymbol}><Text style={styles.panelSymbolText}>{symbol}</Text></View><Text style={styles.eyebrow}>{eyebrow}</Text><Text style={styles.panelTitle}>{title}</Text>{children}</View>;
-}
-
-function EnterButton({ label, onPress, compact = false }: { label: string; onPress: () => void; compact?: boolean }) {
-  return <Pressable testID={label === 'Enter' ? 'web-welcome-enter' : undefined} accessibilityRole="button" accessibilityLabel={label} onPress={onPress}>{({ pressed }) => <LinearGradient colors={['#6549e7', '#9c63ed', '#dc68b1']} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={[styles.enterButton, compact && styles.enterButtonCompact, pressed && styles.pressed]}><Text style={[styles.enterText, compact && styles.enterTextCompact]}>{label}</Text><View style={styles.enterHeartBadge}><Text style={styles.enterHeart}>♡</Text></View></LinearGradient>}</Pressable>;
-}
+const { color, RADIUS, SPACE, TYPE } = FRONT_DOOR_THEME;
 
 const styles = StyleSheet.create({
-  page: { flex: 1, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', backgroundColor: '#05030f' },
-  ambientTop: { position: 'absolute', width: 520, height: 520, top: -220, right: -160, borderRadius: 260, backgroundColor: 'rgba(137,91,241,.22)' },
-  ambientBottom: { position: 'absolute', width: 460, height: 460, bottom: -210, left: -160, borderRadius: 230, backgroundColor: 'rgba(231,81,162,.15)' },
-  starField: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }, star: { position: 'absolute', color: 'rgba(232,216,255,.34)', fontSize: 18 },
-  shell: { width: '100%', maxWidth: 430, maxHeight: 900, overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(255,255,255,.13)', borderRadius: 42, backgroundColor: '#120927', boxShadow: '0 40px 110px rgba(0,0,0,.66)' as never },
-  shellCompact: { maxWidth: '100%', borderRadius: 0, borderWidth: 0 },
-  topBar: { height: 76, paddingHorizontal: 18, paddingTop: 14, paddingBottom: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  roundButton: { width: 38, height: 38, borderRadius: 19, borderWidth: 1, borderColor: 'rgba(220,199,255,.2)', backgroundColor: 'rgba(255,255,255,.055)', alignItems: 'center', justifyContent: 'center' },
-  roundButtonActive: { backgroundColor: 'rgba(176,105,223,.28)', borderColor: 'rgba(237,193,255,.5)' }, roundButtonText: { color: '#fff', fontSize: 20, fontWeight: '700' }, music: { color: '#fff', fontSize: 17 },
-  wordmark: { flexDirection: 'row', alignItems: 'center', gap: 8 }, wordmarkBadge: { width: 24, height: 24, borderRadius: 9, alignItems: 'center', justifyContent: 'center' }, wordmarkHeart: { color: '#fff', fontSize: 15, fontWeight: '700' }, wordmarkText: { color: '#f2edff', fontSize: 12, fontWeight: '900', letterSpacing: 2.6 },
-  scrollContent: { flexGrow: 1, paddingBottom: 14 }, copy: { alignItems: 'center', paddingHorizontal: 29, paddingTop: 7 }, eyebrow: { color: '#b8a0eb', fontSize: 10, fontWeight: '800', letterSpacing: 2, textAlign: 'center' },
-  titleRow: { flexDirection: 'row', alignItems: 'flex-start', marginTop: 8 }, title: { color: '#fff', fontFamily: 'Georgia', fontSize: 48, lineHeight: 52, letterSpacing: -2 }, spark: { color: '#f4a8d6', fontSize: 17, marginLeft: 8, marginTop: 2 }, subtitle: { color: '#cabce1', fontSize: 13, lineHeight: 20, textAlign: 'center', maxWidth: 335, marginTop: 12 },
-  heroWrap: { height: 390, marginTop: 8, overflow: 'hidden', justifyContent: 'flex-end' }, heroWrapCompact: { height: 330 }, heroGlow: { position: 'absolute', width: 314, height: 314, left: '50%', top: 30, marginLeft: -157, borderRadius: 157, backgroundColor: 'rgba(157,104,255,.21)' }, orbitOne: { position: 'absolute', width: 338, height: 338, left: '50%', top: 18, marginLeft: -169, borderRadius: 169, borderWidth: 1, borderColor: 'rgba(187,153,255,.11)' }, orbitTwo: { position: 'absolute', width: 394, height: 394, left: '50%', top: -10, marginLeft: -197, borderRadius: 197, borderWidth: 1, borderStyle: 'dashed', borderColor: 'rgba(255,255,255,.045)' }, moon: { position: 'absolute', left: 28, top: 60, color: '#d7c1ff', fontSize: 24, zIndex: 2 }, doodleHeart: { position: 'absolute', right: 30, top: 48, color: '#ff9ed1', fontSize: 25, zIndex: 2 }, hero: { width: '100%', height: '100%' },
-  namePill: { minHeight: 19, marginHorizontal: 36, marginTop: 4, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }, nameText: { color: '#d8caef', fontFamily: 'Georgia', fontStyle: 'italic', fontSize: 11, letterSpacing: .4 }, nameDot: { color: '#b26df1', fontSize: 11 }, handNote: { color: '#c8afd9', fontSize: 11, fontStyle: 'italic', textAlign: 'center', marginTop: -2, marginBottom: 10 },
-  enterButton: { minHeight: 57, marginHorizontal: 32, borderRadius: 20, borderWidth: 1, borderColor: 'rgba(255,255,255,.12)', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12, boxShadow: '0 16px 30px rgba(101,65,219,.3)' as never }, enterButtonCompact: { minHeight: 52, marginHorizontal: 0, marginTop: 22, minWidth: 210, alignSelf: 'center', paddingHorizontal: 24 }, enterText: { color: '#fff', fontSize: 16, fontWeight: '800' }, enterTextCompact: { fontSize: 13 }, enterHeartBadge: { width: 28, height: 28, borderRadius: 14, backgroundColor: 'rgba(255,255,255,.15)', alignItems: 'center', justifyContent: 'center' }, enterHeart: { color: '#fff', fontSize: 18 }, pressed: { opacity: .84, transform: [{ scale: .99 }] }, privacyNote: { color: '#8f82ad', fontSize: 10, textAlign: 'center', marginTop: 10 },
-  panel: { flex: 1, minHeight: 650, paddingHorizontal: 30, paddingTop: 38, paddingBottom: 28, justifyContent: 'center' }, backButton: { position: 'absolute', left: 18, top: 8, width: 40, height: 40, borderRadius: 20, borderWidth: 1, borderColor: 'rgba(220,199,255,.15)', backgroundColor: 'rgba(255,255,255,.05)', alignItems: 'center', justifyContent: 'center' }, backText: { color: '#d8ccef', fontSize: 20 }, panelSymbol: { width: 82, height: 82, alignSelf: 'center', borderRadius: 28, backgroundColor: 'rgba(176,105,223,.55)', alignItems: 'center', justifyContent: 'center', marginBottom: 24 }, panelSymbolText: { color: '#fff', fontSize: 38 }, panelTitle: { color: '#fff', fontFamily: 'Georgia', fontSize: 38, lineHeight: 40, textAlign: 'center', marginTop: 8 }, panelIntro: { color: '#cabce1', fontSize: 14, lineHeight: 22, textAlign: 'center', marginTop: 14 },
-  roleGrid: { flexDirection: 'row', gap: 12, marginTop: 25 }, roleCard: { flex: 1, minHeight: 164, borderRadius: 25, borderWidth: 1, borderColor: 'rgba(220,199,255,.15)', backgroundColor: 'rgba(255,255,255,.052)', alignItems: 'center', justifyContent: 'center', padding: 12 }, roleIcon: { color: '#d9b9ff', fontSize: 32 }, parentIcon: { color: '#f3a9d5' }, roleTitle: { color: '#fff', fontSize: 17, fontWeight: '800', marginTop: 12 }, roleBody: { color: '#9f93b8', fontSize: 10, marginTop: 7, textAlign: 'center' }, textLink: { color: '#a899c4', fontSize: 12, textAlign: 'center', marginTop: 22, textDecorationLine: 'underline' },
-  comingCard: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, marginTop: 25, padding: 17, borderRadius: 20, backgroundColor: 'rgba(255,255,255,.045)', borderWidth: 1, borderColor: 'rgba(220,199,255,.15)' }, pulseDot: { width: 9, height: 9, marginTop: 5, borderRadius: 5, backgroundColor: '#b895ff' }, comingCopy: { flex: 1 }, comingTitle: { color: '#fff', fontSize: 12, fontWeight: '800' }, comingBody: { color: '#9d90b5', fontSize: 10, lineHeight: 15, marginTop: 4 }, bipJrLink: { flexDirection: 'row', alignItems: 'center', marginTop: 18, padding: 14, borderRadius: 20, backgroundColor: 'rgba(125,98,214,.18)', borderWidth: 1, borderColor: 'rgba(217,193,255,.18)' }, bipJrMark: { color: '#eee6ff', fontSize: 24 }, bipJrCopy: { flex: 1, marginLeft: 10 }, bipJrTitle: { color: '#fff', fontSize: 14, fontWeight: '800' }, bipJrBody: { color: '#a9b5d0', fontSize: 10, marginTop: 3 }, bipJrArrow: { color: '#d5e1ff', fontSize: 20 }, bipJrArtWrap: { height: 310, marginTop: 22, borderRadius: 30, overflow: 'hidden', backgroundColor: '#0d1732' }, bipJrHero: { width: '100%', height: '100%' }, bipJrFloatingHeart: { position: 'absolute', right: 18, top: 14, color: '#f1c7eb', fontSize: 26 },
-  bottomNav: { height: 78, borderTopWidth: 1, borderTopColor: 'rgba(220,199,255,.15)', backgroundColor: 'rgba(7,4,20,.94)', flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, paddingTop: 7, paddingBottom: 11 }, bottomNavCompact: { paddingBottom: 11 }, navItem: { flex: 1, minWidth: 0, height: 57, borderRadius: 16, alignItems: 'center', justifyContent: 'center', gap: 4 }, navItemPressed: { backgroundColor: 'rgba(255,255,255,.04)' }, centerNavItem: { transform: [{ translateY: -11 }] }, navIconWrap: { width: 42, height: 34, borderRadius: 16, alignItems: 'center', justifyContent: 'center' }, navIconActiveWrap: { backgroundColor: 'rgba(255,255,255,.04)' }, centerIconWrap: { width: 48, height: 48, borderRadius: 18, boxShadow: '0 10px 24px rgba(134,92,239,.36)' as never }, centerIconActiveWrap: { borderWidth: 1, borderColor: 'rgba(255,255,255,.28)' }, navIcon: { color: '#766b91', fontSize: 20, lineHeight: 22, fontWeight: '800' }, navIconActive: { color: '#d9ccff' }, centerIcon: { color: '#fff', fontSize: 19 }, navLabel: { color: '#766b91', fontSize: 9, fontWeight: '700' }, navLabelActive: { color: '#d9ccff' },
+  teenEnterText: { color: '#140D03', fontWeight: '900' },
+  page: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+    backgroundColor: color.page,
+  },
+  ambientTop: {
+    position: 'absolute',
+    width: 520,
+    height: 520,
+    top: -220,
+    right: -160,
+    borderRadius: RADIUS.pill,
+    backgroundColor: color.ambientViolet,
+  },
+  ambientBottom: {
+    position: 'absolute',
+    width: 460,
+    height: 460,
+    bottom: -210,
+    left: -160,
+    borderRadius: RADIUS.pill,
+    backgroundColor: color.ambientPink,
+  },
+  livingWorld: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    overflow: 'hidden',
+  },
+  livingMoon: {
+    position: 'absolute',
+    top: 96,
+    right: 42,
+    color: color.lilacLight,
+    fontSize: 34,
+    opacity: 0.36,
+    textShadowColor: color.heroGlow,
+    textShadowRadius: 18,
+  },
+  livingStar: {
+    position: 'absolute',
+    top: 188,
+    left: 28,
+    color: color.pinkLight,
+    fontSize: 22,
+    opacity: 0.48,
+    textShadowColor: color.ambientPink,
+    textShadowRadius: 16,
+  },
+  livingCloud: {
+    position: 'absolute',
+    bottom: 116,
+    right: 34,
+    color: color.textHigh,
+    fontSize: 26,
+    opacity: 0.2,
+    textShadowColor: color.heroGlow,
+    textShadowRadius: 18,
+  },
+  shell: {
+    width: '100%',
+    maxWidth: 430,
+    maxHeight: 900,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: color.border,
+    borderRadius: RADIUS.xxl + SPACE[2],
+    backgroundColor: '#0D071E',
+    boxShadow: FRONT_DOOR_THEME.shadow.shell as never,
+  },
+  shellTeen: {
+    maxWidth: 1120,
+    borderColor: 'rgba(232,187,98,0.38)',
+    backgroundColor: '#080B1A',
+  },
+  copyTeenCompact: {
+    paddingTop: 4,
+    paddingBottom: 4,
+  },
+  titleTeenCompact: {
+    fontSize: 35,
+    lineHeight: 38,
+    letterSpacing: -1.3,
+    marginTop: 2,
+  },
+  shellCompact: {
+    maxWidth: '100%',
+    borderRadius: RADIUS.none,
+    borderWidth: 0,
+  },
+  gridLayer: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    opacity: 0.22,
+  },
+  gridLineVertical: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    width: 1,
+    backgroundColor: 'rgba(226,210,255,0.08)',
+  },
+  gridLineHorizontal: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    height: 1,
+    backgroundColor: 'rgba(226,210,255,0.08)',
+  },
+  scrollContent: {
+    flexGrow: 1,
+    paddingBottom: SPACE[5],
+  },
+  topBar: {
+    minHeight: 78,
+    paddingHorizontal: SPACE[5],
+    paddingTop: SPACE[4],
+    paddingBottom: SPACE[2],
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  brandLockup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: SPACE[2],
+  },
+  brandMark: {
+    width: 30,
+    height: 30,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    boxShadow: '0 6px 18px rgba(200,100,255,0.28)' as never,
+  },
+  brandHeart: {
+    color: color.textHigh,
+    fontSize: 19,
+    lineHeight: 22,
+    fontWeight: '900',
+  },
+  wordmarkText: {
+    color: color.textHigh,
+    fontSize: 13,
+    fontWeight: '900',
+    letterSpacing: 3,
+  },
+  roundButton: {
+    width: 42,
+    height: 42,
+    borderRadius: RADIUS.pill,
+    borderWidth: 1,
+    borderColor: color.border,
+    backgroundColor: color.surfaceSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  roundButtonText: {
+    color: color.textHigh,
+    fontSize: TYPE.lg,
+    fontWeight: '500',
+    fontFamily: 'Georgia',
+  },
+  sparkButton: {
+    width: 42,
+    height: 42,
+    borderRadius: RADIUS.pill,
+    borderWidth: 1,
+    borderColor: color.border,
+    backgroundColor: color.surfaceSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  controlPressed: {
+    opacity: 0.72,
+  },
+  decorativeSparkText: {
+    color: color.pinkLight,
+    fontSize: TYPE.lg,
+  },
+  aboutPanel: {
+    marginHorizontal: SPACE[5],
+    marginBottom: SPACE[2],
+    paddingHorizontal: SPACE[4],
+    paddingVertical: SPACE[3],
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    borderColor: color.border,
+    backgroundColor: color.surfaceRaised,
+  },
+  aboutTitle: {
+    color: color.textHigh,
+    fontSize: TYPE.sm,
+    fontWeight: '800',
+  },
+  aboutBody: {
+    color: color.textMid,
+    fontSize: TYPE.xs,
+    lineHeight: 17,
+    marginTop: SPACE[1],
+  },
+  copy: {
+    alignItems: 'center',
+    paddingHorizontal: 28,
+    paddingTop: SPACE[2],
+  },
+  copyBipJr: {
+    alignItems: 'flex-start',
+    paddingHorizontal: SPACE[5],
+  },
+  eyebrow: {
+    color: color.eyebrow,
+    fontSize: 11,
+    lineHeight: 18,
+    fontWeight: '800',
+    letterSpacing: 2.3,
+    textTransform: 'uppercase',
+    textAlign: 'center',
+  },
+  eyebrowBipJr: {
+    textAlign: 'left',
+    letterSpacing: 1.1,
+  },
+  title: {
+    color: color.textHigh,
+    fontFamily: 'Georgia',
+    fontSize: 52,
+    lineHeight: 50,
+    fontWeight: '400',
+    letterSpacing: -2.2,
+    marginTop: SPACE[2],
+    maxWidth: 360,
+    textAlign: 'center',
+    textShadowColor: 'rgba(153,119,255,0.26)',
+    textShadowRadius: 24,
+  },
+  titleBipJr: {
+    fontFamily: undefined,
+    fontSize: 36,
+    lineHeight: 40,
+    fontWeight: '900',
+    letterSpacing: -1.2,
+    textAlign: 'left',
+  },
+  lead: {
+    color: color.textMid,
+    fontSize: 15,
+    lineHeight: 23,
+    fontWeight: '400',
+    maxWidth: 346,
+    marginTop: SPACE[3],
+    textAlign: 'center',
+  },
+  leadBipJr: {
+    color: color.lilacLight,
+    fontSize: TYPE.xl,
+    lineHeight: 28,
+    fontWeight: '800',
+    marginTop: SPACE[1],
+    textAlign: 'left',
+  },
+  subtitle: {
+    color: color.lilacLight,
+    fontSize: TYPE.sm,
+    lineHeight: 20,
+    fontWeight: '700',
+    maxWidth: 350,
+    marginTop: SPACE[2],
+    textAlign: 'center',
+  },
+  subtitleBipJr: {
+    color: color.textMid,
+    fontSize: TYPE.base,
+    lineHeight: 22,
+    fontWeight: '400',
+    textAlign: 'left',
+  },
+  heroWrap: {
+    marginHorizontal: 0,
+    marginTop: SPACE[1],
+    overflow: 'hidden',
+    justifyContent: 'flex-end',
+    borderRadius: RADIUS.none,
+    borderWidth: 0,
+    backgroundColor: 'transparent',
+  },
+  heroWrapBipJr: {
+    marginHorizontal: SPACE[5],
+    marginTop: SPACE[4],
+    borderRadius: RADIUS.xxl,
+    borderWidth: 1,
+    borderColor: color.border,
+    backgroundColor: color.shellRaised,
+  },
+  heroGlow: {
+    position: 'absolute',
+    width: 340,
+    height: 340,
+    left: '50%',
+    top: 20,
+    marginLeft: -170,
+    borderRadius: RADIUS.pill,
+    backgroundColor: color.heroGlow,
+  },
+  heroPlaceholder: {
+    position: 'absolute',
+    top: SPACE[1],
+    left: 0,
+    right: 0,
+    width: '100%',
+    opacity: 0.94,
+  },
+  hero: {
+    width: '100%',
+    height: '100%',
+    alignSelf: 'center',
+    transform: [{ translateX: 0 }],
+  },
+  heroBipJr: {
+    width: '100%',
+    transform: [{ translateX: 0 }],
+    borderRadius: RADIUS.xxl,
+  },
+  worldCues: {
+    marginHorizontal: SPACE[5],
+    marginBottom: SPACE[2],
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: SPACE[2],
+  },
+  worldCuesTeen: {
+    opacity: TEEN_CUE_REST_OPACITY,
+    marginTop: -SPACE[2],
+  },
+  worldCue: {
+    minHeight: 32,
+    paddingHorizontal: SPACE[3],
+    borderRadius: RADIUS.pill,
+    borderWidth: 1,
+    borderColor: color.border,
+    backgroundColor: 'rgba(255,255,255,0.035)',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: SPACE[1],
+  },
+  worldCueSymbol: {
+    color: color.pinkLight,
+    fontSize: TYPE.sm,
+  },
+  worldCueLabel: {
+    color: color.textMid,
+    fontSize: TYPE.xs,
+    fontWeight: '800',
+  },
+  handNote: {
+    color: color.textMid,
+    fontSize: TYPE.sm,
+    fontStyle: 'italic',
+    textAlign: 'center',
+    marginBottom: SPACE[3],
+    paddingHorizontal: SPACE[5],
+  },
+  handNoteTeen: {
+    color: color.textLow,
+    fontSize: 10,
+    fontStyle: 'normal',
+    fontWeight: '800',
+    letterSpacing: 1.8,
+    opacity: 0.72,
+  },
+  enterButton: {
+    minHeight: 54,
+    marginHorizontal: SPACE[5],
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    borderColor: color.borderStrong,
+    alignItems: 'center',
+    justifyContent: 'center',
+    boxShadow: FRONT_DOOR_THEME.shadow.action as never,
+  },
+  enterPressed: {
+    opacity: 0.84,
+    transform: [{ scale: 0.99 }],
+  },
+  enterText: {
+    color: color.textHigh,
+    fontSize: TYPE.base,
+    fontWeight: '900',
+  },
+  signInButton: {
+    minHeight: 48,
+    marginHorizontal: SPACE[5],
+    marginTop: SPACE[2],
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    borderColor: color.border,
+    backgroundColor: color.surfaceSoft,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: SPACE[1],
+  },
+  signInPressed: {
+    opacity: 0.7,
+  },
+  signInPrompt: {
+    color: color.textLow,
+    fontSize: TYPE.sm,
+  },
+  signInText: {
+    color: color.lilacLight,
+    fontSize: TYPE.sm,
+    fontWeight: '900',
+  },
+  findDoorwayButton: {
+    minHeight: 40,
+    marginHorizontal: SPACE[5],
+    marginTop: SPACE[2],
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  findDoorwayText: {
+    color: color.textMid,
+    fontSize: TYPE.sm,
+    fontWeight: '600',
+  },
+  audienceSwitch: {
+    minHeight: 48,
+    marginHorizontal: SPACE[5],
+    marginTop: SPACE[2],
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  audienceSwitchText: {
+    color: color.textMid,
+    fontSize: TYPE.sm,
+    fontWeight: '700',
+  },
+  publicSiteMapLink: {
+    minHeight: 36,
+    marginHorizontal: SPACE[5],
+    marginTop: SPACE[1],
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  publicSiteMapLinkText: {
+    color: color.textLow,
+    fontSize: TYPE.sm,
+    fontWeight: '700',
+    textDecorationLine: 'underline',
+  },
 });
