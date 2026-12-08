@@ -71,3 +71,30 @@ test('reads remote ledger without mutating user data or migration files', async 
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+
+test('reads aggregate management history exports and rejects inconsistent evidence', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'supabase-aggregate-audit-'));
+  try {
+    await writeFile(join(dir, '0001_init.sql'), '-- fixture\n');
+    await writeFile(join(dir, '20260626_legacy.sql'), '-- fixture\n');
+    const ledger = join(dir, 'remote.json');
+    const rows = [{"version":"0001"},{"version":"20260626"},{"version":"20261207121252"}];
+    const aggregate = { live_max_version: '20261207121252', migration_history: rows };
+    const valid = [rows, { migrations: rows }, [aggregate], { result: [aggregate] }, { data: [{ ...aggregate, migration_history: JSON.stringify(rows) }] }, { rows: [aggregate] }];
+    for (const payload of valid) {
+      await writeFile(ledger, JSON.stringify(payload));
+      const report = await auditFromFiles({ migrationsDir: dir, remoteFile: ledger });
+      assert.deepEqual(report.missingLocal, ['20261207121252']);
+      assert.equal(report.authorizesHistoryRepair, false);
+      assert.equal(report.providerPreviewCheckReplaced, false);
+    }
+    const invalid = [{ result: [aggregate], data: [aggregate] }, [aggregate, rows[0]], [{ ...aggregate, live_max_version: '20261204230802' }], [{ ...aggregate, migration_history: [] }], [{ ...aggregate, migration_history: [{ version: 'bad' }] }], [{ ...aggregate, version: '0001' }]];
+    for (const payload of invalid) {
+      await writeFile(ledger, JSON.stringify(payload));
+      await assert.rejects(auditFromFiles({ migrationsDir: dir, remoteFile: ledger }));
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
