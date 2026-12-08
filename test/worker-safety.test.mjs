@@ -10,11 +10,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 const worker = fs.readFileSync(new URL('../worker/sekret-reply.ts', import.meta.url), 'utf8');
-const workerEntry = fs.readFileSync(new URL('../worker/index.ts', import.meta.url), 'utf8');
-const workerAuth = fs.readFileSync(new URL('../worker/auth.ts', import.meta.url), 'utf8');
-const workerRateLimit = fs.readFileSync(new URL('../worker/rate-limit.ts', import.meta.url), 'utf8');
+const voiceEntry = fs.readFileSync(new URL('../worker/voice-entry.ts', import.meta.url), 'utf8');
 const wrangler = fs.readFileSync(new URL('../wrangler.toml', import.meta.url), 'utf8');
-const clientApi = fs.readFileSync(new URL('../src/utils/api.ts', import.meta.url), 'utf8');
+const clientApi = fs.readFileSync(new URL('../src/services/backend/sekretClient.ts', import.meta.url), 'utf8');
 
 // ─── Extract live CRISIS_RE from source ──────────────────────────────────────
 const crisisLine = worker.split('\n').find(l => l.includes('const CRISIS_RE ='));
@@ -147,46 +145,21 @@ test('CompanionReply interface defines safetyFlag and parentShareSummary', () =>
   assert.match(worker, /parentShareSummary: string \| null/);
 });
 
-// ─── Worker auth, CORS, and cost-control contracts ───────────────────────────
-test('Worker auth fails closed unless local open mode is explicit', () => {
-  assert.match(workerAuth, /BIP_CLIENT_TOKEN/);
-  assert.match(workerAuth, /ALLOW_INSECURE_LOCAL_DEV === 'true'/);
-  assert.match(workerAuth, /worker_auth_not_configured/);
-  assert.match(workerAuth, /constantTimeEqual/);
-});
-
-test('OPTIONS is handled before protected POST authentication', () => {
-  const optionsIndex = workerEntry.indexOf("request.method === 'OPTIONS'");
-  const protectedIndex = workerEntry.indexOf("request.method === 'POST' && route");
-  assert.ok(optionsIndex >= 0 && optionsIndex < protectedIndex);
-  assert.match(workerEntry, /Content-Type, Authorization/);
-  assert.match(workerEntry, /origin_not_allowed/);
-  assert.doesNotMatch(workerEntry, /Access-Control-Allow-Origin': '\*'/);
-});
-
-test('authentication and rate limiting happen before expensive upstream work', () => {
-  const authIndex = workerEntry.indexOf('authenticateRequest(request, env)');
-  const limitIndex = workerEntry.indexOf('checkRateLimit(request, env, route)');
-  const piperIndex = workerEntry.indexOf('synthesizeWithPiper({ text, characterId, env })');
-  const delegateIndex = workerEntry.lastIndexOf('worker.fetch(request');
-  assert.ok(authIndex >= 0);
-  assert.ok(limitIndex > authIndex);
-  assert.ok(piperIndex > limitIndex);
-  assert.ok(delegateIndex > limitIndex);
-});
-
-test('Wrangler and rate-limit module use matching binding names and budgets', () => {
-  for (const name of ['RATE_LIMIT_REPLY', 'RATE_LIMIT_VOICE']) {
-    assert.match(wrangler, new RegExp(name));
-    assert.match(workerRateLimit, new RegExp(name));
+// Auth, CORS and fail-closed limiter behavior are covered in worker-auth.test.mjs
+// and worker-hosted-account-auth.test.mjs. Check the deployment wiring separately.
+test('production and preview use the same bounded ingress rate-limit binding', () => {
+  for (const section of ['ratelimits', 'previews.ratelimits']) {
+    const body = wrangler.split(`[[${section}]]\n`)[1]?.split(/^\[/m)[0] ?? '';
+    assert.match(body, /^name = "SEKRET_RATE_LIMITER"$/m);
+    assert.match(body, /^simple = \{ limit = 60, period = 10 \}$/m);
   }
-  assert.match(wrangler, /limit = 60/);
-  assert.match(wrangler, /limit = 20/);
-  assert.match(workerRateLimit, /CF-Connecting-IP/);
+  assert.match(voiceEntry, /env\.SEKRET_RATE_LIMITER/);
 });
 
-test('client sends bearer auth to reply voice and transcription', () => {
-  assert.match(clientApi, /EXPO_PUBLIC_BIP_CLIENT_TOKEN/);
-  assert.match(clientApi, /Authorization = `Bearer \$\{BIP_CLIENT_TOKEN\}`/);
-  assert.equal((clientApi.match(/headers: workerHeaders\(\)/g) ?? []).length, 3);
+test('reply, voice, and transcription share authenticated POST transport', () => {
+  for (const route of ['reply', 'voice', 'transcribe']) {
+    assert.ok(clientApi.includes(`('/api/sekret/${route}', input)`));
+    assert.match(clientApi.split(`('/api/sekret/${route}', input)`)[0].split('\n').at(-1), /return postJson</);
+  }
+  assert.match(clientApi, /method: 'POST',\s*headers: await backendAuthHeaders\(\)/);
 });
