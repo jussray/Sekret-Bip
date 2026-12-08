@@ -12,11 +12,20 @@ const controlRoomSkipReporter = path.resolve('./scripts/control-room-playwright-
 
 export default defineConfig({
   testDir: './e2e',
+  // Room production specs run in playwright.room.config.ts, not the default suite.
   testIgnore: [
     '**/rooms/**',
     '**/production-smoke.spec.ts',
     '**/production-password-recovery.spec.ts',
     '**/production-auth-reachability.spec.ts',
+    '**/production-audience-journeys.spec.ts',
+    '**/production-public-front-door.spec.ts',
+    '**/production-signup-transport.spec.ts',
+    // Separate opted-in live-proof lanes must not silently skip in local smoke.
+    '**/live-onboarding-email.spec.ts',
+    '**/live-family-authority.spec.ts',
+    '**/controlled-account-cloud-comfort.spec.ts',
+    '**/controlled-account-session-continuity.spec.ts',
   ],
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),

@@ -1,88 +1,170 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, Alert, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { router } from 'expo-router';
-import { useAppContext } from '@/context/AppContext';
-import {
-  createParentCommunityPost,
-  loadParentCommunityFeed,
-  reactToParentCommunityPost,
-  reportParentCommunityPost,
-  type ParentCommunityReactionKey,
-} from '@/features/circle/parentCommunityRepository';
 import { navigateTo } from '@/utils/navigation';
+import { useVerificationContext } from '@/context/VerificationContext';
+import { isGuardianVerified } from '@/services/verificationState';
+import {
+  loadParentCommunityFeed,
+  createParentCommunityPost,
+  reactToParentCommunityPost,
+  replyToParentCommunityPost,
+  reportParentCommunityPost,
+  type ParentCommunityPost,
+  type ParentCommunityErrorCode,
+} from '@/utils/sync';
 import { ParentCircleScreen } from '@screens/ParentCircleScreen';
 import type { ParentCirclePost } from '@/types';
 
-function friendlyCommunityNotice(): string {
-  return 'Parent Circle community is available to verified guardian accounts. Nothing private was shared.';
+function communityToLocal(posts: ParentCommunityPost[]): ParentCirclePost[] {
+  return posts.map(post => ({
+    id: post.id,
+    text: post.text,
+    date: new Date(post.createdAt).toLocaleDateString(),
+    time: new Date(post.createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }),
+    circleTag: post.circleTag,
+    reactions: post.reactions,
+    quietRepliesCount: post.quietRepliesCount,
+  }));
 }
 
-export default function ParentCircleRoute() {
-  const {
-    parentCirclePosts,
-    setParentCirclePosts,
-    parentCirclePostText,
-    setParentCirclePostText,
-  } = useAppContext();
-  const [communityNotice, setCommunityNotice] = useState<string | null>(null);
+const ERROR_COPY: Record<ParentCommunityErrorCode, string> = {
+  authentication_required: 'Please sign in again to use Parent Circle.',
+  permanent_account_required: 'Parent Circle needs a permanent signed-in account.',
+  verified_guardian_required: "You'll need to finish guardian verification first.",
+  invalid_parent_community_post: 'That post is empty or too long. Try shortening it.',
+  invalid_parent_community_tag: 'That topic tag is too long.',
+  invalid_parent_community_reaction: "That reaction didn't go through. Try again.",
+  invalid_parent_community_reply: 'That reply is empty or too long.',
+  parent_community_post_not_found: 'That post is no longer available.',
+  parent_community_circle_unavailable: "Couldn't reach Parent Circle right now.",
+  unknown: 'Something went wrong. Please try again.',
+};
 
-  const refreshCommunity = useCallback(async () => {
-    try {
-      const cloud = await loadParentCommunityFeed();
-      setParentCirclePosts(cloud);
-      setCommunityNotice(null);
-    } catch {
-      setParentCirclePosts([]);
-      setCommunityNotice(friendlyCommunityNotice());
+export default function ParentCircleRoute() {
+  const { verificationState, isVerificationLoading } = useVerificationContext();
+  const verified = isGuardianVerified(verificationState);
+  const [posts, setPosts] = useState<ParentCommunityPost[]>([]);
+  const [composerText, setComposerText] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<ParentCommunityErrorCode | null>(null);
+
+  const refreshFeed = useCallback(async () => {
+    if (!verified) {
+      setPosts([]);
+      setLoadError(null);
+      setLoading(false);
+      return;
     }
-  }, [setParentCirclePosts]);
+    setLoading(true);
+    const result = await loadParentCommunityFeed();
+    if (result.ok) {
+      setPosts(result.data);
+      setLoadError(null);
+    } else {
+      setPosts([]);
+      setLoadError(result.code);
+    }
+    setLoading(false);
+  }, [verified]);
 
   useEffect(() => {
-    void refreshCommunity();
-  }, [refreshCommunity]);
+    if (isVerificationLoading) return;
+    void refreshFeed();
+  }, [isVerificationLoading, refreshFeed]);
 
-  const saveCommunityPost = useCallback(async (extra?: Partial<ParentCirclePost>) => {
-    const text = (extra?.text ?? parentCirclePostText).trim();
-    if (!text) return;
+  async function handleSavePost(extra?: Partial<ParentCirclePost>): Promise<boolean> {
+    const postText = (extra?.text ?? composerText).trim();
+    if (!postText) return false;
+    const result = await createParentCommunityPost(postText, extra?.circleTag);
+    if (!result.ok) {
+      Alert.alert('Could not post', ERROR_COPY[result.code]);
+      return false;
+    }
+    setPosts(previous => [result.data, ...previous]);
+    return true;
+  }
 
-    const saved = await createParentCommunityPost(text, extra?.circleTag);
-    setParentCirclePosts(current => [
-      saved,
-      ...current.filter(post => String(post.id) !== String(saved.id)),
-    ]);
-    setCommunityNotice(null);
-  }, [parentCirclePostText, setParentCirclePosts]);
+  async function handleReact(id: string | number, reaction: string): Promise<void> {
+    const postId = String(id);
+    const result = await reactToParentCommunityPost(postId, reaction);
+    if (!result.ok) {
+      Alert.alert('Could not react', ERROR_COPY[result.code]);
+      return;
+    }
+    setPosts(previous => previous.map(post => post.id === postId ? { ...post, reactions: result.data } : post));
+  }
 
-  const reactToCommunityPost = useCallback(async (
-    id: string | number,
-    type: string,
-  ) => {
-    const reactions = await reactToParentCommunityPost(
-      String(id),
-      type as ParentCommunityReactionKey,
+  async function handleReplySubmit(postId: string, body: string): Promise<boolean> {
+    const result = await replyToParentCommunityPost(postId, body);
+    if (!result.ok) {
+      Alert.alert('Could not send reply', ERROR_COPY[result.code]);
+      return false;
+    }
+    setPosts(previous => previous.map(post => post.id === postId ? { ...post, quietRepliesCount: result.data } : post));
+    return true;
+  }
+
+  async function handleReportPost(id: string | number): Promise<boolean> {
+    const result = await reportParentCommunityPost(String(id));
+    if (!result.ok) {
+      Alert.alert('Could not report post', ERROR_COPY[result.code]);
+      return false;
+    }
+    return true;
+  }
+
+  if (isVerificationLoading || loading) {
+    return <View style={styles.center}><ActivityIndicator color="#d97706" /></View>;
+  }
+
+  if (!verified) {
+    return (
+      <View style={styles.center}>
+        <Text style={styles.gateEmoji}>🔒</Text>
+        <Text style={styles.gateTitle}>Parent Circle is for verified guardians</Text>
+        <Text style={styles.gateBody}>Finish guardian verification to post and react anonymously with other parents.</Text>
+        <TouchableOpacity style={styles.gateBtn} onPress={() => router.push('/(auth)/guardian-verification' as never)}>
+          <Text style={styles.gateBtnText}>Verify now</Text>
+        </TouchableOpacity>
+      </View>
     );
-    setParentCirclePosts(current => current.map(post =>
-      String(post.id) === String(id)
-        ? { ...post, reactions }
-        : post
-    ));
-  }, [setParentCirclePosts]);
+  }
 
-  const reportCommunityPost = useCallback(async (id: string | number) => {
-    await reportParentCommunityPost(String(id));
-  }, []);
+  if (loadError) {
+    return (
+      <View style={styles.center}>
+        <Text style={styles.gateTitle}>Parent Circle could not load</Text>
+        <Text style={styles.gateBody}>{ERROR_COPY[loadError]}</Text>
+        <TouchableOpacity style={styles.gateBtn} onPress={() => void refreshFeed()}>
+          <Text style={styles.gateBtnText}>Try again</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
 
   return (
     <ParentCircleScreen
-      parentCirclePosts={parentCirclePosts}
-      parentCirclePostText={parentCirclePostText}
-      setParentCirclePostText={setParentCirclePostText}
-      saveParentCirclePost={saveCommunityPost}
-      reactToParentPost={reactToCommunityPost}
-      reportParentPost={reportCommunityPost}
-      communityNotice={communityNotice}
+      parentCirclePosts={communityToLocal(posts)}
+      reportablePostIds={new Set(posts.map(post => String(post.id)))}
+      allowSeedPosts={false}
+      parentCirclePostText={composerText}
+      setParentCirclePostText={setComposerText}
+      saveParentCirclePost={handleSavePost}
+      reactToParentPost={handleReact}
+      onReplySubmit={handleReplySubmit}
+      onReportPost={handleReportPost}
       setScreen={navigateTo}
       BottomNav={null}
-      onPostPress={id => router.push(`/(parent)/circle/${String(id)}` as never)}
     />
   );
 }
+
+const styles = StyleSheet.create({
+  center: { flex: 1, backgroundColor: '#0a1a14', alignItems: 'center', justifyContent: 'center', padding: 28 },
+  gateEmoji: { fontSize: 40, marginBottom: 12 },
+  gateTitle: { color: '#f5f0e8', fontSize: 18, fontWeight: '800', textAlign: 'center', marginBottom: 8 },
+  gateBody: { color: '#a3b899', fontSize: 14, lineHeight: 21, textAlign: 'center', marginBottom: 22 },
+  gateBtn: { backgroundColor: '#d97706', borderRadius: 18, paddingHorizontal: 22, paddingVertical: 12 },
+  gateBtnText: { color: '#fff', fontWeight: '800', fontSize: 14 },
+});

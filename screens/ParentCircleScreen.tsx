@@ -14,7 +14,8 @@ import {
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
-import { SOFT_CONTENT_FLAGS, CRISIS_NUDGE } from '../constants/guardrails';
+import { SOFT_CONTENT_FLAGS, CRISIS_NUDGE, TONE } from '../constants/guardrails';
+import { reportPost } from '@/utils/circleModeration';
 
 type ParentCirclePost = {
   id: string | number;
@@ -33,17 +34,26 @@ type ParentCirclePost = {
   };
 };
 
+type FeedTab = 'foryou' | 'new' | 'following';
+const FEED_TABS: { key: FeedTab; label: string }[] = [
+  { key: 'foryou',    label: 'For You'   },
+  { key: 'new',       label: 'New'       },
+  { key: 'following', label: 'Following' },
+];
+
 type ParentCircleScreenProps = {
   parentCirclePosts: ParentCirclePost[];
+  reportablePostIds?: ReadonlySet<string>;
   parentCirclePostText: string;
   setParentCirclePostText: (text: string) => void;
-  saveParentCirclePost: (extra?: Partial<ParentCirclePost>) => void | Promise<void>;
-  reactToParentPost: (id: string | number, type: string) => void | Promise<void>;
-  reportParentPost?: (id: string | number) => Promise<void>;
-  communityNotice?: string | null;
+  saveParentCirclePost: (extra?: Partial<ParentCirclePost>) => void | boolean | Promise<void | boolean>;
+  reactToParentPost: (id: string | number, type: string) => void;
   setScreen: (screen: string) => void;
   BottomNav: React.ReactNode;
   onPostPress?: (id: string | number) => void;
+  allowSeedPosts?: boolean;
+  onReplySubmit?: (postId: string, body: string) => boolean | Promise<boolean>;
+  onReportPost?: (id: string | number) => boolean | Promise<boolean>;
 };
 
 const PARENT_REACTIONS = [
@@ -147,15 +157,17 @@ const postSticker = (id: string | number): string => {
 
 export function ParentCircleScreen({
   parentCirclePosts,
+  reportablePostIds,
   parentCirclePostText,
   setParentCirclePostText,
   saveParentCirclePost,
   reactToParentPost,
-  reportParentPost,
-  communityNotice,
   setScreen,
   BottomNav,
   onPostPress,
+  allowSeedPosts = true,
+  onReplySubmit,
+  onReportPost,
 }: ParentCircleScreenProps) {
   const [selectedType, setSelectedType] = useState(PARENT_POST_TYPES[0].id);
   const [selectedTag, setSelectedTag]   = useState('');
@@ -165,26 +177,42 @@ export function ParentCircleScreen({
   const [confirmedPost, setConfirmedPost] = useState(false);
   const [activeReplyPostId, setActiveReplyPostId] = useState<string | null>(null);
   const [selectedQuietReply, setSelectedQuietReply] = useState('');
+  const [feedTab, setFeedTab] = useState<FeedTab>('foryou');
   const [reportedIds, setReportedIds] = useState<Set<string>>(new Set());
+  const pendingReports = useRef(new Set<string>());
 
   function handleReport(postId: string | number) {
+    const key = String(postId);
+    const numericId = Number(postId);
+    if (!reportablePostIds?.has(key) || (!onReportPost && (!Number.isSafeInteger(numericId) || numericId <= 0))) {
+      Alert.alert('Report unavailable', 'This post is not confirmed by the server. Refresh the feed and try again.');
+      return;
+    }
     Alert.alert(
       'Report this post?',
-      "We'll take a look. It'll stop showing up in your feed right away.",
+      'If the report is submitted successfully, the post will be hidden from this feed.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
           text: 'Report',
           style: 'destructive',
-          onPress: () => {
-            void (async () => {
-              try {
-                if (reportParentPost) await reportParentPost(postId);
-                setReportedIds(prev => new Set(prev).add(String(postId)));
-              } catch {
-                Alert.alert('Could not report', 'Parent Circle could not save that report yet.');
+          onPress: async () => {
+            if (pendingReports.current.has(key)) return;
+            pendingReports.current.add(key);
+            try {
+              const reported = onReportPost ? await onReportPost(postId) : await reportPost(numericId, 'parent');
+              if (!reported) {
+                Alert.alert('Report not sent', 'Please try again.');
+                return;
               }
-            })();
+              setReportedIds(previous => new Set(previous).add(key));
+              Alert.alert('Report submitted', 'This post is now hidden from your feed.');
+            } catch {
+              console.warn('SEKRET_CIRCLE_REPORT_SUBMISSION_FAILED');
+              Alert.alert('Report not sent', 'Please try again.');
+            } finally {
+              pendingReports.current.delete(key);
+            }
           },
         },
       ],
@@ -238,23 +266,42 @@ export function ParentCircleScreen({
     }
     setIsSubmitting(true);
     try {
-      await saveParentCirclePost({
-        text:      parentCirclePostText,
+      const result = await saveParentCirclePost({
+        text: parentCirclePostText,
         circleTag: selectedTag || undefined,
       });
+      if (result === false) return;
       setParentCirclePostText('');
       setSelectedTag('');
       setCrisisFlag(false);
       setConfirmedPost(false);
       await triggerHaptic(Haptics.ImpactFeedbackStyle.Medium);
     } catch {
-      Alert.alert('Could not post', 'Parent Circle could not save that post yet.');
+      console.warn('PARENT_CIRCLE_POST_SAVE_FAILED');
+      Alert.alert('Could not post', 'Please try again.');
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  const visiblePosts = parentCirclePosts.length ? parentCirclePosts : (__DEV__ ? SEED_POSTS : []);
+  const handleQuietReplySubmit = async () => {
+    const body = selectedQuietReply.trim();
+    if (!body || !activeReplyPostId) return;
+    if (onReplySubmit) {
+      try {
+        const sent = await onReplySubmit(activeReplyPostId, body);
+        if (sent === false) return;
+      } catch {
+        console.warn('PARENT_CIRCLE_REPLY_SUBMISSION_FAILED');
+        Alert.alert('Could not send reply', 'Please try again.');
+        return;
+      }
+    }
+    setSelectedQuietReply('');
+    setActiveReplyPostId(null);
+  };
+
+  const visiblePosts = parentCirclePosts.length ? parentCirclePosts : allowSeedPosts ? SEED_POSTS : [];
 
   const cultureLines = [
     'no judgment. no comparisons. no competition.',
@@ -391,25 +438,35 @@ export function ParentCircleScreen({
 
         {/* ── Posts ──────────────────────────────────────────────────────── */}
         <Animated.View style={cardStyle(fade4)}>
-          {communityNotice ? (
-            <View style={styles.communityNotice}>
-              <Text style={styles.communityNoticeText}>{communityNotice}</Text>
-            </View>
-          ) : null}
+          {/* Feed tabs */}
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.feedTabRail}
+          >
+            {FEED_TABS.map(ft => {
+              const active = feedTab === ft.key;
+              return (
+                <TouchableOpacity
+                  key={ft.key}
+                  onPress={() => setFeedTab(ft.key)}
+                  style={[styles.feedTab, active && styles.feedTabActive]}
+                >
+                  <Text style={[styles.feedTabText, active && styles.feedTabTextActive]}>{ft.label}</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
 
           <View style={styles.sectionCard}>
             <Text style={styles.sectionTitle}>what parents are carrying</Text>
 
-            {parentCirclePosts.length === 0 && !__DEV__ && !communityNotice ? (
-              <Text style={styles.emptyText}>The porch is quiet right now. Be the first verified parent to share.</Text>
-            ) : null}
+            {parentCirclePosts.length === 0 && (
+              <Text style={styles.emptyText}>{TONE.emptyCircle}</Text>
+            )}
 
             <View style={styles.circlePromise}>
-              <Text style={styles.circlePromiseText}>
-                {parentCirclePosts.length === 0 && __DEV__
-                  ? 'Preview posts below are local samples only. Nothing is uploaded.'
-                  : 'Community posts are anonymous to other parents by design.'}
-              </Text>
+              <Text style={styles.circlePromiseText}>Every post here is from a real parent having a real day.</Text>
               <Text style={styles.circlePromiseSub}>anonymous · no likes · no ranking</Text>
             </View>
 
@@ -448,11 +505,7 @@ export function ParentCircleScreen({
                       key={r.key}
                       onPress={(e) => {
                         e.stopPropagation?.();
-                        if (!String(post.id).startsWith('ps-')) {
-                          void Promise.resolve(reactToParentPost(post.id, r.key)).catch(() => {
-                            Alert.alert('Could not send support', 'Parent Circle could not save that reaction yet.');
-                          });
-                        }
+                        if (!String(post.id).startsWith('ps-')) reactToParentPost(post.id, r.key);
                       }}
                       style={styles.reactionBtn}
                     >
@@ -515,7 +568,7 @@ export function ParentCircleScreen({
               />
               <TouchableOpacity
                 style={styles.sendBtn}
-                onPress={() => { setSelectedQuietReply(''); setActiveReplyPostId(null); }}
+                onPress={() => { void handleQuietReplySubmit(); }}
               >
                 <Text style={styles.sendBtnText}>send quietly</Text>
               </TouchableOpacity>
@@ -648,20 +701,4 @@ const styles = StyleSheet.create({
   sendBtnText:    { color: '#fff', fontWeight: '800' },
   cancelBtn:      { marginTop: 8, padding: 10, alignItems: 'center' },
   cancelBtnText:  { color: '#6b7a5e', fontSize: 13 },
-  communityNotice: {
-    marginBottom: 12,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: 'rgba(251,191,36,0.25)',
-    backgroundColor: 'rgba(217,119,6,0.10)',
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-  },
-  communityNoticeText: {
-    color: '#fbbf24',
-    fontSize: 12,
-    lineHeight: 18,
-    fontWeight: '700',
-  },
-
 });

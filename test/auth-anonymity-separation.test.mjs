@@ -106,22 +106,24 @@ test('anonymous participation controls live in Circle surfaces', () => {
 
 // ── (d) Anonymous posts expose no account identifiers ───────────────────────
 
-test('public Circle feed items carry no author account identifier', () => {
+test('public Circle feed items retain only the public pseudonym, never the private account id', () => {
   const repo = read('src/features/circle/circleRepository.ts');
   const iface = repo.slice(
     repo.indexOf('export interface PublicCircleFeedItem'),
     repo.indexOf('type PublicFeedRpcRow'),
   );
-  assert.doesNotMatch(iface, /userId/);
-  assert.doesNotMatch(iface, /author/);
+  assert.match(iface, /authorPublicId: string/);
+  assert.doesNotMatch(iface, /authorUserId|userId/);
 
   const mapper = repo.slice(
     repo.indexOf('function mapFeedItem'),
     repo.indexOf('export async function loadPublicCircleFeed'),
   );
   assert.doesNotMatch(mapper, /userId:/);
-  // The account id is used only transiently to resolve the pseudonymous
-  // profile through the hardened RPC.
+  assert.match(mapper, /authorPublicId: row\.author_user_id/);
+  // The RPC compatibility field is the random public Circle id. The private
+  // auth.users.id never leaves Postgres; the public id supports profile lookup
+  // and immediate local eviction of every post from a blocked author.
   assert.match(repo, /get_public_circle_profiles/);
   assert.match(mapper, /profiles\.get\(row\.author_user_id\)/);
 });

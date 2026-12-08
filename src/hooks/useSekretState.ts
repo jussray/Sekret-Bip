@@ -176,8 +176,8 @@ export function useSekretState(authenticatedUserId: string | null = null) {
         if (cloudPeriodDays.length > 0) {
           setPeriodDays(current => [...new Set([...current, ...cloudPeriodDays])].sort());
         }
-      } catch (error) {
-        if (__DEV__) console.warn('[state] cloud hydration failed', error);
+      } catch {
+        if (__DEV__) console.warn('STATE_CLOUD_HYDRATION_FAILED');
       }
     })();
 

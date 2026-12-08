@@ -32,3 +32,7 @@ Current Supabase guidance treats RLS-only `SECURITY DEFINER` helpers differently
 - execute grants must be explicit.
 
 The follow-up migration `20261026103000_harden_parent_community_security_definer_surface.sql` therefore moves the two Parent Community RLS classifiers into `private`, rewires the restrictive policies, drops the public helper endpoints, and pins the five intentionally exposed guardian RPCs to an empty search path.
+
+## Historical PR #1189 reconciliation
+
+The parent-only source was exported in [Parents #9](https://github.com/jussray/Sekret-Bip-Parents/pull/9), integrated in [Parents #10](https://github.com/jussray/Sekret-Bip-Parents/pull/10), and its backend ownership guarded in [Parents #11](https://github.com/jussray/Sekret-Bip-Parents/pull/11). Preserve that history without restoring the old local-cache route or duplicate parent repository adapter. Main retains the verified guardian RPC feed and the legacy detail redirect. The reconciliation removes duplicate obsolete screen props from the current feed and adds a regression assertion for one binding per prop. Production RPC availability is not established by this source change.

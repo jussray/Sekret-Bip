@@ -2,6 +2,16 @@
 
 This document is the design handoff contract for new Se'kret Bip screens. Figma work should use the same identity, verification, permission, and privacy rules implemented in code.
 
+## Install the tracked Figma plugin
+
+In Figma, choose **Plugins → Development → Import plugin from manifest…**, then
+select `tools/figma-plugin/manifest.json` from this checkout. The package keeps
+the same plugin ID and includes its script and local character reference. If
+you imported the older manifest, re-import from the tracked path once.
+
+The root `figma/` directory stays ignored for scratch files. Do not place an
+installable plugin or source needed by a fresh checkout in that directory.
+
 ## Design language
 
 - Dark/night mode first
