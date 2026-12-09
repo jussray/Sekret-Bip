@@ -10,6 +10,10 @@ config.resolver.nodeModulesPaths = [
   require('path').resolve(__dirname, 'node_modules'),
 ];
 
+// Enable package.json `exports` field resolution so Metro can find
+// package subpath imports used by the Expo application.
+config.resolver.unstable_enablePackageExports = true;
+
 // Ensure Metro watches the full src/ tree.
 config.watchFolders = [
   require('path').resolve(__dirname, 'src'),

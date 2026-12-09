@@ -2,7 +2,7 @@
  * utils/supabase/types.ts
  *
  * Hand-maintained lightweight row types that mirror the DB schema.
- * Run `npx supabase gen types typescript --project-id jvmbhralyktmdlvglrxk`
+ * Run `npx supabase gen types typescript --project-id tbsevonvegdnlyjgplmm`
  * to auto-generate a full Database type and replace this file.
  */
 
@@ -78,5 +78,4 @@ export type BipPoints = {
   id: number;
   user_id: string;
   total: number;
-  captured_at: string;
 };

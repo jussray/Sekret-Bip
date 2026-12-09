@@ -1,6 +1,5 @@
-// @ts-nocheck
 // screens/ManhoodScreen.tsx
-// Se'kret Bip — Bippin 2: Manhood Dashboard (Rylane-led)
+// Se'kret Bip — Bippin 2: Manhood Dashboard (Sy-led)
 // Layout matches the Manhood mockup:
 //   Hero → Greeting + Streak → Quick Access Grid →
 //   Energy + Sleep cards → Quick Tip → Mood Check-In →
@@ -43,10 +42,10 @@ function timeGreeting() {
 }
 
 const QUICK_ACCESS = [
-  { emoji: '⚡', label: 'puberty\nguide',         target: null },
-  { emoji: '💪', label: 'body\nchanges',           target: null },
-  { emoji: '⭐', label: 'confidence\nboost',       target: null },
-  { emoji: '🧼', label: 'hygiene +\nself-care',   target: null },
+  { emoji: '⚡', label: 'puberty\nguide',         target: 'sekret' },
+  { emoji: '💪', label: 'body\nchanges',           target: 'sekret' },
+  { emoji: '⭐', label: 'confidence\nboost',       target: 'growth' },
+  { emoji: '🧼', label: 'hygiene +\nself-care',   target: 'sekret' },
   { emoji: '🧠', label: 'mind\ncheck-in',          target: 'sekret' },
   { emoji: '📔', label: 'private\njournal',        target: 'pages' },
 ];
@@ -115,7 +114,7 @@ export function ManhoodScreen({
         {/* ── GREETING + STREAK ── */}
         <View style={styles.row}>
           <View style={[cardHalf, { flex: 1.6 }]}>
-            <Text style={styles.greetLabel}>{greeting}, Rylane ⚡</Text>
+            <Text style={styles.greetLabel}>{greeting}, Sy ⚡</Text>
             <Text style={styles.greetBody}>
               Keep building the best{"\n"}version of you.{"\n"}You've got this.
             </Text>

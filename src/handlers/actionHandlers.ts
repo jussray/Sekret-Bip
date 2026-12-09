@@ -1,4 +1,3 @@
-// @ts-nocheck
 /**
  * actionHandlers
  * --------------
@@ -18,7 +17,7 @@ import type {
   VoiceNote,
   MoodEntry,
   ComfortSession,
-} from '../../types/index';
+} from '@/types';
 import type { OracleProfile, OracleSessionSummary } from '../../services/oracleDiscovery';
 import type { SavePageInput } from '../../screens/PagesScreen';
 import {
@@ -27,7 +26,7 @@ import {
   syncCirclePost,
   syncParentCirclePost,
   syncComfortSession,
-} from '../../utils/sync';
+} from '@/utils/sync';
 import type { RoomMemory } from '../types/roomMemory';
 
 type SetState = Dispatch<SetStateAction<AppState>>;
@@ -199,7 +198,7 @@ export function makeSaveParentCirclePost(setState: SetState, withSyncWrap: SyncW
         text,
         date:      new Date().toLocaleDateString(),
         time:      new Date().toLocaleTimeString(),
-        reactions: { beenThere: 0, solidarity: 0, reminder: 0, needed: 0, strength: 0 },
+        reactions: { beenThere: 0, solidarity: 0, reminder: 0, needed: 0, strength: 0 } as ParentCirclePost['reactions'],
       };
       void withSyncWrap(async () => syncParentCirclePost(post));
       return { ...prev, parentCirclePosts: [post, ...prev.parentCirclePosts], parentCirclePostText: '' };
@@ -213,14 +212,13 @@ export function makeReactToParentPost(setState: SetState) {
       ...prev,
       parentCirclePosts: prev.parentCirclePosts.map(p =>
         String(p.id) === String(id)
-          ? {
+          ? ({
               ...p,
               reactions: {
-                ...p.reactions,
-                [type as keyof ParentCirclePost['reactions']]:
-                  (p.reactions[type as keyof ParentCirclePost['reactions']] || 0) + 1,
+                ...(p.reactions ?? {}),
+                [type]: (((p.reactions as Record<string, number> | undefined)?.[type]) ?? 0) + 1,
               },
-            }
+            } as ParentCirclePost)
           : p
       ),
     }));

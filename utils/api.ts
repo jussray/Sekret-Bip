@@ -1,9 +1,8 @@
 /**
- * utils/api.ts
+ * Compatibility re-export for legacy screen imports.
  *
- * LEGACY SHIM — do not edit logic here.
- * Physical implementation is now in src/utils/api.ts.
- *
- * TODO Step 5: delete after all @utils/api imports are migrated.
+ * Canonical Se'kret API helpers, including the launch voice-cost policy, live
+ * in src/utils/api.ts. Keep this file logic-free so legacy and modern routes
+ * cannot drift into different paid/free voice behavior.
  */
-export { fetchSekretReply } from '../src/utils/api';
+export * from '../src/utils/api';

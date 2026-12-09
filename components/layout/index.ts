@@ -1,3 +1,3 @@
-export { BottomNav } from '../BottomNav';
-export { default as BackgroundLayer } from '../BackgroundLayer';
+export { BottomNav } from '@/components/layout/BottomNav';
+export { BackgroundLayer } from '../BackgroundLayer';
 export { PresenceAvatar } from '../PresenceAvatar';

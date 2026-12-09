@@ -5,83 +5,104 @@
  * Import via: import type { JournalEntry } from '@/types';
  */
 
+export * from './identity';
+export * from './verification';
+export * from './safety';
+export * from './doorbell';
+export * from './notifications';
+export * from './companions';
+
 export interface JournalEntry {
-  id:           number;
-  text:         string;
-  mood:         string;
-  date:         string;
-  time:         string;
-  // Extended fields used by PagesScreen, sync, and action handlers
-  source?:      string;
-  entryMode?:   string;
-  moodTag?:     string;
-  imageUri?:    string;
+  id: number;
+  text: string;
+  mood: string;
+  date: string;
+  time: string;
+  source?: string;
+  entryMode?: string;
+  moodTag?: string;
+  imageUri?: string;
+  mediaType?: 'photo' | 'video';
   sekretReply?: string;
-  locked?:      boolean;
-  activeTab?:   string;
+  sekretAvatarState?: string;
+  locked?: boolean;
+  pinned?: boolean;
+  activeTab?: string;
 }
 
 export interface CirclePost {
-  id:   number;
+  // number for locally-created optimistic posts (Date.now()), string for
+  // posts loaded from Circle V2's uuid-keyed `posts` table.
+  id: number | string;
+  authorPublicId?: string;
   text: string;
   date: string;
   time: string;
   reactions: {
-    felt:    number;
+    felt: number;
     comfort: number;
-    proud:   number;
-    stay:    number;
-    /** Reaction added by newer screens; optional to keep backward compat. */
+    proud: number;
+    stay: number;
     sameHere?: number;
   };
-  // Extended fields used by action handlers and sync
-  bipType?:   string;
+  bipType?: string;
   mediaKind?: string;
   circleTag?: string;
-  postMood?:  string;
+  postMood?: string;
 }
 
 export interface VoiceNote {
-  id:       number;
-  title:    string;
-  date:     string;
-  time:     string;
+  id: number;
+  title: string;
+  date: string;
+  time: string;
   duration: string;
-  /** Media classification added by VoiceBipScreen. */
-  type?:    'voice' | 'video' | 'audio';
+  type?: 'voice' | 'video' | 'audio' | 'text' | 'cloud';
+  [key: string]: unknown;
 }
 
 export interface MoodEntry {
-  id:   number;
+  id: number;
   mood: string;
   date: string;
   time: string;
 }
 
 export interface Theme {
-  [key: string]: unknown;
-  name:       string;
-  emoji:      string;
+  name: string;
+  emoji: string;
   background: string;
-  card:       string;
-  accent:     string;
-  soft:       string;
-  /** Optional feeling descriptor added by RoomScreen. */
-  feeling?:   string;
+  card: string;
+  accent: string;
+  soft: string;
+  feeling?: string;
+  [key: string]: unknown;
 }
 
 export interface SekretProfile {
-  name:     string;
-  emoji:    string;
-  title:    string;
-  vibe:     string;
+  name: string;
+  emoji: string;
+  title: string;
+  vibe: string;
   greeting: string;
 }
 
-// Personality IDs — single source of truth
-export type PersonalityId = 'raylene' | 'rylane' | 'cloud' | 'night' | 'oracle';
+export interface TeenProfile {
+  displayName: string;
+  ageRange: '13-15' | '16-17' | '18-19' | '';
+  preferredSekret: 'raylene' | 'rylane' | 'cloud' | 'night' | '';
+  setupComplete: boolean;
+}
 
-// App screen route keys (legacy string router — kept for type safety during migration)
+export interface ParentProfile {
+  displayName: string;
+  role: 'mom' | 'dad' | 'guardian' | 'caregiver' | 'other' | '';
+  teenNickname: string;
+  setupComplete: boolean;
+}
+
+export type PersonalityId = 'raylene' | 'rylane' | 'cloud' | 'night' | 'oracle' | 'parentCoach';
+
 export type ScreenKey =
   | 'home'
   | 'pages'
@@ -95,17 +116,16 @@ export type ScreenKey =
   | 'settings'
   | 'discover';
 
-// ─── Types previously missing from this file ─────────────────────────────────
-// These were referenced by hooks, store, sync, and several screens.
-
 export interface ParentCirclePost {
-  id:        number;
-  text:      string;
-  date:      string;
-  time:      string;
-  mood?:     string;
+  // number for locally-created optimistic posts (Date.now()), string for
+  // posts loaded from Circle V2's uuid-keyed `posts` table.
+  id: number | string;
+  text: string;
+  date: string;
+  time: string;
+  mood?: string;
   circleTag?: string;
-  reactions: {
+  reactions?: {
     felt?: number;
     comfort?: number;
     proud?: number;
@@ -116,40 +136,70 @@ export interface ParentCirclePost {
     reminder?: number;
     needed?: number;
     strength?: number;
+    [key: string]: number | undefined;
   };
 }
 
 export interface ComfortSession {
-  id:            number;
-  date:          string;
-  time:          string;
+  id: number;
+  date: string;
+  time: string;
   durationSecs?: number;
-  type:          string;
-  mood?:         string;
+  type: string;
+  mood?: string;
 }
 
 export interface CrewMember {
-  id:          string;
-  name:        string;
-  relation?:   string;
-  emoji?:      string;
+  id: string | number;
+  name: string;
+  relation?: string;
+  emoji?: string;
   commitment?: string;
-  cadence?:    string;
+  cadence?: 'daily' | 'weekly' | 'whenever' | string;
   inviteCode?: string;
-  addedAt?:    string;
+  addedAt?: string;
 }
 
 export interface CrewCheckIn {
-  id:         number;
-  memberId:   string;
-  date:       string;
-  time:       string;
-  mood:       string;
-  note?:      string;
+  id: number;
+  memberId: string | number;
+  date: string;
+  time: string;
+  mood: string;
+  note?: string;
 }
 
-// ─── Bridge payload (re-exported for types/bridge.ts shim) ───────────────────
+export interface SavePageInput {
+  text: string;
+  source: string;
+  moodTag?: string;
+  entryMode?: string;
+  locked?: boolean;
+  imageUri?: string;
+}
+
 export interface BridgePayload {
-  type:    string;
+  type: string;
   payload: unknown;
+}
+
+export type VibeKey =
+  | 'midnight'
+  | 'rainyDay'
+  | 'musicMode'
+  | 'studyCorner'
+  | 'freshStart'
+  | 'dreamer'
+  | 'grounded'
+  | 'energy'
+  | 'flow'
+  | 'softDay';
+
+export interface VibeLabEntry {
+  id: number;
+  vibeKey: VibeKey;
+  emoji: string;
+  label: string;
+  selectedAt: string;
+  oracleSignal?: string;
 }
