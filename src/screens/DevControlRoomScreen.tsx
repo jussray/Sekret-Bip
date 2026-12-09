@@ -1,47 +1,112 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Linking, Modal, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { router } from 'expo-router';
-import { auditEventToCard, getCurrentFounderProfile, isFounderProfile, listFounderAuditEvents, type AuditEvent, type AuditSeverity, type FounderProfile } from '@/services/founderAudit';
-import { controlRoomIssuesService, type ControlRoomIssue, type IssueStatus } from '@/services/controlRoomIssues';
-import { founderIdeasService, type FounderIdea, type IdeaStatus } from '@/services/founderIdeas';
+import DevControlRoomWorkspace from './DevControlRoomWorkspace';
+import FounderOperatorPanel from '@/features/control-room/FounderOperatorPanel';
+import PromptOsPanel from '@/features/control-room/PromptOsPanel';
+import GuardianReviewsPanel from '@/features/control-room/GuardianReviewsPanel';
+import WorkerPanel from '@/features/control-room/WorkerPanel';
+import FallbackTelemetryPanel from '@/features/control-room/FallbackTelemetryPanel';
+import { getCurrentFounderProfile, isFounderProfile, type FounderProfile } from '@/services/founderAudit';
 
-type Tab = 'overview' | 'projects' | 'fix-queue' | 'ideas';
-type Source = 'all' | 'runtime' | 'voice' | 'navigation' | 'worker' | 'asset' | 'auth' | 'supabase' | 'scanner';
-type Quick = 'all' | 'critical' | 'new-today' | 'safety' | 'assets' | 'supabase';
-type Card = { id:string; origin:'normalized'|'raw'; title:string; summary:string; fix:string; category:string; severity:AuditSeverity; status:IssueStatus; source:Source; fingerprint?:string; fingerprintKey?:string; surface?:string; users?:number; occurrences?:number; first?:string; last?:string; metadata?:Record<string,unknown>|null };
-type ProjectStatus = 'active' | 'building' | 'paused' | 'shipped';
-type Project = { id:string; name:string; tagline:string; emoji:string; status:ProjectStatus; tech:string[]; publicUrl?:string };
+type ControlRoomSurface = 'founder-operator' | 'operations' | 'fallbacks' | 'guardian-reviews' | 'prompt-os' | 'worker';
 
-const COLORS:Record<AuditSeverity,string>={critical:'#f87171',error:'#fb923c',warning:'#fbbf24',info:'#60a5fa'};
-const WEIGHT:Record<AuditSeverity,number>={critical:4,error:3,warning:2,info:1};
-const SOURCES:Source[]=['all','runtime','voice','navigation','worker','asset','auth','supabase','scanner'];
-const QUICKS:Quick[]=['all','critical','new-today','safety','assets','supabase'];
-const SEVERITIES:('all'|AuditSeverity)[]=['all','critical','error','warning','info'];
-const PROJECT_STATUS_COLOR:Record<ProjectStatus,string>={active:'#34d399',building:'#fbbf24',paused:'#9ca3af',shipped:'#60a5fa'};
-const PROJECTS:Project[]=[
-  {id:'sekret-bip',name:"Se'kret Bip",tagline:'Teen emotional wellness, self-expression, safety, and optional parent connection.',emoji:'💜',status:'active',tech:['React Native','Expo','TypeScript','Supabase','Cloudflare Workers'],publicUrl:'https://github.com/jussray/Bip'},
-  {id:'juss-beautiful-hair',name:'Juss Beautiful Hair',tagline:'Hair products storefront, payments, fulfillment, and brand operations.',emoji:'💇🏾‍♀️',status:'building',tech:['React','Cloudflare','Stripe','Storefront']},
-];
+export default function DevControlRoomScreen() {
+  const [surface, setSurface] = useState<ControlRoomSurface>('founder-operator');
+  const [profile, setProfile] = useState<FounderProfile | null>(null);
+  const [loading, setLoading] = useState(true);
 
-function text(meta:Record<string,unknown>|null|undefined,key:string){const value=meta?.[key];return typeof value==='string'&&value.trim()?value:undefined;}
-function severity(value?:string):AuditSeverity{return value==='critical'||value==='error'||value==='warning'||value==='info'?value:'info';}
-function sourceOf(input:string):Source{const v=input.toLowerCase();if(v.includes('voice'))return'voice';if(v.includes('navigation')||v.includes('route'))return'navigation';if(v.includes('worker')||v.includes('cloudflare'))return'worker';if(v.includes('asset')||v.includes('image')||v.includes('room_scene'))return'asset';if(v.includes('auth')||v.includes('login')||v.includes('signup')||v.includes('session'))return'auth';if(v.includes('supabase')||v.includes('database')||v.includes('storage')||v.includes('sync'))return'supabase';if(v.includes('scan')||v.includes('structural')||v.includes('rls'))return'scanner';return'runtime';}
-function today(value?:string){if(!value)return false;const d=new Date(value),n=new Date();return !Number.isNaN(d.getTime())&&d.toDateString()===n.toDateString();}
-function date(value?:string){if(!value)return'Unknown';const d=new Date(value);return Number.isNaN(d.getTime())?value:d.toLocaleString();}
-function normalized(issue:ControlRoomIssue):Card{const m=issue.metadata;return{id:issue.id,origin:'normalized',title:issue.title,summary:issue.summary||'No summary recorded.',fix:issue.suggested_fix||text(m,'suggested_fix')||'Review linked events and reproduce the operation.',category:issue.category,severity:severity(issue.severity),status:issue.status,source:sourceOf([issue.category,issue.source,text(m,'source'),text(m,'fingerprint_key')].filter(Boolean).join(' ')),fingerprint:issue.fingerprint??text(m,'fingerprint'),fingerprintKey:text(m,'fingerprint_key'),surface:issue.affected_surface,users:issue.affected_users,occurrences:issue.occurrence_count,first:issue.first_seen_at,last:issue.last_seen_at,metadata:m};}
-function raw(event:AuditEvent):Card{const c=auditEventToCard(event),m=event.metadata;return{id:event.id,origin:'raw',title:c.title,summary:c.summary,fix:text(m,'suggested_fix')||c.fix,category:c.category,severity:c.severity,status:event.resolved?'resolved':'open',source:sourceOf([c.category,event.event_type,text(m,'source'),text(m,'fingerprint_key')].filter(Boolean).join(' ')),fingerprint:text(m,'fingerprint'),fingerprintKey:text(m,'fingerprint_key'),surface:event.screen??undefined,occurrences:1,first:event.created_at,last:event.created_at,metadata:m};}
+  useEffect(() => {
+    let active = true;
+    void getCurrentFounderProfile()
+      .then(value => {
+        if (active) setProfile(value);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
-function Chip({label,active,onPress,color}:{label:string;active:boolean;onPress:()=>void;color?:string}){return <TouchableOpacity style={[s.chip,active&&{backgroundColor:color??'#6d28d9',borderColor:color??'#a78bfa'}]} onPress={onPress}><Text style={[s.chipText,active&&s.chipTextActive]}>{label}</Text></TouchableOpacity>;}
-function Issue({item,onPress}:{item:Card;onPress:()=>void}){return <TouchableOpacity style={s.card} onPress={onPress}><View style={s.top}><View style={[s.dot,{backgroundColor:COLORS[item.severity]}]}/><Text style={s.badge}>{item.category}</Text><Text style={s.source}>{item.source}</Text><Text style={[s.level,{color:COLORS[item.severity]}]}>{item.severity}</Text></View><Text style={s.cardTitle}>{item.title}</Text><Text style={s.summary} numberOfLines={2}>{item.summary}</Text><View style={s.meta}>{item.surface?<Text style={s.metaText}>Surface: {item.surface}</Text>:null}{typeof item.occurrences==='number'?<Text style={s.metaText}>{item.occurrences} occurrence{item.occurrences===1?'':'s'}</Text>:null}</View><View style={s.footer}><Text style={s.origin}>{item.origin==='normalized'?'Grouped issue':'Raw event'}</Text><Text style={s.arrow}>›</Text></View></TouchableOpacity>;}
-function Detail({item,onClose,onResolve}:{item:Card|null;onClose:()=>void;onResolve:(card:Card)=>void}){if(!item)return null;const op=text(item.metadata,'operation')||text(item.metadata,'functionName');return <Modal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}><ScrollView style={s.sheet} contentContainerStyle={s.sheetContent}><View style={s.handle}/><Text style={[s.sheetLevel,{color:COLORS[item.severity]}]}>{item.severity.toUpperCase()}</Text><Text style={s.sheetTitle}>{item.title}</Text><View style={s.grid}><Text style={s.label}>Status</Text><Text style={s.value}>{item.status}</Text><Text style={s.label}>Source</Text><Text style={s.value}>{item.source}</Text><Text style={s.label}>Category</Text><Text style={s.value}>{item.category}</Text>{item.surface?<><Text style={s.label}>Surface</Text><Text style={s.value}>{item.surface}</Text></>:null}{op?<><Text style={s.label}>Operation</Text><Text style={s.value}>{op}</Text></>:null}{typeof item.occurrences==='number'?<><Text style={s.label}>Occurrences</Text><Text style={s.value}>{item.occurrences}</Text></>:null}{typeof item.users==='number'?<><Text style={s.label}>Affected users</Text><Text style={s.value}>{item.users}</Text></>:null}<Text style={s.label}>First seen</Text><Text style={s.value}>{date(item.first)}</Text><Text style={s.label}>Last seen</Text><Text style={s.value}>{date(item.last)}</Text></View>{item.fingerprintKey?<View style={s.fp}><Text style={s.fpLabel}>Fingerprint key</Text><Text style={s.fpText}>{item.fingerprintKey}</Text></View>:null}{item.fingerprint?<View style={s.fp}><Text style={s.fpLabel}>Canonical fingerprint</Text><Text style={s.fpText}>{item.fingerprint}</Text></View>:null}<Text style={s.section}>Summary</Text><Text style={s.body}>{item.summary}</Text><Text style={s.section}>Suggested fix</Text><View style={s.fix}><Text style={s.fixText}>{item.fix}</Text></View><View style={s.actions}>{item.status!=='resolved'?<TouchableOpacity style={[s.action,s.resolve]} onPress={()=>{onResolve(item);onClose();}}><Text style={s.actionText}>✓ Mark resolved</Text></TouchableOpacity>:null}<TouchableOpacity style={[s.action,s.close]} onPress={onClose}><Text style={s.actionText}>Close</Text></TouchableOpacity></View></ScrollView></Modal>;}
-function Idea({idea,onAdvance}:{idea:FounderIdea;onAdvance:(id:string,status:IdeaStatus)=>void}){const next:Partial<Record<IdeaStatus,IdeaStatus>>={backlog:'planned',researching:'planned',planned:'building',building:'testing',testing:'shipped'};return <View style={s.idea}><Text style={s.ideaStatus}>{idea.status}</Text><Text style={s.ideaTitle}>{idea.title}</Text>{idea.notes?<Text style={s.ideaNotes}>{idea.notes}</Text>:null}{next[idea.status]?<TouchableOpacity style={s.advance} onPress={()=>onAdvance(idea.id,next[idea.status]!)}><Text style={s.advanceText}>Move to {next[idea.status]} →</Text></TouchableOpacity>:null}</View>;}
-function Projects(){const active=PROJECTS.filter(p=>p.status==='active').length,building=PROJECTS.filter(p=>p.status==='building').length;return <><View style={s.projectHero}><Text style={s.kicker}>FOUNDER WORKSPACE</Text><Text style={s.projectTitle}>Projects</Text><Text style={s.headerSub}>Portfolio status with public links only.</Text></View><View style={s.stats}><View style={s.stat}><Text style={[s.statNum,{color:'#a78bfa'}]}>{PROJECTS.length}</Text><Text style={s.statLabel}>projects</Text></View><View style={s.stat}><Text style={[s.statNum,{color:PROJECT_STATUS_COLOR.active}]}>{active}</Text><Text style={s.statLabel}>active</Text></View><View style={s.stat}><Text style={[s.statNum,{color:PROJECT_STATUS_COLOR.building}]}>{building}</Text><Text style={s.statLabel}>building</Text></View></View>{PROJECTS.map(p=>{const c=PROJECT_STATUS_COLOR[p.status];return <View key={p.id} style={s.projectCard}><View style={s.projectTop}><Text style={s.projectEmoji}>{p.emoji}</Text><View style={{flex:1}}><Text style={s.projectName}>{p.name}</Text><View style={[s.projectBadge,{borderColor:c,backgroundColor:`${c}20`}]}><Text style={[s.projectBadgeText,{color:c}]}>{p.status}</Text></View></View></View><Text style={s.projectTagline}>{p.tagline}</Text><View style={s.projectTech}>{p.tech.map(t=><View key={t} style={s.projectChip}><Text style={s.projectChipText}>{t}</Text></View>)}</View>{p.publicUrl?<TouchableOpacity style={s.projectLink} onPress={()=>void Linking.openURL(p.publicUrl!)}><Text style={s.projectLinkText}>↗ Open public repository</Text></TouchableOpacity>:<Text style={s.projectPrivate}>No private repository link is bundled in the app.</Text>}</View>;})}</>;}
+  if (loading) {
+    return <View style={styles.center}>
+      <ActivityIndicator color="#a78bfa" />
+      <Text style={styles.muted}>Opening Founder Control Room…</Text>
+    </View>;
+  }
 
-export default function DevControlRoomScreen(){const[loading,setLoading]=useState(true),[refreshing,setRefreshing]=useState(false),[profile,setProfile]=useState<FounderProfile|null>(null),[issues,setIssues]=useState<ControlRoomIssue[]>([]),[events,setEvents]=useState<AuditEvent[]>([]),[ideas,setIdeas]=useState<FounderIdea[]>([]),[tab,setTab]=useState<Tab>('overview'),[source,setSource]=useState<Source>('all'),[sev,setSev]=useState<'all'|AuditSeverity>('all'),[quick,setQuick]=useState<Quick>('all'),[selected,setSelected]=useState<Card|null>(null);
-const load=useCallback(async()=>{const p=await getCurrentFounderProfile();setProfile(p);if(isFounderProfile(p)){const[i,e,d]=await Promise.all([controlRoomIssuesService.list(),listFounderAuditEvents(100),founderIdeasService.list()]);setIssues(i);setEvents(e);setIdeas(d);}else{setIssues([]);setEvents([]);setIdeas([]);}setLoading(false);},[]);useEffect(()=>{void load();},[load]);const refresh=useCallback(async()=>{setRefreshing(true);try{await load();}finally{setRefreshing(false);}},[load]);
-const normalizedCards=useMemo(()=>issues.map(normalized),[issues]),rawCards=useMemo(()=>events.filter(e=>!e.resolved).map(raw),[events]),cards=useMemo(()=>normalizedCards.length?normalizedCards:rawCards,[normalizedCards,rawCards]);const active=cards.filter(c=>c.status!=='resolved');const filtered=useMemo(()=>cards.filter(c=>source==='all'||c.source===source).filter(c=>sev==='all'||c.severity===sev).filter(c=>quick==='all'||quick==='critical'&&c.severity==='critical'||quick==='new-today'&&today(c.first)||quick==='safety'&&c.category.toLowerCase().includes('safety')||quick==='assets'&&c.source==='asset'||quick==='supabase'&&c.source==='supabase').sort((a,b)=>WEIGHT[b.severity]-WEIGHT[a.severity]||new Date(b.last??0).getTime()-new Date(a.last??0).getTime()),[cards,source,sev,quick]);const counts=useMemo(()=>{const out:Partial<Record<Source,number>>={};for(const c of active)out[c.source]=(out[c.source]??0)+1;return out;},[active]);
-const resolve=useCallback(async(c:Card)=>{if(c.origin==='normalized'){const ok=await controlRoomIssuesService.updateStatus(c.id,'resolved');if(ok)setIssues(v=>v.map(i=>i.id===c.id?{...i,status:'resolved'}:i));}else{const ok=await controlRoomIssuesService.resolveAuditEvent(c.id);if(ok)setEvents(v=>v.map(e=>e.id===c.id?{...e,resolved:true}:e));}},[]);const advance=useCallback(async(id:string,status:IdeaStatus)=>{const ok=await founderIdeasService.updateStatus(id,status);if(ok)setIdeas(v=>v.map(i=>i.id===id?{...i,status}:i));},[]);
-if(loading)return <View style={s.center}><ActivityIndicator color="#a78bfa"/><Text style={s.centerText}>Opening Control Room…</Text></View>;if(!isFounderProfile(profile))return <View style={s.center}><Text style={s.lock}>🔒</Text><Text style={s.lockTitle}>Developer tools locked</Text><Text style={s.centerText}>This screen requires developer, admin, or founder access.</Text><TouchableOpacity style={s.back} onPress={()=>router.replace('/')}><Text style={s.backText}>Back to Bip</Text></TouchableOpacity></View>;
-return <View style={s.root}><View style={s.header}><Text style={s.kicker}>SE'KRET BIP · DEV</Text><Text style={s.headerTitle}>Control Room</Text><Text style={s.headerSub}>Runtime fingerprints, grouped issues, and developer actions.</Text></View><View style={s.tabs}>{(['overview','projects','fix-queue','ideas'] as Tab[]).map(t=><TouchableOpacity key={t} style={[s.tab,tab===t&&s.tabActive]} onPress={()=>setTab(t)}><Text style={[s.tabText,tab===t&&s.tabTextActive]}>{t==='fix-queue'?'Fix Queue':t[0].toUpperCase()+t.slice(1)}</Text></TouchableOpacity>)}</View><ScrollView style={s.scroll} contentContainerStyle={s.content} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor="#a78bfa"/>}>{tab==='overview'?<><View style={s.stats}><View style={s.stat}><Text style={[s.statNum,{color:'#f87171'}]}>{active.filter(c=>c.severity==='critical').length}</Text><Text style={s.statLabel}>critical</Text></View><View style={s.stat}><Text style={[s.statNum,{color:'#a78bfa'}]}>{active.length}</Text><Text style={s.statLabel}>active</Text></View><View style={s.stat}><Text style={[s.statNum,{color:'#60a5fa'}]}>{active.filter(c=>today(c.first)).length}</Text><Text style={s.statLabel}>new today</Text></View></View><Text style={s.section}>Runtime sources</Text><View style={s.sourceGrid}>{SOURCES.filter(x=>x!=='all').map(x=><TouchableOpacity key={x} style={s.sourceCard} onPress={()=>{setSource(x);setTab('fix-queue');}}><Text style={s.sourceTitle}>{x}</Text><Text style={s.sourceCount}>{counts[x]??0}</Text><Text style={s.sourceHint}>open issues</Text></TouchableOpacity>)}</View></>:null}{tab==='projects'?<Projects/>:null}{tab==='fix-queue'?<><Text style={s.section}>Quick filters</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.filter}>{QUICKS.map(x=><Chip key={x} label={x==='all'?'Everything':x.replace('-',' ')} active={quick===x} onPress={()=>setQuick(x)}/>)}</ScrollView><Text style={s.section}>Source</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.filter}>{SOURCES.map(x=><Chip key={x} label={x==='all'?'All sources':x} active={source===x} onPress={()=>setSource(x)}/>)}</ScrollView><Text style={s.section}>Severity</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.filter}>{SEVERITIES.map(x=><Chip key={x} label={x==='all'?'All severities':x} active={sev===x} color={x==='all'?undefined:COLORS[x]} onPress={()=>setSev(x)}/>)}</ScrollView><Text style={s.result}>{filtered.length} issue{filtered.length===1?'':'s'}</Text>{filtered.length?filtered.map(c=><Issue key={`${c.origin}-${c.id}`} item={c} onPress={()=>setSelected(c)}/>):<View style={s.empty}><Text style={s.emptyEmoji}>✅</Text><Text style={s.emptyText}>No issues match these filters.</Text></View>}</>:null}{tab==='ideas'?<><Text style={s.section}>Founder ideas</Text>{ideas.length?ideas.map(i=><Idea key={i.id} idea={i} onAdvance={advance}/>):<View style={s.empty}><Text style={s.emptyEmoji}>💡</Text><Text style={s.emptyText}>No ideas saved yet.</Text></View>}</>:null}</ScrollView><Detail item={selected} onClose={()=>setSelected(null)} onResolve={resolve}/></View>;}
+  if (!isFounderProfile(profile)) {
+    return <View style={styles.center}>
+      <Text style={styles.lock}>🔒</Text>
+      <Text style={styles.lockTitle}>Developer tools locked</Text>
+      <TouchableOpacity
+        accessibilityRole="button"
+        accessibilityLabel="Back to Bip"
+        style={styles.primary}
+        onPress={() => router.replace('/')}
+      >
+        <Text style={styles.primaryText}>Back to Bip</Text>
+      </TouchableOpacity>
+    </View>;
+  }
 
-const s=StyleSheet.create({root:{flex:1,backgroundColor:'#080611'},center:{flex:1,backgroundColor:'#080611',alignItems:'center',justifyContent:'center',padding:24},centerText:{color:'#c4b5fd',textAlign:'center',marginTop:10},lock:{fontSize:48},lockTitle:{color:'#fff',fontSize:24,fontWeight:'900'},back:{marginTop:20,backgroundColor:'#6d28d9',paddingHorizontal:18,paddingVertical:12,borderRadius:18},backText:{color:'#fff',fontWeight:'800'},header:{padding:18,backgroundColor:'#100c21',borderBottomWidth:1,borderBottomColor:'rgba(255,255,255,.08)'},kicker:{color:'#a78bfa',fontSize:11,fontWeight:'900',letterSpacing:1.2},headerTitle:{color:'#fff',fontSize:28,fontWeight:'900',marginTop:4},headerSub:{color:'#c4b5fd',fontSize:13,marginTop:4},tabs:{flexDirection:'row',padding:10,gap:8,backgroundColor:'#0f0c1f'},tab:{flex:1,alignItems:'center',paddingVertical:9,borderRadius:14,borderWidth:1,borderColor:'rgba(255,255,255,.1)'},tabActive:{backgroundColor:'#3b0764',borderColor:'#a78bfa'},tabText:{color:'#9ca3af',fontWeight:'800',fontSize:12},tabTextActive:{color:'#fff'},scroll:{flex:1},content:{padding:16,paddingBottom:42},stats:{flexDirection:'row',gap:10,marginBottom:20},stat:{flex:1,padding:14,borderRadius:18,backgroundColor:'#121025',borderWidth:1,borderColor:'rgba(255,255,255,.08)'},statNum:{fontSize:27,fontWeight:'900'},statLabel:{color:'#9ca3af',fontSize:12,fontWeight:'700'},section:{color:'#fff',fontSize:19,fontWeight:'900',marginTop:12,marginBottom:10},sourceGrid:{flexDirection:'row',flexWrap:'wrap',gap:10},sourceCard:{width:'48%',backgroundColor:'#13102a',borderRadius:18,padding:14,borderWidth:1,borderColor:'rgba(255,255,255,.09)'},sourceTitle:{color:'#c4b5fd',fontSize:13,fontWeight:'800',textTransform:'capitalize'},sourceCount:{color:'#fff',fontSize:27,fontWeight:'900',marginTop:6},sourceHint:{color:'#6b7280',fontSize:11},filter:{marginBottom:10},chip:{paddingHorizontal:12,paddingVertical:7,borderRadius:999,borderWidth:1,borderColor:'rgba(255,255,255,.15)',marginRight:7},chipText:{color:'#9ca3af',fontSize:12,fontWeight:'800',textTransform:'capitalize'},chipTextActive:{color:'#fff'},result:{color:'#8b5cf6',fontSize:12,fontWeight:'800',marginBottom:10},card:{backgroundColor:'#120f24',borderRadius:20,padding:14,borderWidth:1,borderColor:'rgba(255,255,255,.1)',marginBottom:10},top:{flexDirection:'row',alignItems:'center',gap:7,marginBottom:8},dot:{width:8,height:8,borderRadius:4},badge:{color:'#67e8f9',fontSize:10,fontWeight:'900',textTransform:'uppercase'},source:{color:'#c4b5fd',fontSize:10,fontWeight:'900',textTransform:'uppercase'},level:{marginLeft:'auto',fontWeight:'900',fontSize:11,textTransform:'uppercase'},cardTitle:{color:'#fff',fontSize:16,fontWeight:'900',marginBottom:4},summary:{color:'#ddd6fe',fontSize:13,lineHeight:19},meta:{flexDirection:'row',flexWrap:'wrap',gap:10,marginTop:9},metaText:{color:'#9ca3af',fontSize:11},footer:{flexDirection:'row',justifyContent:'space-between',marginTop:10},origin:{color:'#8b5cf6',fontWeight:'800',fontSize:11},arrow:{color:'#6b7280',fontSize:18},empty:{alignItems:'center',paddingVertical:42},emptyEmoji:{fontSize:36},emptyText:{color:'#9ca3af',marginTop:8},idea:{backgroundColor:'#13102a',borderRadius:20,padding:14,borderWidth:1,borderColor:'rgba(255,255,255,.1)',marginBottom:10},ideaStatus:{color:'#a78bfa',fontSize:11,fontWeight:'900',textTransform:'uppercase'},ideaTitle:{color:'#fff',fontSize:16,fontWeight:'900',marginTop:5},ideaNotes:{color:'#c4b5fd',fontSize:13,marginTop:4},advance:{alignSelf:'flex-start',marginTop:10,borderRadius:999,paddingHorizontal:12,paddingVertical:7,backgroundColor:'rgba(139,92,246,.16)'},advanceText:{color:'#a78bfa',fontWeight:'800',fontSize:12},sheet:{flex:1,backgroundColor:'#0d0b1e'},sheetContent:{padding:20,paddingBottom:48},handle:{width:40,height:4,borderRadius:2,backgroundColor:'rgba(255,255,255,.16)',alignSelf:'center',marginBottom:20},sheetLevel:{fontWeight:'900',fontSize:12},sheetTitle:{color:'#fff',fontSize:23,fontWeight:'900',marginTop:8,marginBottom:14},grid:{backgroundColor:'#141126',borderRadius:16,padding:12,flexDirection:'row',flexWrap:'wrap',marginBottom:14},label:{width:'36%',color:'#9ca3af',fontSize:12,marginBottom:8},value:{width:'64%',color:'#fff',fontSize:12,fontWeight:'700',marginBottom:8},fp:{backgroundColor:'#17132f',borderRadius:14,padding:12,marginBottom:10,borderWidth:1,borderColor:'rgba(167,139,250,.22)'},fpLabel:{color:'#a78bfa',fontSize:11,fontWeight:'900',textTransform:'uppercase',marginBottom:5},fpText:{color:'#e9d5ff',fontSize:12},body:{color:'#ddd6fe',fontSize:14,lineHeight:22},fix:{backgroundColor:'rgba(255,255,255,.05)',borderRadius:14,padding:12},fixText:{color:'#fff',fontSize:14},actions:{flexDirection:'row',gap:10,marginTop:22},action:{flex:1,borderRadius:18,paddingVertical:14,alignItems:'center'},resolve:{backgroundColor:'#065f46'},close:{backgroundColor:'#1f2937'},actionText:{color:'#fff',fontWeight:'900'},projectHero:{backgroundColor:'#151029',borderRadius:22,padding:18,borderWidth:1,borderColor:'rgba(255,255,255,.1)',marginBottom:14},projectTitle:{color:'#fff',fontSize:28,fontWeight:'900',marginTop:5},projectCard:{backgroundColor:'#120f24',borderRadius:20,padding:16,borderWidth:1,borderColor:'rgba(167,139,250,.24)',marginBottom:12},projectTop:{flexDirection:'row',gap:12},projectEmoji:{fontSize:28},projectName:{color:'#fff',fontSize:18,fontWeight:'900'},projectBadge:{alignSelf:'flex-start',borderRadius:999,borderWidth:1,paddingHorizontal:9,paddingVertical:3,marginTop:6},projectBadgeText:{fontSize:10,fontWeight:'900',textTransform:'uppercase'},projectTagline:{color:'#ddd6fe',fontSize:13,lineHeight:19,marginTop:12},projectTech:{flexDirection:'row',flexWrap:'wrap',gap:6,marginTop:12},projectChip:{backgroundColor:'rgba(255,255,255,.06)',paddingHorizontal:8,paddingVertical:4,borderRadius:9},projectChipText:{color:'#9ca3af',fontSize:11,fontWeight:'700'},projectLink:{alignSelf:'flex-start',marginTop:14,borderRadius:12,borderWidth:1,borderColor:'rgba(167,139,250,.45)',paddingHorizontal:12,paddingVertical:8},projectLinkText:{color:'#c4b5fd',fontSize:12,fontWeight:'800'},projectPrivate:{color:'#9ca3af',fontSize:11,marginTop:14}});
+  return <View style={styles.root}>
+    <View style={styles.switcher}>
+      {([
+        ['founder-operator', 'Operator'],
+        ['operations', 'Operations'],
+        ['fallbacks', 'Fallbacks'],
+        ['guardian-reviews', 'Guardians'],
+        ['prompt-os', 'Prompt OS'],
+        ['worker', 'Worker'],
+      ] as const).map(([id, label]) => (
+        <TouchableOpacity
+          key={id}
+          accessibilityRole="button"
+          accessibilityLabel={label}
+          accessibilityState={{ selected: surface === id }}
+          style={[styles.button, surface === id && styles.active]}
+          onPress={() => setSurface(id)}
+        >
+          <Text style={[styles.label, surface === id && styles.activeLabel]}>{label}</Text>
+        </TouchableOpacity>
+      ))}
+    </View>
+    <View style={styles.content}>
+      {surface === 'founder-operator'
+        ? <FounderOperatorPanel />
+        : surface === 'operations'
+          ? <DevControlRoomWorkspace />
+          : surface === 'fallbacks'
+            ? <FallbackTelemetryPanel />
+            : surface === 'guardian-reviews'
+              ? <GuardianReviewsPanel />
+              : surface === 'prompt-os'
+                ? <PromptOsPanel />
+                : <WorkerPanel />}
+    </View>
+  </View>;
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: '#080611' },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, backgroundColor: '#080611', padding: 24 },
+  muted: { color: '#8f899e', fontSize: 12 },
+  lock: { fontSize: 34 },
+  lockTitle: { color: '#fff', fontSize: 20, fontWeight: '900' },
+  primary: { backgroundColor: '#6d28d9', borderRadius: 12, paddingHorizontal: 16, paddingVertical: 11 },
+  primaryText: { color: '#fff', fontWeight: '900' },
+  switcher: {
+    position: 'absolute', zIndex: 20, right: 12, left: 12, top: 12,
+    flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 6,
+    backgroundColor: '#0d0a15', borderRadius: 18, padding: 4,
+    borderWidth: 1, borderColor: '#272238',
+  },
+  button: { paddingHorizontal: 10, paddingVertical: 7, borderRadius: 999 },
+  active: { backgroundColor: '#6d28d9' },
+  label: { color: '#8f899e', fontWeight: '800', fontSize: 11 },
+  activeLabel: { color: '#fff' },
+  content: { flex: 1 },
+});
