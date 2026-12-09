@@ -321,3 +321,19 @@ test('production Playwright verifies both public variants and their Enter paths'
   assert.match(productionSmoke, /toHaveCount\(0\)/);
   assert.doesNotMatch(productionSmoke, /toHaveText\('Suhana'\)/);
 });
+
+test('release probe redacts URL userinfo, queries and fragments on success and failure', async () => {
+  const raw = 'https://fixture-user:fixture-password@example.invalid/health?probe=fixture#fragment';
+  const clean = 'https://example.invalid/health';
+  const accessAuth = {configured:false,headers:{}};
+  const success = await probeJsonEndpoint(raw, {accessAuth,fetchImpl: async () => ({
+    ok:true,status:200,url:raw,redirected:false,
+    headers:{get: () => 'application/json'},json: async () => ({ok:true}),
+  })});
+  assert.equal(success.requestedUrl, clean);
+  assert.equal(success.finalUrl, clean);
+  const failure = await probeJsonEndpoint(raw, {accessAuth,fetchImpl: async () => { throw new Error('synthetic failure'); }});
+  assert.equal(failure.requestedUrl, clean);
+  assert.equal(failure.finalUrl, null);
+  assert.equal(failure.classification, 'fetch-error');
+});

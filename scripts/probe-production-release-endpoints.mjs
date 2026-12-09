@@ -55,6 +55,8 @@ export function sanitizeObservedUrl(rawUrl) {
   if (!value) return null;
   try {
     const parsed = new URL(value);
+    parsed.username = '';
+    parsed.password = '';
     parsed.search = '';
     parsed.hash = '';
     if (isCloudflareAccessUrl(value)) {
@@ -135,7 +137,7 @@ export async function probeJsonEndpoint(rawUrl, {fetchImpl = fetch, accessAuth} 
       challengeBlockPage,
     };
     const evidence = {
-      requestedUrl: rawUrl,
+      requestedUrl: sanitizeObservedUrl(rawUrl),
       finalUrl: sanitizeObservedUrl(rawFinalUrl),
       status: response.status,
       ok: response.ok,
@@ -156,7 +158,7 @@ export async function probeJsonEndpoint(rawUrl, {fetchImpl = fetch, accessAuth} 
     };
   } catch (error) {
     return {
-      requestedUrl: rawUrl,
+      requestedUrl: sanitizeObservedUrl(rawUrl),
       finalUrl: null,
       status: null,
       ok: false,
