@@ -14,7 +14,7 @@ import {
 import { router } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAppContext } from '@/context/AppContext';
-import { BIP_SURFACE } from '../../constants/vibeColors';
+import { getSupabase } from '@/utils/supabase';
 import { THEME_PACKS } from '@constants/theme';
 import {
   cancelDailyReminder,
@@ -27,7 +27,6 @@ import { AccountDeletionControls } from '@/components/settings/AccountDeletionCo
 import { DataExportControls } from '@/components/settings/DataExportControls';
 import { ParentLinkStatusCard } from '@/components/settings/ParentLinkStatusCard';
 import { advanceStage } from '@/services/onboarding';
-import { getSupabase } from '@/utils/supabase';
 
 const THEME_ORDER = Object.keys(THEME_PACKS) as (keyof typeof THEME_PACKS)[];
 
@@ -72,11 +71,7 @@ export default function SettingsScreen() {
     notificationsEnabled,
     setNotificationsEnabled,
     resetApp,
-    colorScheme,
-    setColorScheme,
   } = useAppContext();
-
-  const cs = BIP_SURFACE[colorScheme];
 
   const { sleepWindow, setSleepWindow } = useSleepGuard();
 
@@ -103,6 +98,47 @@ export default function SettingsScreen() {
       await cancelDailyReminder();
       setNotificationsEnabled(false);
     }
+  }
+
+  function handleDeleteAccount() {
+    Alert.alert(
+      'Delete your account?',
+      'This permanently deletes your account and all your data — journal entries, moods, voice bips, and your profile. This cannot be undone.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Yes, delete everything',
+          style: 'destructive',
+          onPress: () =>
+            Alert.alert(
+              'Are you sure?',
+              'Your account will be permanently removed. There is no way to recover it.',
+              [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                  text: 'Delete Account',
+                  style: 'destructive',
+                  onPress: async () => {
+                    const sb = getSupabase();
+                    if (!sb) { Alert.alert('Error', 'Not signed in.'); return; }
+                    const { data, error: fnErr } = await sb.functions.invoke('delete-account', {
+                      method: 'POST',
+                    });
+                    if (fnErr || data?.error) {
+                      Alert.alert('Error', 'Could not delete account. Please try again.');
+                      return;
+                    }
+                    await sb.auth.signOut();
+                    await AsyncStorage.clear();
+                    resetApp();
+                    router.replace('/(auth)/login' as any);
+                  },
+                },
+              ],
+            ),
+        },
+      ],
+    );
   }
 
   function handleDeleteData() {
@@ -161,73 +197,62 @@ export default function SettingsScreen() {
   }, [codeInput]);
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: cs.root }]}>
+    <SafeAreaView style={styles.container}>
       <ScrollView contentContainerStyle={styles.content}>
-        <Text style={[styles.title, { color: cs.textPrimary }]}>Settings</Text>
+        <Text style={styles.title}>Settings</Text>
 
-        <Text style={[styles.sectionTitle, { color: cs.section }]}>Appearance</Text>
-        <View style={[styles.row, { backgroundColor: cs.row }]}>
-          <Text style={[styles.label, { color: cs.textPrimary }]}>Dark mode</Text>
-          <Switch
-            value={colorScheme === 'dark'}
-            onValueChange={(v) => setColorScheme(v ? 'dark' : 'light')}
-            trackColor={{ false: cs.inputBorder, true: cs.accent }}
-            thumbColor="#fff"
-          />
-        </View>
-
-        <Text style={[styles.sectionTitle, { color: cs.section }]}>Side</Text>
-        <View style={[styles.row, { backgroundColor: cs.row }]}>
-          <Text style={[styles.label, { color: cs.textPrimary }]}>Teen side</Text>
+        <Text style={styles.sectionTitle}>Side</Text>
+        <View style={styles.row}>
+          <Text style={styles.label}>Teen side</Text>
           <Switch value={userSide === 'teen'} onValueChange={(value) => setUserSide(value ? 'teen' : 'parent')} />
         </View>
 
-        <Text style={[styles.sectionTitle, { color: cs.section }]}>Theme</Text>
+        <Text style={styles.sectionTitle}>Theme</Text>
         {THEME_ORDER.map((key) => (
-          <TouchableOpacity key={String(key)} style={[styles.option, { backgroundColor: cs.row }]} onPress={() => setTheme(key)}>
-            <Text style={[styles.optionText, { color: cs.textPrimary }]}>{themeLabel(key)}</Text>
-            {theme === key && <Text style={[styles.check, { color: cs.accent }]}>✓</Text>}
+          <TouchableOpacity key={String(key)} style={styles.option} onPress={() => setTheme(key)}>
+            <Text style={styles.optionText}>{themeLabel(key)}</Text>
+            {theme === key && <Text style={styles.check}>✓</Text>}
           </TouchableOpacity>
         ))}
 
-        <Text style={[styles.sectionTitle, { color: cs.section }]}>Companion</Text>
+        <Text style={styles.sectionTitle}>Companion</Text>
         {COMPANIONS.map((companion) => (
           <TouchableOpacity
             key={companion.key}
-            style={[styles.option, { backgroundColor: cs.row }]}
+            style={styles.option}
             onPress={() => setSelectedSekret(companion.key)}
             accessibilityRole="button"
             accessibilityLabel={`Choose ${companion.name}, ${companion.title}`}
             accessibilityState={{ selected: selectedSekret === companion.key }}
           >
-            <Text style={[styles.optionText, { color: cs.textPrimary }]}>{companion.emoji} {companion.name} — {companion.title}</Text>
-            {selectedSekret === companion.key && <Text style={[styles.check, { color: cs.accent }]}>✓</Text>}
+            <Text style={styles.optionText}>{companion.emoji} {companion.name} — {companion.title}</Text>
+            {selectedSekret === companion.key && <Text style={styles.check}>✓</Text>}
           </TouchableOpacity>
         ))}
 
-        <Text style={[styles.sectionTitle, { color: cs.section }]}>Se&apos;kret mode</Text>
+        <Text style={styles.sectionTitle}>Se&apos;kret mode</Text>
         {SEKRET_MODES.map((mode) => (
-          <TouchableOpacity key={mode.key} style={[styles.option, { backgroundColor: cs.row }]} onPress={() => setSekretMode(mode.key)}>
-            <Text style={[styles.optionText, { color: cs.textPrimary }]}>{mode.emoji} {mode.label}</Text>
-            {sekretMode === mode.key && <Text style={[styles.check, { color: cs.accent }]}>✓</Text>}
+          <TouchableOpacity key={mode.key} style={styles.option} onPress={() => setSekretMode(mode.key)}>
+            <Text style={styles.optionText}>{mode.emoji} {mode.label}</Text>
+            {sekretMode === mode.key && <Text style={styles.check}>✓</Text>}
           </TouchableOpacity>
         ))}
 
-        <Text style={[styles.sectionTitle, { color: cs.section }]}>Notifications</Text>
-        <View style={[styles.row, { backgroundColor: cs.row }]}>
-          <Text style={[styles.label, { color: cs.textPrimary }]}>Daily reminder</Text>
+        <Text style={styles.sectionTitle}>Notifications</Text>
+        <View style={styles.row}>
+          <Text style={styles.label}>Daily reminder</Text>
           <Switch value={notificationsEnabled} onValueChange={handleNotificationToggle} />
         </View>
 
-        <Text style={[styles.sectionTitle, { color: cs.section }]}>Sleep guard</Text>
+        <Text style={styles.sectionTitle}>Sleep guard</Text>
         {SLEEP_OPTIONS.map((option) => (
-          <TouchableOpacity key={option.label} style={[styles.option, { backgroundColor: cs.row }]} onPress={() => setSleepWindow(option.value)}>
-            <Text style={[styles.optionText, { color: cs.textPrimary }]}>{option.label}</Text>
-            {JSON.stringify(sleepWindow) === JSON.stringify(option.value) && <Text style={[styles.check, { color: cs.accent }]}>✓</Text>}
+          <TouchableOpacity key={option.label} style={styles.option} onPress={() => setSleepWindow(option.value)}>
+            <Text style={styles.optionText}>{option.label}</Text>
+            {JSON.stringify(sleepWindow) === JSON.stringify(option.value) && <Text style={styles.check}>✓</Text>}
           </TouchableOpacity>
         ))}
 
-        <Text style={[styles.sectionTitle, { color: cs.section }]}>Parent link</Text>
+        <Text style={styles.sectionTitle}>Parent link</Text>
         <ParentLinkStatusCard
           accountSide="teen"
           refreshKey={linkStatusVersion}
@@ -246,18 +271,18 @@ export default function SettingsScreen() {
           </TouchableOpacity>
         )}
         <TextInput
-          style={[styles.input, { color: cs.textPrimary, borderColor: cs.inputBorder }]}
+          style={styles.input}
           value={codeInput}
           onChangeText={setCodeInput}
           placeholder="Enter teen code"
-          placeholderTextColor={cs.textMuted}
+          placeholderTextColor="#999"
           autoCapitalize="characters"
         />
         <TouchableOpacity style={styles.button} onPress={handleRedeemCode} disabled={isRedeeming}>
           <Text style={styles.buttonText}>{isRedeeming ? 'Connecting…' : 'Redeem code'}</Text>
         </TouchableOpacity>
-        {redeemStatus === 'pending' && <Text style={[styles.hint, { color: cs.textSecond }]}>Request sent. Teen approval is required before Bridge sharing.</Text>}
-        {redeemStatus !== 'idle' && redeemStatus !== 'pending' && <Text style={[styles.hint, { color: cs.textSecond }]}>Status: {redeemStatus}</Text>}
+        {redeemStatus === 'pending' && <Text style={styles.hint}>Request sent. Teen approval is required before Bridge sharing.</Text>}
+        {redeemStatus !== 'idle' && redeemStatus !== 'pending' && <Text style={styles.hint}>Status: {redeemStatus}</Text>}
 
         <Text style={styles.sectionTitle}>Your data</Text>
         <DataExportControls />
@@ -267,26 +292,29 @@ export default function SettingsScreen() {
         <TouchableOpacity style={[styles.button, styles.danger]} onPress={handleDeleteData}>
           <Text style={styles.buttonText}>Delete local device data</Text>
         </TouchableOpacity>
+        <TouchableOpacity style={[styles.button, styles.danger]} onPress={handleDeleteAccount}>
+          <Text style={styles.buttonText}>Delete My Account</Text>
+        </TouchableOpacity>
       </ScrollView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
+  container: { flex: 1, backgroundColor: '#130b24' },
   content: { padding: 20, paddingBottom: 80 },
-  title: { fontSize: 28, fontWeight: '800', marginBottom: 20 },
-  sectionTitle: { fontWeight: '800', fontSize: 16, marginTop: 18, marginBottom: 8 },
-  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 14, borderRadius: 16, marginBottom: 8 },
-  label: { fontWeight: '700' },
-  option: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 14, borderRadius: 16, marginBottom: 8 },
-  optionText: { flex: 1 },
-  check: { fontWeight: '900', fontSize: 18 },
+  title: { fontSize: 28, fontWeight: '800', color: '#fff', marginBottom: 20 },
+  sectionTitle: { color: '#c4b5fd', fontWeight: '800', fontSize: 16, marginTop: 18, marginBottom: 8 },
+  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 14, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.08)', marginBottom: 8 },
+  label: { color: '#fff', fontWeight: '700' },
+  option: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 14, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.08)', marginBottom: 8 },
+  optionText: { color: '#fff', flex: 1 },
+  check: { color: '#a78bfa', fontWeight: '900', fontSize: 18 },
   button: { padding: 14, borderRadius: 16, backgroundColor: '#a78bfa', alignItems: 'center', marginBottom: 10 },
   danger: { backgroundColor: '#ef4444' },
-  buttonText: { color: '#fff', fontWeight: '800' },
+  buttonText: { color: '#1e1236', fontWeight: '800' },
   codeBox: { padding: 16, borderRadius: 16, borderWidth: 1, borderColor: '#a78bfa', alignItems: 'center', marginBottom: 10 },
   codeText: { color: '#fff', fontSize: 24, fontWeight: '900', letterSpacing: 3 },
-  hint: { textAlign: 'center', marginBottom: 10 },
-  input: { borderWidth: 1, borderRadius: 14, padding: 12, marginBottom: 10 },
+  hint: { color: '#c4b5fd', textAlign: 'center', marginBottom: 10 },
+  input: { color: '#fff', borderWidth: 1, borderColor: '#6d5aa5', borderRadius: 14, padding: 12, marginBottom: 10 },
 });

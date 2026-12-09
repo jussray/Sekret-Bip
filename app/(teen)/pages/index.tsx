@@ -80,8 +80,6 @@ import {
 import { fetchLinkedParentId } from '@/utils/parentLink';
 import { usePoints } from '@/features/activity/ledger';
 import { syncJournal } from '@/utils/sync';
-import { useSyncStatus } from '../../../hooks/useSyncStatus';
-import { SyncBadge } from '../../../components/SyncBadge';
 
 const ACTIVE_BRIDGE_SHARE_STATUSES = new Set(['pending', 'processing', 'ready', 'viewed']);
 
@@ -312,7 +310,6 @@ export default function TeenPagesRoute() {
 
   const [avatarState, setAvatarState] = useState<SekretAvatarState>('neutral');
   const { total: totalPoints } = usePoints();
-  const { syncStatus, withSyncWrap } = useSyncStatus();
 
   // A Pages screen can stay mounted while navigation changes its companion
   // query. Apply a new explicit deep link without overriding subsequent
@@ -479,7 +476,7 @@ export default function TeenPagesRoute() {
     };
 
     setEntries(prev => [...prev, entry]);
-    void withSyncWrap(async () => syncJournal(entry));
+    syncJournal(entry);
     setJournalText('');
     const savedMediaUri = mediaUri;
     setMediaUri(undefined);
@@ -1148,8 +1145,6 @@ export default function TeenPagesRoute() {
             </View>
           </View>
         )}
-
-        <SyncBadge status={syncStatus} color={companion.accent} />
 
         {/* Composer */}
         <KeyboardAvoidingView

@@ -111,6 +111,11 @@ test('Parent Circle uses the verified RPC backend and never presents failed writ
   assert.match(route, /replyToParentCommunityPost/);
   assert.match(route, /reportParentCommunityPost/);
   assert.doesNotMatch(route, /useAppContext/);
+  const screenProps = route.split('<ParentCircleScreen')[1].split('/>')[0];
+  for (const prop of ['parentCirclePosts', 'parentCirclePostText', 'setParentCirclePostText', 'saveParentCirclePost', 'reactToParentPost']) {
+    assert.equal((screenProps.match(new RegExp('\\b' + prop + '=\\{', 'g')) ?? []).length, 1, 'exactly one verified binding: ' + prop);
+  }
+  assert.doesNotMatch(screenProps, /=> reactToParentPost\(/);
   assert.match(route, /allowSeedPosts=\{false\}/);
   assert.match(route, /reportablePostIds=\{new Set\(posts\.map\(post => String\(post\.id\)\)\)\}/);
 
