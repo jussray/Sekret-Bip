@@ -51,13 +51,16 @@ test('page entry reply sends real thread history, not an empty array', async () 
   assert.doesNotMatch(source, /history:\s*\[\]/);
 });
 
-test('the companion Worker carries the app conversation phase into both reply attempts', async () => {
+test('the companion Worker carries server-derived phases into both reply attempts', async () => {
   const worker = await read('worker/sekret-reply.ts');
   const promptCalls = [...worker.matchAll(/content:\s*buildBrainPrompt\(([^\n]*)\)/g)];
 
   assert.equal(promptCalls.length, 2, 'cover the original reply and the retry');
   for (const [, args] of promptCalls) {
-    assert.match(args, /\bbody\.phaseInstruction\b/);
+    assert.match(args, /body\.isFirstCompanionChat === true/);
   }
-  assert.match(worker, /\bphaseNote,\s*sekretIdentityNote,/);
+  assert.match(worker, /getConversationPhase\(history\.length\)/);
+  assert.match(worker, /buildConversationPhaseInstruction\(phase, history\.length, actorId, isFirstCompanionChat\)/);
+  assert.match(worker, /phaseNote,\s*runtimeStyleNote,\s*sekretIdentityNote,/);
+  assert.doesNotMatch(worker, /body\.(phaseInstruction|conversationPhase)/);
 });
