@@ -155,12 +155,12 @@ test('Pages and immersive Room use the same approved separate actor art, not a f
 
 test('Pages consumes each deep link once and only persists actual AI companions', () => {
   const pages = readFileSync('app/(teen)/pages/index.tsx', 'utf8');
-  const routeRead = pages.match(/  const \{ companion \} = useLocalSearchParams[^\n]*\n([\s\S]*?)  const \[activeTab,/);
+  const routeRead = pages.match(/  const \{ companion: companionParam \} = useLocalSearchParams[^\n]*\n([\s\S]*?)  const \[activeTab,/);
   const focus = pages.match(/useFocusEffect\(useCallback\(\(\) => \{([\s\S]*?)\}, \[incoming, requested, setSelectedSekret\]\)\);/);
   const ai = pages.match(/function isAiTab\(id: CompanionId\): id is AiCompanionId \{([\s\S]*?)\n\}/);
   assert.ok(routeRead && focus && ai, 'one parameter read feeds the Pages focus handler');
   assert.equal((pages.match(/useLocalSearchParams</g) ?? []).length, 1);
-  const run = new Function('companion', 'COMPANIONS', 'setActiveTab', 'setAvatarState', 'setSelectedSekret', 'router',
+  const run = new Function('companionParam', 'COMPANIONS', 'setActiveTab', 'setAvatarState', 'setSelectedSekret', 'router',
     'function isAiTab(id) {' + ai[1] + '}\n' + routeRead[1] + focus[1]);
   const ids = ['raylene', 'rylane', 'cloud', 'night', 'me', 'oracle'].map(id => ({ id }));
   for (const [param, tab, pose, stored, clear] of [

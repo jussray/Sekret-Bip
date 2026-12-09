@@ -278,8 +278,8 @@ export default function TeenPagesRoute() {
     patchJournalEntry,
     teenGender,
   } = useAppContext();
-  const { companion } = useLocalSearchParams<{ companion?: string | string[] }>();
-  const requested = Array.isArray(companion) ? companion[0] : companion;
+  const { companion: companionParam } = useLocalSearchParams<{ companion?: string | string[] }>();
+  const requested = Array.isArray(companionParam) ? companionParam[0] : companionParam;
   const requestedTab = requested === 'ja' ? 'oracle' : requested;
   const incoming = COMPANIONS.find(c => c.id === requestedTab)?.id;
   const [activeTab, setActiveTab] = useState<CompanionId>(() =>
