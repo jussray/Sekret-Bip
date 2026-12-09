@@ -60,9 +60,6 @@ test('Ja is the single visible alias of legacy Oracle, never a substitute actor'
   const legacyPages = readFileSync('screens/PagesScreen.tsx', 'utf8');
   assert.match(teenPages, /id: 'oracle',\s+name: 'Ja'/);
   assert.match(teenPages, /requested === 'ja' \? 'oracle' : requested/);
-  // A reused Pages route must honor a NEW explicit companion deep link.
-  assert.match(teenPages, /const incoming = COMPANIONS\.find\(c => c\.id === requestedTab\)\?\.id/);
-  assert.match(teenPages, /useEffect\(\(\) => \{[\s\S]*?setActiveTab\(incoming\);[\s\S]*?\}, \[requestedTab\]\)/);
   assert.match(legacyPages, /id: 'oracle', label: 'Ja'/);
   const history = readFileSync('app/(teen)/pages/history.tsx', 'utf8');
   const entry = readFileSync('app/(teen)/pages/[id].tsx', 'utf8');
@@ -156,11 +153,36 @@ test('Pages and immersive Room use the same approved separate actor art, not a f
   assert.match(bareRoom, /resized-bg|assets\/images\/archive/);
 });
 
-test('Pages deep links only persist actual AI companion selections', () => {
+test('Pages consumes each deep link once and only persists actual AI companions', () => {
   const pages = readFileSync('app/(teen)/pages/index.tsx', 'utf8');
-  const focus = pages.split('useFocusEffect(useCallback(() => {')[1]?.split('}, [requestedCompanion, setSelectedSekret]));')[0];
-  assert.ok(focus, 'Pages focus handler must exist');
-  assert.match(focus, /setActiveTab\(nextCompanion\);\s*if \(isAiTab\(nextCompanion\)\) \{\s*setSelectedSekret\(nextCompanion\);\s*\}/);
-  assert.equal((focus.match(/setSelectedSekret\(/g) ?? []).length, 1);
-  assert.match(pages, /function isAiTab\(id: CompanionId\): id is AiCompanionId \{\s*return id === 'raylene' \|\| id === 'rylane' \|\| id === 'cloud' \|\| id === 'night';/);
+  const routeRead = pages.match(/  const \{ companion \} = useLocalSearchParams[^\n]*\n([\s\S]*?)  const \[activeTab,/);
+  const focus = pages.match(/useFocusEffect\(useCallback\(\(\) => \{([\s\S]*?)\}, \[incoming, requested, setSelectedSekret\]\)\);/);
+  const ai = pages.match(/function isAiTab\(id: CompanionId\): id is AiCompanionId \{([\s\S]*?)\n\}/);
+  assert.ok(routeRead && focus && ai, 'one parameter read feeds the Pages focus handler');
+  assert.equal((pages.match(/useLocalSearchParams</g) ?? []).length, 1);
+  const run = new Function('companion', 'COMPANIONS', 'setActiveTab', 'setAvatarState', 'setSelectedSekret', 'router',
+    'function isAiTab(id) {' + ai[1] + '}\n' + routeRead[1] + focus[1]);
+  const ids = ['raylene', 'rylane', 'cloud', 'night', 'me', 'oracle'].map(id => ({ id }));
+  for (const [param, tab, pose, stored, clear] of [
+    ['ja', 'oracle', 'neutral', undefined, true],
+    ['oracle', 'oracle', 'neutral', undefined, true],
+    ['me', 'me', 'neutral', undefined, true],
+    [['night', 'me'], 'night', 'listening', 'night', true],
+    ['cloud', 'cloud', 'listening', 'cloud', true],
+    ['not-a-tab', undefined, undefined, undefined, true],
+    ['', undefined, undefined, undefined, false],
+    [undefined, undefined, undefined, undefined, false],
+  ]) {
+    const calls = [];
+    run(param, ids,
+      id => calls.push(['tab', id]),
+      value => calls.push(['avatar', value]),
+      id => calls.push(['store', id]),
+      { setParams: params => calls.push(['clear', params]) });
+    assert.deepEqual(calls, [
+      ...(tab ? [['tab', tab], ['avatar', pose]] : []),
+      ...(stored ? [['store', stored]] : []),
+      ...(clear ? [['clear', { companion: '' }]] : []),
+    ], JSON.stringify(param));
+  }
 });
