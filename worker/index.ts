@@ -1,4 +1,4 @@
-import worker from './sekret-reply';
+import worker, { CRISIS_RE, crisisReply } from './sekret-reply';
 import { synthesizeWithPiper, type PiperTtsEnv, type PiperCharacterId } from './piper-tts';
 import { authenticate, type AuthEnv, type Principal } from './auth';
 import { handleBridgeSummaryGenerate } from './bridge-summary';
@@ -38,9 +38,17 @@ interface Env extends PiperTtsEnv, AuthEnv {
   ALLOWED_ORIGINS?: string;
 }
 
+const DEFAULT_ALLOWED_ORIGINS = [
+  'https://sekretbip.net',
+  'https://www.sekretbip.net',
+  'https://app.sekretbip.net',
+];
+
 function allowedOriginList(env: Env): string[] | null {
   const configured = env.ALLOWED_ORIGINS?.trim();
-  if (!configured || configured === '*') return null;
+  if (!configured || configured === '*') {
+    return env.SEKRET_AUTH_MODE === 'dev-open' ? null : DEFAULT_ALLOWED_ORIGINS;
+  }
   return configured.split(',').map((o) => o.trim()).filter(Boolean);
 }
 
@@ -180,6 +188,18 @@ function styleMetadata(style: RuntimeStyleContract): Record<string, unknown> {
   return enforceRuntimeStyleResponse({}, style);
 }
 
+/**
+ * `sekret-reply.ts` sets its own wildcard CORS headers on every response it
+ * builds. Routes delegated to it verbatim (anything not reshaped by
+ * rewriteStyledJsonResponse) must still carry this Worker's origin-locked
+ * headers, or the delegated response silently reopens CORS to '*'.
+ */
+function withCors(response: Response, cors: Record<string, string>): Response {
+  const headers = new Headers(response.headers);
+  for (const [key, value] of Object.entries(cors)) headers.set(key, value);
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+}
+
 async function rewriteStyledJsonResponse(
   response: Response,
   style: RuntimeStyleContract,
@@ -240,8 +260,8 @@ async function enforceRateLimit(
   try {
     const { success } = await limiter.limit({ key });
     if (!success) return json({ error: 'rate limit exceeded' }, 429, cors);
-  } catch (error) {
-    console.error('[rate-limit]', error);
+  } catch {
+    console.error('SEKRET_RATE_LIMIT_UNAVAILABLE');
   }
   return null;
 }
@@ -283,8 +303,8 @@ async function handleStyledVoice(
           styleDecision: 'allow',
         }, 200, cors);
       }
-    } catch (error) {
-      console.error('[sekret/voice:piper]', error);
+    } catch {
+      console.error('SEKRET_PIPER_SYNTHESIS_FAILED');
       if (!env.OPENAI_API_KEY) return json({ error: 'piper tts failed' }, 502, cors);
     }
   }
@@ -383,6 +403,10 @@ export default {
       if (!userText) return json({ error: 'userText is required' }, 400, cors);
 
       if (!env.OPENAI_API_KEY) {
+        // Degraded path: crisis text must never receive a canned greeting.
+        if (CRISIS_RE.test(userText)) {
+          return json(crisisReply(prepared.style.actorId === 'suhana' ? 'raylene' : prepared.style.actorId === 'sy' ? 'rylane' : prepared.style.actorId, false), 200, cors);
+        }
         const options = CHARACTER_FALLBACKS[prepared.style.actorId];
         const start = stableHash(`${prepared.style.actorId}:${userText.toLowerCase()}`) % options.length;
         console.error('[sekret/reply] OPENAI_API_KEY is not configured, serving fallback');
@@ -411,6 +435,7 @@ export default {
       return rewriteStyledJsonResponse(delegated, prepared.style, cors);
     }
 
-    return worker.fetch(request, env as { OPENAI_API_KEY: string }, principal);
+    const fallback = await worker.fetch(request, env as { OPENAI_API_KEY: string }, principal);
+    return withCors(fallback, cors);
   },
 };
