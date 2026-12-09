@@ -10,12 +10,16 @@ const WITNESSES = [
   'supabase_schema', 'production_playwright',
 ];
 const SHA = /^[a-f0-9]{40}$/u;
+const validRunIdentity = value =>
+  (typeof value === 'string' && /^[1-9][0-9]*$/u.test(value)) ||
+  (Number.isSafeInteger(value) && value > 0);
 
 // Evidence only: this release workflow does not independently observe live
 // edge enforcement. An exact release and a checked-in policy cannot prove it.
 export function buildFirewallFingerprint({ repository, expectedSha, runId, runAttempt, policy, release, outcomes }) {
-  if (repository !== REPOSITORY || !SHA.test(expectedSha ?? '') ||
-      !/^\d+$/u.test(String(runId ?? '')) || !/^\d+$/u.test(String(runAttempt ?? ''))) {
+  if (repository !== REPOSITORY || typeof expectedSha !== 'string' ||
+      !SHA.test(expectedSha) || expectedSha === '0'.repeat(40) ||
+      !validRunIdentity(runId) || !validRunIdentity(runAttempt)) {
     throw new Error('FIREWALL_FINGERPRINT_SUBJECT_INVALID');
   }
   const reasons = [];
