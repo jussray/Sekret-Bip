@@ -89,3 +89,12 @@ test('accepts canonical run identifiers without authorizing release', () => {
     assert.equal(result.authorizesRelease, false);
   }
 });
+
+test('firewall receipt CLI uses only approved fixed event codes', async () => {
+  const { scanAddedLines } = await import('../scripts/audit-sauce-guard-logging.mjs');
+  const filename = 'scripts/build-firewall-fingerprint.mjs';
+  const source = readFileSync(new URL('../' + filename, import.meta.url), 'utf8');
+  const lines = source.split('\n');
+  const diff = ['+++ b/' + filename, '@@ -0,0 +1,' + lines.length + ' @@', ...lines.map(line => '+' + line)].join('\n');
+  assert.deepEqual(scanAddedLines(diff, { [filename]: source }), []);
+});

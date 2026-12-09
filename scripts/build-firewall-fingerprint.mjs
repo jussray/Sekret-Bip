@@ -78,7 +78,8 @@ if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.m
     });
     mkdirSync(dirname(output), { recursive: true });
     writeFileSync(output, JSON.stringify(receipt, null, 2) + '\n');
-    console.log('Firewall evidence retained: ' + receipt.status + ' (does not authorize release)');
+    if (receipt.status === 'FAIL') console.log('FIREWALL_FINGERPRINT_RETAINED_FAIL');
+    else console.log('FIREWALL_FINGERPRINT_RETAINED_UNVERIFIED');
   } catch {
     console.error('FIREWALL_FINGERPRINT_NOT_RETAINED');
     process.exitCode = 1;
