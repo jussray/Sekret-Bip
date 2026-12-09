@@ -81,6 +81,9 @@ test('security disclosure cannot run before release convergence', () => {
   const releaseScope = productionSmoke.slice(releaseStart, releaseEnd < 0 ? undefined : releaseEnd);
   const identityIndex = releaseScope.indexOf('releaseSha: expectedReleaseSha');
   const disclosureIndex = releaseScope.indexOf("/.well-known/security.txt");
+  assert.match(releaseScope, /\['https:\/\/sekretbip\.net', 'https:\/\/app\.sekretbip\.net'\]/);
+  assert.ok(releaseScope.includes('Canonical: ${url}'), 'each directly serving URL must declare itself canonical');
+  assert.match(releaseScope, /expect\(documents\[0\]\)\.toBe\(documents\[1\]\)/);
   assert.ok(identityIndex >= 0 && disclosureIndex > identityIndex, 'disclosure must run after the exact backend release proof');
   assert.match(workflowStep('Verify exact deployed release identity with Playwright'), /steps\.cloudflare_release\.outcome == 'success'/);
 });

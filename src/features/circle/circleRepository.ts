@@ -7,6 +7,7 @@ export type CircleReactionCounts = Record<CircleReactionKey, number>;
 
 export interface PublicCircleFeedItem {
   id: number;
+  authorPublicId: string;
   nickname: string;
   avatarEmoji: string;
   text: string;
@@ -97,13 +98,13 @@ function mapFeedItem(
   row: PublicFeedRpcRow,
   profiles: Map<string, CircleProfileRow>,
 ): PublicCircleFeedItem {
-  // Anonymous-participation boundary: the author's account id is used only
-  // transiently to resolve the pseudonymous Circle profile. It is never
-  // published on the feed item, so an anonymous post exposes no account
-  // identifier to other users.
+  // The RPC compatibility field contains circle_profiles.public_id, never
+  // auth.users.id. It is safe to retain locally so a block can evict every
+  // cached post by the same pseudonymous author.
   const profile = profiles.get(row.author_user_id);
   return {
     id: Number(row.post_id),
+    authorPublicId: row.author_user_id,
     nickname: profile?.nickname?.trim() || 'anonymous bip',
     avatarEmoji: profile?.avatar_emoji?.trim() || '🌙',
     text: row.post_text,
@@ -188,6 +189,21 @@ export async function reactToPublicCirclePost(
 export async function reportPublicCirclePost(postId: number): Promise<void> {
   const reported = await reportPost(postId, 'public');
   if (!reported) throw new Error('The report could not be submitted. Try again.');
+}
+
+export async function blockPublicCircleAuthor(postId: number): Promise<void> {
+  const supabase = getSupabase();
+  if (!supabase) throw new Error('Blocking is unavailable while Circle is offline.');
+
+  const user = await currentPermanentUser();
+  if (!user) throw new Error('Create a permanent Bip account before blocking an account.');
+
+  const { data, error } = await supabase.rpc('block_public_circle_author_from_post', {
+    p_post_id: postId,
+  });
+
+  if (error) throw error;
+  if (data !== true) throw new Error('Circle did not confirm the block.');
 }
 
 export function isHeavyCircleText(text: string): boolean {

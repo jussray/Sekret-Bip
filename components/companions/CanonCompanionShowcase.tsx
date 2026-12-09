@@ -1,229 +1,142 @@
 import React, { useEffect, useRef, useState } from 'react';
-import {
-  Animated, Easing, Image, Pressable, StyleSheet, Text, View,
-  useWindowDimensions,
-} from 'react-native';
+import { Animated, Easing, Image, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type ImageSourcePropType } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import {
-  FRONT_DOOR_FAMILY,
-  type FamilyMemberId,
-  type FrontDoorFamilyMember,
-} from '../../constants/frontDoorFamilyCanon';
+import { FRONT_DOOR_FAMILY, type FamilyMemberId, type FrontDoorFamilyMember } from '../../constants/frontDoorFamilyCanon';
+import manifest from '../../assets/family-scene/actors.json';
 
-type Props = {
-  motionEnabled: boolean;
-  onContinue: () => void;
+const ACTORS: Record<FamilyMemberId, ImageSourcePropType> = {
+  'dad': require('../../assets/generated/family-scene/dad.png'),
+  'mom': require('../../assets/generated/family-scene/mom.png'),
+  'sy': require('../../assets/generated/family-scene/sy.png'),
+  'suhana': require('../../assets/generated/family-scene/suhana.png'),
+  'night': require('../../assets/generated/family-scene/night.png'),
+  'bip-jr-1': require('../../assets/generated/family-scene/bip-jr-1.png'),
+  'bip-jr-2': require('../../assets/generated/family-scene/bip-jr-2.png'),
+  'bip-jr-3': require('../../assets/generated/family-scene/bip-jr-3.png'),
+  'bip-jr-4': require('../../assets/generated/family-scene/bip-jr-4.png'),
+  'cloud': require('../../assets/generated/family-scene/cloud.png'),
 };
-
-// These positions make ONE layered family scene—not a swipe carousel.
-// Portraits are cut from previously approved founder-supplied references.
-const positions: Record<FamilyMemberId, { x: number; y: number; tilt: string }> = {
-  dad: { x: 18, y: 4, tilt: '-5deg' },
-  mom: { x: 62, y: 4, tilt: '5deg' },
-  sy: { x: 2, y: 29, tilt: '-4deg' },
-  night: { x: 27, y: 28, tilt: '-2deg' },
-  suhana: { x: 52, y: 28, tilt: '2deg' },
-  cloud: { x: 77, y: 29, tilt: '4deg' },
-  'bip-jr-1': { x: 2, y: 66, tilt: '-3deg' },
-  'bip-jr-2': { x: 27, y: 66, tilt: '3deg' },
-  'bip-jr-3': { x: 52, y: 66, tilt: '-3deg' },
-  'bip-jr-4': { x: 77, y: 66, tilt: '4deg' },
+const ART_RATIO = 885 / 941;
+const ART_LABEL = 'Se’kret Bip family scene: Suhana centered, Sy and Night facing outward in shhh poses, Mom and Dad above, four Bip Jr children in front, and blue-white Cloud.';
+type Props = { motionEnabled: boolean; onContinue: () => void };
+const LAYER_ORDER: readonly FamilyMemberId[] = ['dad','mom','sy','night','suhana','bip-jr-1','bip-jr-2','bip-jr-3','bip-jr-4','cloud'];
+// Each actor has its own non-overlapping, accessible face-centered control.
+// The artwork can extend beyond the control; transparent pixels never intercept touches.
+const TARGETS: Record<FamilyMemberId, readonly [number, number, number, number]> = {
+  dad: [0.30, 0.015, 0.20, 0.245],
+  mom: [0.50, 0.03, 0.24, 0.23],
+  cloud: [0.75, 0.025, 0.20, 0.20],
+  sy: [0.04, 0.28, 0.27, 0.30],
+  suhana: [0.33, 0.28, 0.34, 0.30],
+  night: [0.70, 0.28, 0.26, 0.30],
+  'bip-jr-1': [0.02, 0.60, 0.23, 0.33],
+  'bip-jr-2': [0.26, 0.60, 0.23, 0.33],
+  'bip-jr-3': [0.51, 0.60, 0.23, 0.33],
+  'bip-jr-4': [0.75, 0.60, 0.23, 0.33],
 };
+// Use established roles for younger children until their real names are recovered.
+const displayName = (member: FrontDoorFamilyMember) => member.row === 'children' ? member.role : member.name;
 
 export function CanonCompanionShowcase({ motionEnabled, onContinue }: Props) {
   const [selected, setSelected] = useState<FrontDoorFamilyMember | null>(null);
+  const [focused, setFocused] = useState<FamilyMemberId | null>(null);
+  const [failed, setFailed] = useState<FamilyMemberId[]>([]);
   const { width } = useWindowDimensions();
   const compact = width < 520;
-  const stageWidth = Math.min(width - (compact ? 14 : 48), 880);
-  const stageHeight = compact ? (width < 350 ? 282 : 335) : 490;
+  const stageWidth = Math.min(Math.max(width - (compact ? 2 : 48), 1), 880);
+  const stageHeight = Math.round(stageWidth * ART_RATIO);
   const drift = useRef(new Animated.Value(0)).current;
-
   useEffect(() => {
-    if (!motionEnabled) {
-      drift.stopAnimation();
-      drift.setValue(0);
-      return;
-    }
+    drift.stopAnimation();
+    drift.setValue(0);
+    if (!motionEnabled) return;
     const loop = Animated.loop(Animated.sequence([
-      Animated.timing(drift, {
-        toValue: 1, duration: 2500, easing: Easing.inOut(Easing.sin),
-        useNativeDriver: true,
-      }),
-      Animated.timing(drift, {
-        toValue: 0, duration: 2500, easing: Easing.inOut(Easing.sin),
-        useNativeDriver: true,
-      }),
+      Animated.timing(drift, {toValue:1,duration:2600,easing:Easing.inOut(Easing.sin),useNativeDriver:true}),
+      Animated.timing(drift, {toValue:0,duration:2600,easing:Easing.inOut(Easing.sin),useNativeDriver:true}),
     ]));
     loop.start();
     return () => loop.stop();
-  }, [drift, motionEnabled]);
-
-  const cloudFloat = motionEnabled
-    ? drift.interpolate({ inputRange: [0, 1], outputRange: [0, -5] })
-    : 0;
-
+  }, [drift,motionEnabled]);
+  const float = motionEnabled ? drift.interpolate({inputRange:[0,1],outputRange:[0,-5]}) : 0;
+  const shimmer = motionEnabled ? drift.interpolate({inputRange:[0,1],outputRange:[.7,1]}) : 1;
   return (
     <View testID="canon-companion-showcase" style={styles.root}>
       <View style={styles.headingWrap}>
-        <Text style={styles.heading}>Your Se’kret Bip Family</Text>
+        <Text accessibilityRole="header" style={[styles.heading,compact && styles.headingCompact]}><Text style={styles.gold}>Your </Text>Se’kret Bip Family</Text>
         <Text style={styles.subheading}>A place for every voice, every story ✦</Text>
       </View>
-
-      <View
-        testID="family-composition"
-        accessible={false}
-        style={[styles.stage, { width: stageWidth, height: stageHeight }]}
-      >
-        <LinearGradient
-          pointerEvents="none"
-          colors={['#170824', '#301348', '#160A2C']}
-          style={StyleSheet.absoluteFill}
-        />
-        <View pointerEvents="none" style={styles.moon} />
-        <Text pointerEvents="none" style={[styles.star, styles.starOne]}>✦</Text>
-        <Text pointerEvents="none" style={[styles.star, styles.starTwo]}>✧</Text>
-        <Text pointerEvents="none" style={[styles.star, styles.starThree]}>✦</Text>
-        <View pointerEvents="none" style={styles.glow} />
-
-        {FRONT_DOOR_FAMILY.map(member => {
-          const spot = positions[member.id];
-          const isChild = member.row === 'children';
-          const isParent = member.row === 'parents';
-          const cardWidth = Math.round(stageWidth * (isParent ? 0.195 : isChild ? 0.208 : 0.215));
-          const imageHeight = Math.round(stageHeight * (isParent ? 0.255 : isChild ? 0.272 : 0.305));
-          const portrait = (
-            <View style={styles.portraitFrame}>
-              <Image
-                testID={member.id === 'sy' ? 'web-welcome-hero-teen' : `family-portrait-${member.id}`}
-                source={member.portrait}
-                resizeMode="cover"
-                style={{ width: '100%', height: imageHeight - 6, borderRadius: 5 }}
-                accessibilityLabel={`${member.name}, ${member.role}, approved family art`}
-              />
-            </View>
-          );
-
+      <View testID="family-composition" accessible={false} style={[styles.stage,{width:stageWidth,height:stageHeight}]}>
+        <View testID="web-welcome-hero-teen" accessibilityRole="image" accessibilityLabel={ART_LABEL} accessible pointerEvents="none" style={[styles.artwork,{width:stageWidth,height:stageHeight}]}>
+          <LinearGradient testID="family-world-background" colors={['#080B1A','#122B58','#24164B','#160C2A']} style={StyleSheet.absoluteFill}/>
+          <LinearGradient colors={['#94E6FF','#357CC6','#182957']} style={[styles.moon,{left:stageWidth*.11,top:stageHeight*.06,width:stageWidth*.20,height:stageWidth*.20,borderRadius:stageWidth*.10}]}/>
+          <Animated.View testID="family-world-stars" style={[styles.sky,{opacity:shimmer}]}>
+            {[[.05,.11],[.26,.06],[.75,.07],[.91,.19],[.06,.44],[.92,.41]].map(([x,y],i)=><Text key={i} style={[styles.star,{left:stageWidth*x,top:stageHeight*y}]}>✦</Text>)}
+          </Animated.View>
+          <View style={[styles.orbit,{width:stageWidth*.98,height:stageHeight*.81,left:stageWidth*.01,top:stageHeight*.10,borderRadius:stageWidth*.50}]}/>
+        </View>
+        {LAYER_ORDER.map(id => {
+          const member = FRONT_DOOR_FAMILY.find(item=>item.id===id)!;
+          const [x,y,w,h] = manifest.actors[id].bounds;
+          const [tx,ty,tw,th] = TARGETS[id];
+          const dimensions = {left:tx*stageWidth,top:ty*stageHeight,width:tw*stageWidth,height:th*stageHeight};
+          const artDimensions = {left:x/941*stageWidth-dimensions.left,top:y/885*stageHeight-dimensions.top,width:w/941*stageWidth,height:h/885*stageHeight};
           return (
-            <Pressable
-              key={member.id}
-              testID={`family-member-${member.id}`}
-              accessibilityRole="button"
-              accessibilityLabel={`Meet ${member.name}, ${member.role}`}
-              accessibilityState={{ selected: selected?.id === member.id }}
-              onPress={() => setSelected(member)}
-              style={({ pressed }) => [
-                styles.person,
-                { left: `${spot.x}%`, top: `${spot.y}%`, width: cardWidth, transform: [{ rotate: spot.tilt }] },
-                selected?.id === member.id && styles.active,
-                pressed && styles.pressed,
-              ]}
-            >
-              <View pointerEvents="none" style={styles.tape} />
-              {member.id === 'cloud'
-                ? <Animated.View style={{ width: '100%', transform: [{ translateY: cloudFloat }] }}>{portrait}</Animated.View>
-                : portrait}
-              <Text
-                numberOfLines={1}
-                style={[styles.name, compact && styles.nameSmall]}
-              >{member.name}</Text>
+            <Pressable key={id} testID={`family-member-${member.id}`} accessibilityRole="button"
+              accessibilityLabel={member.row==='children'?`Meet ${member.role}`:`Meet ${member.name}, ${member.role}`}
+              accessibilityState={{selected:selected?.id===id}}
+              aria-pressed={selected?.id===id}
+              onPress={() => setSelected(member)} onFocus={()=>setFocused(id)} onBlur={()=>setFocused(null)}
+              style={[styles.actor,dimensions]}>
+              <Animated.View testID={`family-actor-motion-${id}`} pointerEvents="none" style={[styles.actorLayer,artDimensions,{transform:[{translateY:id==='cloud'?float:0}]}]}>
+                <Image testID={`family-actor-${id}`} source={ACTORS[id]} resizeMode="stretch" fadeDuration={0} accessible={false} style={{width:artDimensions.width,height:artDimensions.height}}
+                  onError={()=>setFailed(current=>current.includes(id)?current:[...current,id])}
+                  onLoad={()=>setFailed(current=>current.filter(value=>value!==id))}/>
+                {failed.includes(id)&&<Text testID={`family-actor-error-${id}`} style={styles.actorError}>{displayName(member)}</Text>}
+              </Animated.View>
+              {focused===id&&<View pointerEvents="none" style={styles.focused}/>}
             </Pressable>
           );
         })}
+        <LinearGradient pointerEvents="none" testID="family-world-foreground" colors={['transparent','#20114DA8','#080B1A']} style={styles.foreground}/>
+        <Text pointerEvents="none" style={styles.heart}>♡</Text>
       </View>
-
-      {selected && (
+      {failed.length>0&&<Text testID="family-art-load-error" accessibilityRole="alert" style={styles.subheading}>Some family artwork could not load. You can still enter.</Text>}
+      {selected&&(
         <View testID="canon-companion-detail" style={styles.detail}>
           <View style={styles.detailText}>
-            <Text style={styles.detailTitle}>{selected.name} · {selected.role}</Text>
+            <Text style={styles.detailTitle}>{selected.row==='children'?selected.role:`${selected.name} · ${selected.role}`}</Text>
             <Text style={styles.detailNote}>Part of your Se’kret Bip family</Text>
           </View>
-          <Pressable
-            testID="canon-companion-continue"
-            accessibilityRole="button"
-            accessibilityLabel="Continue to Se'kret Bip account setup"
-            onPress={onContinue}
-            style={styles.close}
-          >
-            <Text style={styles.closeText}>Enter →</Text>
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            testID="canon-companion-close"
-            accessibilityLabel="Close family introduction"
-            onPress={() => setSelected(null)}
-            style={styles.close}
-          >
-            <Text style={styles.closeText}>Close</Text>
-          </Pressable>
+          <Pressable testID="canon-companion-continue" accessibilityRole="button" accessibilityLabel="Continue to Se'kret Bip account setup" onPress={onContinue} style={styles.close}><Text style={styles.closeText}>Enter →</Text></Pressable>
+          <Pressable accessibilityRole="button" testID="canon-companion-close" accessibilityLabel="Close family introduction" onPress={()=>setSelected(null)} style={styles.close}><Text style={styles.closeText}>Close</Text></Pressable>
         </View>
       )}
-
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  root: { width: '100%', alignItems: 'center', paddingVertical: 10 },
-  headingWrap: { alignItems: 'center', paddingHorizontal: 14, marginBottom: 9 },
-  heading: {
-    color: '#F8E9FF', fontFamily: 'Georgia', fontSize: 25, textAlign: 'center',
-    textShadowColor: '#BB78EE', textShadowRadius: 12,
-  },
-  subheading: { color: '#E3C9F7', fontSize: 12, textAlign: 'center', marginTop: 3 },
-  stage: {
-    position: 'relative', overflow: 'hidden', alignSelf: 'center',
-    borderRadius: 24, borderWidth: 1, borderColor: 'rgba(238,186,255,0.55)',
-    backgroundColor: '#210D35', shadowColor: '#BB79F2',
-    shadowOpacity: 0.33, shadowRadius: 20, shadowOffset: { width: 0, height: 6 },
-  },
-  moon: {
-    position: 'absolute', width: 108, height: 108, borderRadius: 54,
-    top: 20, left: '50%', marginLeft: -54, backgroundColor: 'rgba(210,180,255,0.13)',
-    borderWidth: 1, borderColor: 'rgba(240,202,255,0.35)',
-  },
-  glow: {
-    position: 'absolute', height: '50%', width: '100%', bottom: 0,
-    backgroundColor: 'rgba(132,73,177,0.10)',
-  },
-  star: {
-    position: 'absolute', color: '#FFD898', textShadowColor: '#E4B2FF',
-    textShadowRadius: 9, fontSize: 22,
-  },
-  starOne: { top: 18, left: 18 },
-  starTwo: { top: 56, right: 28, fontSize: 28 },
-  starThree: { bottom: 33, left: '48%' },
-  person: {
-    position: 'absolute', alignItems: 'center', padding: 2,
-    borderRadius: 10, zIndex: 2,
-  },
-  portraitFrame: {
-    width: '100%', padding: 3, borderRadius: 9, backgroundColor: '#F6E4D7',
-    borderWidth: 1, borderColor: '#F5CE9F',
-  },
-  tape: {
-    position: 'absolute', top: -3, zIndex: 4, width: '45%', height: 9,
-    backgroundColor: 'rgba(255,192,234,0.64)', transform: [{ rotate: '-4deg' }],
-  },
-  name: {
-    backgroundColor: '#F9E9DE', color: '#3B184A', overflow: 'hidden',
-    textAlign: 'center', fontFamily: 'Georgia', fontSize: 12, fontWeight: '700',
-    paddingVertical: 3, paddingHorizontal: 2, width: '105%', borderRadius: 5, marginTop: -3,
-  },
-  nameSmall: { fontSize: 10 },
-  active: { backgroundColor: 'rgba(250,210,140,0.42)' },
-  pressed: { opacity: 0.78 },
-  detail: {
-    width: '92%', flexDirection: 'row', alignItems: 'center',
-    justifyContent: 'space-between', padding: 12, gap: 10, marginTop: 10,
-    borderColor: 'rgba(255,218,157,0.62)', borderWidth: 1, borderRadius: 14,
-    backgroundColor: '#281138',
-  },
-  detailText: { flex: 1 },
-  detailTitle: { color: '#FFE6BE', fontFamily: 'Georgia', fontSize: 16 },
-  detailNote: { color: '#EBD5F7', fontSize: 11, marginTop: 2 },
-  close: { paddingHorizontal: 12, paddingVertical: 9, borderRadius: 8, backgroundColor: '#51226A' },
-  closeText: { color: '#FFFFFF', fontWeight: '700' },
-  continue: { paddingVertical: 9, paddingHorizontal: 18, marginTop: 12, borderRadius: 99,
-    borderWidth: 1, borderColor: '#DEB5FF', backgroundColor: 'rgba(114,58,145,0.54)' },
-  continueText: { color: '#F9EBFF', fontSize: 13, fontWeight: '700' },
+const styles=StyleSheet.create({
+  root:{width:'100%',alignItems:'center',paddingTop:18},
+  headingWrap:{alignItems:'center',paddingHorizontal:12,marginBottom:8},
+  heading:{color:'#FFF8EC',fontFamily:Platform.select({android:'serif',default:'Georgia'}),fontSize:42,textAlign:'center',fontWeight:'700'},
+  headingCompact:{fontSize:27},
+  gold:{color:'#FFD16B',fontStyle:'italic'},
+  subheading:{color:'#FFF3D9',fontSize:13,textAlign:'center',marginTop:5},
+  stage:{position:'relative',overflow:'hidden',alignSelf:'center',backgroundColor: '#080B1A'},
+  artwork:{position:'absolute',top:0,left:0},
+  moon:{position:'absolute',borderColor:'#B7E8FF',borderWidth:1,shadowColor:'#70BFFF',shadowOpacity:.7,shadowRadius:18},
+  sky:{position:'absolute',top:0,bottom:0,left:0,right:0},
+  star:{position:'absolute',color:'#FFD698',fontSize:19,textShadowColor:'#F4ADFF',textShadowRadius:9},
+  orbit:{position:'absolute',borderWidth:1,borderColor:'#F4BC65',transform:[{rotate:'-14deg'}],opacity:.64},
+  actor:{position:'absolute',overflow:'visible'},
+  actorLayer:{position:'absolute'},
+  actorError:{position:'absolute',bottom:8,left:0,right:0,color:'#FFE6BE',backgroundColor:'#15152D',textAlign:'center',fontSize:12},
+  focused:{position:'absolute',top:0,left:0,right:0,bottom:0,borderWidth:2,borderRadius:12,borderColor:'#FFD16B'},
+  foreground:{position:'absolute',bottom:0,left:0,right:0,height:'8%'},
+  heart:{position:'absolute',bottom:4,right:14,color:'#FFD16B',fontSize:30},
+  detail:{width:'94%',flexDirection:'row',flexWrap:'wrap',alignItems:'center',padding:12,gap:8,marginVertical:10,borderColor:'#E8BB62',borderWidth:1,borderRadius:14,backgroundColor:'#15152D'},
+  detailText:{flex:1,minWidth:130},
+  detailTitle:{color:'#FFE6BE',fontSize:16,fontWeight:'700'},
+  detailNote:{color:'#EBD5F7',fontSize:12,marginTop:2},
+  close:{minHeight:44,justifyContent:'center',paddingHorizontal:12,borderRadius:8,backgroundColor:'#3D285D'},
+  closeText:{color:'#FFFFFF',fontWeight:'700'},
 });
