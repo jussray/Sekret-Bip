@@ -72,3 +72,20 @@ test('existing production job retains evidence after its trust gate without addi
   assert.doesNotMatch(step, /secrets\./);
   assert.match(workflow, /artifacts\/firewall-fingerprint\.json/);
 });
+
+test('rejects zero and coerced evidence identities', () => {
+  for (const [key, value] of [
+    ['expectedSha', '0'.repeat(40)], ['expectedSha', [head]],
+    ['runId', '0'], ['runAttempt', '01'], ['runId', [123]], ['runAttempt', 0],
+  ]) {
+    assert.throws(() => buildFirewallFingerprint({ ...template(), [key]: value }), /SUBJECT_INVALID/);
+  }
+});
+
+test('accepts canonical run identifiers without authorizing release', () => {
+  for (const id of ['123', 123]) {
+    const result = buildFirewallFingerprint({ ...template(), runId: id });
+    assert.equal(result.workflowRunId, '123');
+    assert.equal(result.authorizesRelease, false);
+  }
+});
