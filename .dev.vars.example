@@ -1,0 +1,24 @@
+# .dev.vars.example
+# Copy to .dev.vars for local Wrangler development. Never commit real values.
+
+OPENAI_API_KEY=your-openai-api-key
+
+# Shared guest/client token that gates /api/* routes. Must match the app's
+# EXPO_PUBLIC_BACKEND_TOKEN when guest/unauthenticated backend access is used.
+# Production is fail-closed. For intentionally token-less local development,
+# set SEKRET_AUTH_MODE=dev-open explicitly instead of leaving security implicit.
+SEKRET_CLIENT_TOKEN=
+SEKRET_AUTH_MODE=required
+
+# Optional: only for legacy HS256 Supabase projects. Leave blank for projects
+# using asymmetric JWTs (the Worker verifies via the project JWKS instead).
+SUPABASE_JWT_SECRET=
+
+# Optional voice overrides for local testing only.
+# Leave blank unless you intentionally map characters to custom voice IDs.
+RAYLENE_VOICE_ID=
+RYLANE_VOICE_ID=
+CLOUD_VOICE_ID=
+NIGHT_VOICE_ID=
+SEKRET_VOICE_ID=
+PARENT_COACH_VOICE_ID=
