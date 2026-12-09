@@ -12,9 +12,11 @@ permissions:
 
 # Serialize container-heavy fresh replays across PRs so public GHCR pulls do not
 # stampede the same Supabase images from multiple hosted runners at once.
+# Keep queued exact-head witnesses instead of replacing the single pending run.
 concurrency:
   group: supabase-fresh-replay-${{ github.repository }}
   cancel-in-progress: false
+  queue: max
 
 env:
   EXPECTED_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -188,6 +190,23 @@ jobs:
           psql "$SUPABASE_DB_URL" \
             -v ON_ERROR_STOP=1 \
             -f supabase/probes/parent_form_feature_gates_phase1.sql
+
+      - name: Prove Open Bip blocking and pseudonymous identity boundary
+        shell: bash
+        run: |
+          set -euo pipefail
+          command -v psql >/dev/null
+          psql "$SUPABASE_DB_URL" \
+            -v ON_ERROR_STOP=1 \
+            -f supabase/probes/open_bip_blocking_phase1.sql
+
+      - name: Verify Open Bip production grants and function definitions
+        shell: bash
+        run: |
+          set -euo pipefail
+          psql "$SUPABASE_DB_URL" \
+            -v ON_ERROR_STOP=1 \
+            -f supabase/probes/open_bip_blocking_production_verify.sql
 
       - name: Stop ephemeral Supabase
         if: always()

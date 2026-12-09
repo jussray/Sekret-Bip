@@ -39,9 +39,10 @@ import {
   View,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
-import { Audio, ResizeMode, Video } from 'expo-av';
+import { BipVideo } from '../../../components/video/BipVideo';
+import { playOnce } from '../../../services/audio/audioPlayback';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AmbientWeatherOverlay } from '../../../components/AmbientWeatherOverlay';
 import { useAppContext } from '@/context/AppContext';
@@ -277,6 +278,8 @@ export default function TeenPagesRoute() {
     patchJournalEntry,
     teenGender,
   } = useAppContext();
+  const { companion: companionParam } = useLocalSearchParams<{ companion?: string | string[] }>();
+  const requestedCompanion = Array.isArray(companionParam) ? companionParam[0] : companionParam;
 
   // ── Companion state ────────────────────────────────────────────────────────
   const { companion: entryCompanion } = useLocalSearchParams<{ companion?: string | string[] }>();
@@ -286,6 +289,25 @@ export default function TeenPagesRoute() {
     (COMPANIONS.some(c => c.id === requestedTab) ? requestedTab
       : COMPANIONS.some(c => c.id === selectedSekret) ? selectedSekret : 'raylene') as CompanionId,
   );
+
+  // Pages is a mounted tab route, so scrapbook handoff must apply when Pages
+  // regains focus. Consume the query parameter immediately after applying it so
+  // normal companion tab changes are not permanently overridden by stale URL state.
+  useFocusEffect(useCallback(() => {
+    if (!requestedCompanion) return;
+    const nextCompanion = COMPANIONS.some(c => c.id === requestedCompanion)
+      ? requestedCompanion as CompanionId
+      : null;
+    if (!nextCompanion) {
+      router.setParams({ companion: '' });
+      return;
+    }
+
+    setActiveTab(nextCompanion);
+    setSelectedSekret(nextCompanion);
+    router.setParams({ companion: '' });
+  }, [requestedCompanion, setSelectedSekret]));
+
   const [avatarState, setAvatarState] = useState<SekretAvatarState>('neutral');
   const { total: totalPoints } = usePoints();
 
@@ -528,8 +550,7 @@ export default function TeenPagesRoute() {
         uri = `data:${audio.contentType};base64,${audio.audioBase64}`;
         audioCache.current[key] = uri;
       }
-      const { sound } = await Audio.Sound.createAsync({ uri });
-      await sound.playAsync();
+      await playOnce(uri);
     } finally {
       setVoiceLoading(false);
     }
@@ -817,7 +838,7 @@ export default function TeenPagesRoute() {
           style={s.mediaPreviewWrap}
         >
           {mediaType === 'video' ? (
-            <Video source={{ uri: mediaUri }} style={s.mediaPreview} resizeMode={ResizeMode.COVER} shouldPlay={false} isMuted />
+            <BipVideo key={mediaUri} uri={mediaUri} style={s.mediaPreview} presentation="preview" />
           ) : (
             <Image source={{ uri: mediaUri }} style={s.mediaPreview} />
           )}

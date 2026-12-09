@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { View, ActivityIndicator, Platform, StyleSheet, Text, TouchableOpacity } from 'react-native';
 import { router } from 'expo-router';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAppContext } from '@/context/AppContext';
 import { useVerificationContext } from '@/context/VerificationContext';
 import { SplashScreen } from '@screens/SplashScreen';
@@ -285,22 +286,37 @@ export default function Index() {
     verificationState,
   ]);
 
+  // Shared presentation; private routing still uses the verified bootstrap above.
+  const renderPublicWelcome = () => (
+    <WebWelcomeScreen
+      variant={publicWelcomeSide}
+      showSignIn={canOfferSignIn}
+      allowAudienceSwitch={Platform.OS === 'web'}
+      onEnter={(side) => {
+        setRouted(false);
+        setSelectedEntrySide(side);
+        setUserSide(side);
+        setSplashEntered(true);
+      }}
+    />
+  );
+
   // This watched entrypoint intentionally participates in the exact-head release gate.
   if (Platform.OS === 'web' && !splashEntered && !hasSignedInWebSession) {
-    return (
-      <FrontDoorSceneArrival>
-        <WebWelcomeScreen
-          variant={publicWelcomeSide}
-          showSignIn={canOfferSignIn}
-          onEnter={(side) => {
-            setRouted(false);
-            setSelectedEntrySide(side);
-            setUserSide(side);
-            setSplashEntered(true);
-          }}
-        />
-      </FrontDoorSceneArrival>
-    );
+    return <FrontDoorSceneArrival>{renderPublicWelcome()}</FrontDoorSceneArrival>;
+  }
+
+  const nativePublicWelcome = Platform.OS !== 'web'
+    && publicWelcomeSide === 'teen'
+    && isAuthResolved
+    && !session?.user
+    && !isLoading
+    && !isVerificationLoading
+    && canOfferSignIn
+    && !splashEntered;
+
+  if (nativePublicWelcome) {
+    return <SafeAreaView style={styles.nativeWelcome}>{renderPublicWelcome()}</SafeAreaView>;
   }
 
   if (bootstrapError) {
@@ -352,6 +368,7 @@ export default function Index() {
 }
 
 const styles = StyleSheet.create({
+  nativeWelcome: { flex: 1, backgroundColor: '#080B1A' },
   root: { flex: 1, backgroundColor: '#090711', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 28 },
   loadingText: { color: '#b9afc5', fontSize: 14, lineHeight: 21, textAlign: 'center', marginTop: 12 },
   errorTitle: { color: '#fff', fontSize: 22, fontWeight: '900', textAlign: 'center', marginBottom: 12 },

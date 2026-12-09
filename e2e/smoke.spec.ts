@@ -25,11 +25,11 @@ test('rollback front door exposes bounded working actions and canonical identity
   await expect(page.getByTestId('web-welcome-shell')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId('web-welcome-hero-teen')).toBeVisible();
   await expect(page.getByText('Come on in.')).toBeVisible();
-  await expect(page.getByTestId('web-welcome-hero-teen')).toHaveAccessibleName(/Sy, The Builder, approved family art/);
+  await expect(page.getByTestId('web-welcome-hero-teen')).toHaveAccessibleName(/Suhana centered, Sy and Night facing outward/);
   const companions = page.getByTestId('family-composition').getByRole('button');
   await expect(companions).toHaveCount(10);
-  for (const [index, name] of ['Dad', 'Mom', 'Sy', 'Night', 'Suhana', 'Cloud', 'Bip Jr. 1', 'Bip Jr. 2', 'Bip Jr. 3', 'Bip Jr. 4'].entries()) {
-    await expect(companions.nth(index)).toHaveAccessibleName(new RegExp('Meet ' + name + ','));
+  for (const [id, name] of [['dad','Dad'],['mom','Mom'],['sy','Sy'],['night','Night'],['suhana','Suhana'],['cloud','Cloud'],['bip-jr-1','The Spark'],['bip-jr-2','The Giggle'],['bip-jr-3','The Dreamer'],['bip-jr-4','The Explorer']]) {
+    await expect(page.getByTestId('family-member-'+id)).toHaveAccessibleName(id.startsWith('bip-jr-') ? 'Meet '+name : new RegExp('^Meet '+name+','));
   }
   await expect(page.getByTestId('web-welcome-about')).toBeVisible();
   await expect(page.getByTestId('web-welcome-enter')).toBeVisible();
@@ -219,4 +219,24 @@ test('authorization evidence and secrets stay out of the public surface', async 
   ]) {
     expect(visibleText).not.toContain(forbidden);
   }
+});
+test('public support page is reachable without authentication', async ({ page }) => {
+  await page.goto('/support/');
+  await expect(page.getByRole('heading', { name: 'Support' })).toBeVisible({ timeout: 30_000 });
+  const supportLink = page.getByRole('link', { name: 'support@sekretbip.net' });
+  await expect(supportLink).toBeVisible();
+  await expect(supportLink).toHaveAttribute('href', 'mailto:support@sekretbip.net');
+  await expect(page.getByText(/contact Se'kret Bip support without signing in/i)).toBeVisible();
+  await page.screenshot({ path: 'test-results/store-support-page.png', fullPage: true });
+});
+
+test('public account deletion page exposes an off-app deletion request path', async ({ page }) => {
+  await page.goto('/account-deletion/');
+  await expect(page.getByRole('heading', { name: 'Delete your account' })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(/request deletion of your Se'kret Bip account and associated account data/i)).toBeVisible();
+  const deletionLink = page.getByRole('link', { name: 'support@sekretbip.net' });
+  await expect(deletionLink).toBeVisible();
+  await expect(deletionLink).toHaveAttribute('href', /mailto:support@sekretbip\.net\?subject=/i);
+  await expect(page.getByText(/even if you no longer have the app installed/i)).toBeVisible();
+  await page.screenshot({ path: 'test-results/store-account-deletion-page.png', fullPage: true });
 });

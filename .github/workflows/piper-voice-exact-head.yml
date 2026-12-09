@@ -178,12 +178,12 @@ jobs:
           test "$UNAUTH_CODE" = '401'
 
           rm -rf piper-evidence/worker-proof-js
-          ./node_modules/.bin/tsc worker/piper-tts.ts \
+          ./node_modules/.bin/tsc --ignoreConfig worker/piper-tts.ts \
             --outDir piper-evidence/worker-proof-js \
             --rootDir worker \
             --target ES2022 \
-            --module commonjs \
-            --moduleResolution node \
+            --module node16 \
+            --moduleResolution node16 \
             --lib ES2022,DOM \
             --skipLibCheck \
             2>&1 | tee piper-evidence/worker-compile.log
