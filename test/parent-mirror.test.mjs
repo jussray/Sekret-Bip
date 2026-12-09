@@ -30,14 +30,7 @@ test('parent bottom navigation mirrors the five primary teen destinations', () =
 
 test('parent routes do not directly read private teen storage collections', () => {
   const parentFiles = mirroredRoutes.map(([, path]) => read(path)).join('\n');
-  for (const privateKey of [
-    'journalText',
-    'voiceNotes',
-    'periodDays',
-    'lastPeriodStart',
-    'oracleSessions',
-    'roomMemory',
-  ]) {
+  for (const privateKey of ['journalText', 'voiceNotes', 'periodDays', 'lastPeriodStart', 'oracleSessions', 'roomMemory']) {
     assert.doesNotMatch(parentFiles, new RegExp(`AsyncStorage\\.(?:getItem|multiGet)\\([^)]*${privateKey}`));
   }
 });
@@ -51,21 +44,13 @@ test('parent pages use parent-owned reflection state', () => {
 
 test('parent bridge remains a dedicated parent route', () => {
   const bridge = read('app/(parent)/bridge.tsx');
-  assert.match(bridge, /ParentBridgeScreen/);
+  assert.match(bridge, /ParentBridgeSummaryScreen/);
 });
 
 test('parent More exposes parent-safe mirrored support destinations', () => {
-  const more = read('app/(parent)/more.tsx');
-  for (const label of [
-    'Parent Voice Bip',
-    'Parent Bridge',
-    'Bippin 2',
-    'Connection Hub',
-    'Parent Pages',
-    'Calm Before Replying',
-    'Parent Circle',
-  ]) {
-    assert.match(more, new RegExp(label));
+  const screenPurpose = read('src/constants/screenPurpose.ts');
+  for (const label of ['Bridge', 'Parent Voice Bip', 'Bippin 2', 'Connection Hub', 'Parent Circle', 'Parent Profile', 'Parent Link', 'Resources']) {
+    assert.match(screenPurpose, new RegExp(label), `PARENT_MORE_GROUPS must include "${label}"`);
   }
 });
 

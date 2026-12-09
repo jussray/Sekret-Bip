@@ -1,5 +1,7 @@
 import type { VerificationState } from '@/types/verification';
-import { canUnlockSocial, getVerificationRouteTarget } from './verificationState';
+import { canUnlockSocial, getVerificationRouteTarget, isGuardianVerified } from './verificationState';
+import { getSupabase } from '@/utils/supabase';
+import { captureRuntimeError } from '@/services/runtimeAudit';
 
 export type AppRouteArea =
   | '(auth)'
@@ -8,6 +10,7 @@ export type AppRouteArea =
   | '(profile)'
   | '(safety)'
   | '(social)'
+  | '(dev)'
   | 'unknown';
 
 export interface RouteAccessDecision {
@@ -16,8 +19,14 @@ export interface RouteAccessDecision {
   reason?:
     | 'wrong_user_side'
     | 'verification_required'
+    | 'guardian_verification_required'
     | 'manual_review'
     | 'suspended';
+}
+
+export interface RouteAccessCheck {
+  allowed: boolean;
+  reason?: string;
 }
 
 const routeAreaFromSegment = (segment?: string): AppRouteArea => {
@@ -28,18 +37,13 @@ const routeAreaFromSegment = (segment?: string): AppRouteArea => {
     case '(profile)':
     case '(safety)':
     case '(social)':
+    case '(dev)':
       return segment;
     default:
       return 'unknown';
   }
 };
 
-/**
- * Central route policy for Bip.
- *
- * Safety routes are intentionally always reachable, including from
- * UNVERIFIED, LIMITED_MODE, MANUAL_REVIEW, and SUSPENDED states.
- */
 export function decideRouteAccess(options: {
   firstSegment?: string;
   userSide: 'teen' | 'parent' | null;
@@ -47,29 +51,11 @@ export function decideRouteAccess(options: {
 }): RouteAccessDecision {
   const area = routeAreaFromSegment(options.firstSegment);
 
-  if (area === '(safety)' || area === '(auth)' || area === 'unknown') {
+  if (area === '(safety)' || area === '(auth)' || area === '(dev)' || area === 'unknown') {
     return { allowed: true };
   }
 
-  if (area === '(parent)') {
-    return options.userSide === 'parent'
-      ? { allowed: true }
-      : {
-          allowed: false,
-          redirectTo: '/(teen)/room',
-          reason: 'wrong_user_side',
-        };
-  }
-
-  if (options.userSide === 'parent' && (area === '(teen)' || area === '(social)')) {
-    return {
-      allowed: false,
-      redirectTo: '/(parent)/room',
-      reason: 'wrong_user_side',
-    };
-  }
-
-  if (options.verificationState === 'SUSPENDED') {
+  if (options.verificationState === 'SUSPENDED' || options.verificationState === 'GUARDIAN_SUSPENDED') {
     return {
       allowed: false,
       redirectTo: '/(auth)/suspended',
@@ -85,6 +71,40 @@ export function decideRouteAccess(options: {
     };
   }
 
+  if (area === '(parent)') {
+    if (options.userSide !== 'parent') {
+      return {
+        allowed: false,
+        redirectTo: '/(teen)/room',
+        reason: 'wrong_user_side',
+      };
+    }
+
+    // Guardian verification is account authorization. parent_links are a
+    // separate teen-controlled consent boundary and are intentionally absent.
+    if (!isGuardianVerified(options.verificationState)) {
+      return {
+        allowed: false,
+        redirectTo: '/(auth)/guardian-verification',
+        reason: 'guardian_verification_required',
+      };
+    }
+
+    return { allowed: true };
+  }
+
+  if (options.userSide === 'parent' && (area === '(teen)' || area === '(social)')) {
+    return {
+      allowed: false,
+      redirectTo: isGuardianVerified(options.verificationState)
+        ? '/(parent)/room'
+        : '/(auth)/guardian-verification',
+      reason: isGuardianVerified(options.verificationState)
+        ? 'wrong_user_side'
+        : 'guardian_verification_required',
+    };
+  }
+
   if (area === '(social)' && !canUnlockSocial(options.verificationState)) {
     return {
       allowed: false,
@@ -94,4 +114,41 @@ export function decideRouteAccess(options: {
   }
 
   return { allowed: true };
+}
+
+export async function canAccessFounderDev(userId: string): Promise<RouteAccessCheck> {
+  const sb = getSupabase();
+  if (!sb) {
+    await captureRuntimeError('supabase', new Error('Supabase not configured'), {
+      event_type: 'profile_lookup_failed',
+      screen: 'routeAccess.canAccessFounderDev',
+      severity: 'warning',
+      metadata: { userId },
+    });
+    return { allowed: false, reason: 'Missing Supabase client' };
+  }
+
+  try {
+    const { data, error } = await sb
+      .from('app_profiles')
+      .select('role,can_view_audits')
+      .eq('user_id', userId)
+      .maybeSingle();
+
+    if (error) throw error;
+
+    const allowed = Boolean(data?.can_view_audits && ['founder', 'admin', 'developer'].includes(data.role));
+    return {
+      allowed,
+      reason: allowed ? undefined : 'Founder-only route',
+    };
+  } catch (error) {
+    await captureRuntimeError('supabase', error, {
+      event_type: 'profile_lookup_failed',
+      screen: 'routeAccess.canAccessFounderDev',
+      severity: 'warning',
+      metadata: { userId },
+    });
+    return { allowed: false, reason: 'Profile lookup failed' };
+  }
 }
