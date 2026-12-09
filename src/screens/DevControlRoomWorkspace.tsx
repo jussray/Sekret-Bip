@@ -148,7 +148,7 @@ function ProjectPortfolio(){
   </>;
 }
 
-export default function DevControlRoomWorkspace(){
+export default function DevControlRoomWorkspace({authorizedUserId}:{authorizedUserId:string}){
   const[loading,setLoading]=useState(true),[refreshing,setRefreshing]=useState(false),[profile,setProfile]=useState<FounderProfile|null>(null),[issues,setIssues]=useState<(ControlRoomIssue&{snoozed_until?:string|null})[]>([]),[ideas,setIdeas]=useState<FounderIdea[]>([]),[analytics,setAnalytics]=useState(emptyAnalytics),[tab,setTab]=useState<Tab>('overview'),[dashboard,setDashboard]=useState<Dashboard>('cost'),[selected,setSelected]=useState<(ControlRoomIssue&{snoozed_until?:string|null})|null>(null),[severity,setSeverity]=useState('all'),[status,setStatus]=useState('all'),[category,setCategory]=useState('all'),[query,setQuery]=useState(''),[saved,setSaved]=useState<SavedView[]>([]),[viewName,setViewName]=useState('');
   const[localAgentStatus,setLocalAgentStatus]=useState<LocalAgentStatus>('checking');
   const[localAgentHealth,setLocalAgentHealth]=useState<LocalAgentHealth|null>(null);
@@ -179,8 +179,9 @@ export default function DevControlRoomWorkspace(){
   },[]);
 
   const load=useCallback(async()=>{
-    const p=await getCurrentFounderProfile();setProfile(p);
-    if(isFounderProfile(p)){
+    const p=await getCurrentFounderProfile().catch(()=>null);
+    setProfile(p?.user_id===authorizedUserId?p:null);
+    if(p?.user_id===authorizedUserId&&isFounderProfile(p)){
       const[i,a,d]=await Promise.all([controlRoomIssuesService.listAll(300),loadControlRoomAnalytics(30),founderIdeasService.list()]);
       setIssues(i as (ControlRoomIssue&{snoozed_until?:string|null})[]);
       setAnalytics(a);setIdeas(d);
@@ -189,7 +190,7 @@ export default function DevControlRoomWorkspace(){
       void refreshLocalAgent();
     }
     setLoading(false);
-  },[refreshLocalAgent]);
+  },[authorizedUserId,refreshLocalAgent]);
   useEffect(()=>{void load();},[load]);
   const refresh=useCallback(async()=>{setRefreshing(true);try{await load();}finally{setRefreshing(false);}},[load]);
   const filtered=useMemo(()=>issues.filter(i=>severity==='all'||i.severity===severity).filter(i=>status==='all'||status==='snoozed'||i.status===status).filter(i=>category==='all'||i.category===category).filter(i=>!query.trim()||`${i.title} ${i.summary} ${i.affected_surface??''}`.toLowerCase().includes(query.toLowerCase())).filter(i=>status==='snoozed'?activeSnooze(i):status==='all'?!activeSnooze(i):true),[issues,severity,status,category,query]);
@@ -215,6 +216,7 @@ export default function DevControlRoomWorkspace(){
 
   if(loading)return <View style={s.center}><ActivityIndicator color="#a78bfa"/><Text style={s.muted}>Opening Control Room…</Text></View>;
   if(!isFounderProfile(profile))return <View style={s.center}><Text style={s.lock}>🔒</Text><Text style={s.modalTitle}>Developer tools locked</Text><TouchableOpacity style={s.primary} onPress={()=>router.replace('/')}><Text style={s.primaryText}>Back to Bip</Text></TouchableOpacity></View>;
+  const canViewProjects=profile?.role==='founder'&&profile.user_id===authorizedUserId;
 
   const dashItems:Record<Dashboard,MetricPoint[]>={cost:analytics.cost.byProvider,companions:analytics.companions,voice:analytics.voice,signals:analytics.signals,adoption:analytics.adoption,crashes:analytics.crashes};
 
@@ -259,7 +261,7 @@ export default function DevControlRoomWorkspace(){
       </View>
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.tabs}>
-        {(['overview','projects','missions','operations','issues','releases','dashboards','ideas','redteam'] as Tab[]).map(t=><Chip key={t} label={title(t)} active={tab===t} onPress={()=>setTab(t)}/>)}
+        {(['overview','projects','missions','operations','issues','releases','dashboards','ideas','redteam'] as Tab[]).filter(t=>t!=='projects'||canViewProjects).map(t=><Chip key={t} label={title(t)} active={tab===t} onPress={()=>setTab(t)}/>)}
       </ScrollView>
 
       <ScrollView style={s.scroll} contentContainerStyle={s.content} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor="#a78bfa"/>}>
@@ -273,7 +275,7 @@ export default function DevControlRoomWorkspace(){
           <MetricList titleText="Crash trends" items={analytics.crashes}/>
         </>:null}
 
-        {tab==='projects'?<ProjectPortfolio/>:null}
+        {tab==='projects'&&canViewProjects?<ProjectPortfolio/>:null}
 
         {/* ── MISSIONS ── */}
         {tab==='missions'?<>
