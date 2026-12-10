@@ -1,5 +1,6 @@
-import React, { useMemo } from 'react';
-import { Image, ImageBackground, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import React, { useCallback, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { AppState, Image, ImageBackground, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { IMAGES, getRoomPhase, type Character } from '../../constants/theme';
 import { getTeenCompanionAsset } from '../../src/utils/companions';
@@ -38,12 +39,24 @@ export function scrapbookCompanionDisplayName(value?: string | null): string {
   return NAMES[normalizeScrapbookCompanion(value)];
 }
 
-type SceneProps = { companion?: string | null; onBack?: () => void; onBipPress: () => void };
+type SceneProps = { companion?: string | null; weatherMode?: 'rain'; onBack?: () => void; onBipPress: () => void };
 
-export function ScrapbookCompanionScene({ companion, onBack, onBipPress }: SceneProps) {
+export function ScrapbookCompanionScene({ companion, weatherMode, onBack, onBipPress }: SceneProps) {
   const character = normalizeScrapbookCompanion(companion);
   const displayName = NAMES[character];
-  const phase = useMemo(() => getRoomPhase(new Date()), []);
+  const [phase, setPhase] = useState(() => getRoomPhase(new Date(), weatherMode));
+  useFocusEffect(useCallback(() => {
+    const refresh = () => setPhase(getRoomPhase(new Date(), weatherMode));
+    refresh();
+    const timer = setInterval(refresh, 30_000);
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'active') refresh();
+    });
+    return () => {
+      clearInterval(timer);
+      subscription.remove();
+    };
+  }, [weatherMode]));
   const { width, height } = useWindowDimensions();
   const compactViewport = height < 700 || width < 360;
   const companionHeight = Math.min(height * (character === 'cloud' ? 0.33 : 0.52), character === 'cloud' ? 300 : 530);

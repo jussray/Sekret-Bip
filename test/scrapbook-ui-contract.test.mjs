@@ -94,7 +94,7 @@ test('Pages keeps Sy a boy and Cloud a glowing cloud, not a human substitute', (
 });
 
 test('room art is the screen, the shared scrapbook note is pinned to its wall', () => {
-  assert.match(component, /getRoomPhase\(new Date\(\)\)/);
+  assert.match(component, /getRoomPhase\(new Date\(\), weatherMode\)/);
   assert.match(component, /<BareRoomRenderer character=\{character as Character\} lightingMode=\{phase\}/);
   assert.match(component, /<RoomWallScrapbook character=\{character\} phase=\{phase\}/);
   assert.match(userRoom, /<BareRoomRenderer/);
@@ -185,4 +185,15 @@ test('Pages consumes each deep link once and only persists actual AI companions'
       ...(clear ? [['clear', { companion: '' }]] : []),
     ], JSON.stringify(param));
   }
+});
+
+test('scrapbook phase follows focus, active app state, elapsed time and rain theme', () => {
+  assert.match(route, /weatherMode=\{theme === 'rain' \? 'rain' : undefined\}/);
+  assert.match(component, /useState\(\(\) => getRoomPhase\(new Date\(\), weatherMode\)\)/);
+  assert.match(component, /useFocusEffect\(useCallback\(\(\) => \{/);
+  assert.match(component, /const refresh = \(\) => setPhase\(getRoomPhase\(new Date\(\), weatherMode\)\);/);
+  assert.match(component, /refresh\(\);\s*const timer = setInterval\(refresh, 30_000\)/);
+  assert.match(component, /AppState.addEventListener\('change', state => \{\s*if \(state === 'active'\) refresh\(\);/);
+  assert.match(component, /clearInterval\(timer\);\s*subscription.remove\(\);/);
+  assert.match(component, /\}, \[weatherMode\]\)\);/);
 });
