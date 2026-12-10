@@ -151,8 +151,8 @@ async function fetchLedger(): Promise<PointsLedger> {
 
     const total = Number(balanceRow?.available ?? 0);
     return { total, tier: tierFor(total), breakdown, isLoaded: true };
-  } catch (error) {
-    if (__DEV__) console.warn('[ledger] fetch failed:', error);
+  } catch {
+    if (__DEV__) console.warn('ACTIVITY_LEDGER_FETCH_FAILED');
     return { ...DEFAULT_LEDGER, isLoaded: true };
   }
 }

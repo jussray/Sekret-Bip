@@ -47,6 +47,7 @@ const runtimePath = compile(
 const runtime = await import(pathToFileURL(runtimePath).href);
 const runtimeSource = fs.readFileSync(path.join(root, 'worker/runtime-style.ts'), 'utf8');
 const indexSource = fs.readFileSync(path.join(root, 'worker/index.ts'), 'utf8');
+const replySource = fs.readFileSync(path.join(root, 'worker/sekret-reply.ts'), 'utf8');
 const observedSource = fs.readFileSync(path.join(root, 'worker/observed-index.ts'), 'utf8');
 
 const suhana = runtime.resolveRuntimeStyle('suhana');
@@ -173,8 +174,10 @@ test('named companion output keeps one question and repairs extras', () => {
 });
 
 test('production Worker wrapper injects, enforces, voices, and returns style evidence', () => {
-  assert.match(indexSource, /buildRuntimeStyleInstruction/);
-  assert.match(indexSource, /phaseInstruction:/);
+  assert.match(indexSource, /delete styledBody\.phaseInstruction/);
+  assert.match(replySource, /buildRuntimeStyleInstruction\(resolveRuntimeStyle\(actorId\)\)/);
+  assert.match(replySource, /runtimeStyleNote,/);
+  assert.doesNotMatch(replySource, /body\.phaseInstruction/);
   assert.match(indexSource, /enforceRuntimeStyleResponse/);
   assert.match(indexSource, /instructions: style\.speechInstructions/);
   assert.match(indexSource, /styleDecision/);

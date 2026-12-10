@@ -40,8 +40,8 @@ export async function setItemVisibility(
       .update({ visibility: level })
       .eq('user_id', user.id)
       .eq('id', itemId);
-  } catch (e) {
-    if (__DEV__) console.warn('[consent] setItemVisibility failed:', e);
+  } catch {
+    if (__DEV__) console.warn('CONSENT_SET_ITEM_VISIBILITY_FAILED');
   }
 }
 
@@ -112,9 +112,10 @@ export async function pullSharedWithParentResult<T extends object>(
       .eq('user_id', teenUserId)
       .eq('visibility', 'shared_with_parent')
       .order('created_at', { ascending: false });
-    if (error) return { ok: false, items: [], reason: 'query-failed' };
+    if (error) throw error;
     return { ok: true, items: (data ?? []) as T[] };
   } catch {
+    if (__DEV__) console.warn('CONSENT_PULL_SHARED_WITH_PARENT_FAILED');
     return { ok: false, items: [], reason: 'query-failed' };
   }
 }

@@ -31,7 +31,7 @@ export default function ParentRoomRoute() {
         setLinkState('error');
       }
     } catch {
-      console.warn('[parent-room] relationship authority check failed');
+      console.warn('PARENT_ROOM_RELATIONSHIP_AUTHORITY_FAILED');
       setLinkState('error');
     }
   }, []);

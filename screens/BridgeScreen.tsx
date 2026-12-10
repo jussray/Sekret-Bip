@@ -3,9 +3,10 @@
 // Phase 1 polish: time-of-day backdrop, char-aware tone, mood glow,
 // staggered entrance, breath badge, sticky note, send confirmation glow.
 //
-// Bridge stores only content the teen intentionally sends into the linked
-// relationship: S2Tell text in bridge_shares and support metadata in
-// bridge_signals. Private journal/chat/voice/Circle content is never read here.
+// P6: handleSend writes a signal row to `bridge_signals` in Supabase.
+// MESSAGE CONTENT IS NEVER STORED — only share_type, conv_mode, char_key,
+// response preference, and a timestamp leave the device. The UI reports sent
+// only after that metadata write is confirmed.
 
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import {
@@ -36,7 +37,6 @@ import { getSupabase } from '@/utils/supabase';
 import { fetchBridgeSignalsResult, type BridgeSignal } from '@/utils/parentBridgeCompat';
 import {
   fetchBridgeSharesResult,
-  sendS2TellShare,
   type BridgeShare,
 } from '@/features/bridge/bridgeShareCompat';
 import {
@@ -169,7 +169,7 @@ export function BridgeScreen({
       } catch {
         // The initial read remains authoritative. Do not serialize provider error
         // details, but preserve truthful evidence that supplementary realtime failed.
-        console.warn('[Bridge] realtime parent-note refresh unavailable; pull refresh remains authoritative.');
+        console.warn('BRIDGE_REALTIME_PARENT_NOTE_REFRESH_UNAVAILABLE');
       }
     })().catch(() => {
       if (!active) return;
@@ -316,51 +316,28 @@ export function BridgeScreen({
   };
 
   const handleSend = async () => {
-    const text = message.trim();
-    if (!shareType || !text) {
+    if (!shareType || !message.trim()) {
       Alert.alert('almost there', 'pick a share type and write your message first.');
       return;
     }
 
     setSending(true);
     setBridgeStatus(null);
-
-    // sendS2TellShare is the bounded durable-delivery Result boundary: it
-    // converts provider/auth/write exceptions to false instead of throwing.
-    const shared = await sendS2TellShare({
-      text,
-      tone: convMode ?? undefined,
-      shareType,
-    });
-
-    if (!shared) {
-      setBridgeStatus('Couldn’t send that note. Nothing was marked as delivered.');
+    try {
+      const result = await sendBridgeSignal({ shareType, convMode, charKey });
+      if (!result.ok) {
+        setBridgeStatus('Bridge could not confirm delivery. Nothing was marked sent. Try again when the connection is available.');
+        return;
+      }
+      setSent(true);
+      setMessage('');
+      setShareType(null);
+      setConvMode(null);
+      setHistoryLoaded(false);
+      await AsyncStorage.setItem('parent_bridge_pending', 'true').catch(() => {});
+    } finally {
       setSending(false);
-      return;
     }
-
-    // This is only a local continuity hint. The bridge_shares row above is
-    // the authority that proves the note actually entered the linked Bridge.
-    await AsyncStorage.setItem('parent_bridge_pending', 'true').catch(() => {
-      console.warn('[Bridge] local continuity hint could not be stored; durable Bridge delivery remains authoritative.');
-    });
-
-    // sendBridgeSignal is a bounded secondary Result boundary. A signal
-    // failure cannot revoke the already-proven durable S2Tell delivery.
-    const signalResult = await sendBridgeSignal({ shareType, convMode, charKey });
-    if (!signalResult.ok) {
-      Alert.alert(
-        'Your note was shared',
-        'The S2Tell message reached Bridge, but the support signal could not be recorded. Your note was not lost.',
-      );
-    }
-
-    setSent(true);
-    setMessage('');
-    setShareType(null);
-    setConvMode(null);
-    setHistoryLoaded(false);
-    setSending(false);
   };
 
   const heroCopy = isRylane
@@ -387,7 +364,7 @@ export function BridgeScreen({
               <Animated.Text style={[styles.sentEmoji, { transform: [{ scale: breathScale }], opacity: breathOpacity }]}>💌</Animated.Text>
               <Text style={styles.sentTitle}>sent to your person.</Text>
               <Text style={styles.sentSub}>
-                your S2Tell note is in the shared Bridge thread. you chose what crossed over 💜
+                they'll see that you reached out — not the words you typed. you did something brave 💜
               </Text>
               <TouchableOpacity
                 style={[styles.button, { backgroundColor: glow, marginTop: 18 }]}

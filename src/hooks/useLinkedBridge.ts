@@ -68,7 +68,7 @@ export function useLinkedBridge(): LinkedTeenData {
       } catch {
         // Do not surface provider error details here. The pull read above remains
         // authoritative, while this warning preserves truthful realtime failure state.
-        console.warn('[Bridge] realtime share refresh unavailable; pull refresh remains authoritative.');
+        console.warn('BRIDGE_REALTIME_SHARE_REFRESH_UNAVAILABLE');
       }
     })().catch(() => {
       if (!active) return;

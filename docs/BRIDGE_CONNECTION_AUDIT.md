@@ -14,7 +14,7 @@ Bridge is the private teen-parent connection system.
 1. Doorbell became a standalone parent dashboard route.
 2. Parent More listed Doorbell and Bridge as separate products.
 3. S2Tell had its own screen implementation even though its route already aliases into Bridge.
-4. Bridge signals were cloud-synced, but the main Teen Bridge composer collected text without persisting that intentional S2Tell content while still showing delivery-success copy.
+4. Earlier success copy did not explain that the main Teen Bridge composer sends a signal, not its private draft.
 5. Teen and parent side switching in More made one account imitate both people instead of exercising a linked-account relationship.
 6. Parent Bridge exposed an activity pulse that risks turning the connection layer into monitoring; Bridge should prioritize intentionally shared content.
 7. The routed Parent Bridge had drifted down to summaries and one signal card, leaving the shared S2Tell/reply thread available only in a legacy non-routed screen.
@@ -25,8 +25,8 @@ Bridge is the private teen-parent connection system.
 
 - Doorbell is defined as `signals` owned by Bridge.
 - The former parent Doorbell route redirects into Parent Bridge signals.
-- The Teen Bridge composer writes intentional message text to the existing `bridge_shares` S2Tell path before it can claim delivery success.
-- `bridge_signals` remains the lightweight metadata/support-signal path. A signal-write failure cannot erase or falsely invalidate an already-confirmed S2Tell message; the UI reports the partial failure.
+- The main Teen Bridge composer sends metadata to `bridge_signals`; its private draft does not leave the screen.
+- The composer confirms only a successful signal write. Existing explicit S2Tell shares remain separate and never include the private raw draft.
 - `parent_notes` remains the parent-to-teen reply path.
 - No generic `bridge_messages` table was introduced. The existing product-specific tables remain authoritative: `bridge_signals`, `bridge_shares`, and `parent_notes`.
 - The routed parent authority remains `app/(parent)/bridge.tsx` → `ParentBridgeSummaryScreen`. The legacy `screens/ParentBridgeScreen.tsx` is retained as reference code, not runtime authority.
@@ -43,7 +43,7 @@ Bridge is the private teen-parent connection system.
 ### Teen Bridge
 
 - Signals / Doorbell metadata
-- S2Tell composer using `bridge_shares`
+- Private draft and signal-only delivery; explicit S2Tell share history remains separate
 - Parent replies from `parent_notes`
 - Consent-bounded Bridge Summary history
 - Connection history with explicit loading/error/empty states
@@ -69,7 +69,7 @@ A provider, auth, or relationship-authority failure is not an empty Bridge.
 - Linked-teen state fails closed while authority is re-verified.
 - S2Tell/share readers return explicit success/failure results.
 - Teen and parent history views show retry/error state when any authoritative source fails.
-- Delivery success is shown only after the core S2Tell share write succeeds.
+- Signal delivery success is shown only after the signal write succeeds.
 - Marking a parent reply as read updates local UI only after the database confirms the update.
 
 ## Runtime authority

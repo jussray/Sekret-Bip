@@ -6,17 +6,19 @@ import {
 import { getSupabase } from './supabase';
 import {
   generateInviteCode,
-  redeemInviteCode,
+  redeemInviteCodeResult,
   fetchLinkedTeenId as fetchLinkedTeenIdBase,
 } from './parentLink';
 
-async function uid(): Promise<string | null> {
+async function permanentUid(): Promise<string | null> {
   const sb = getSupabase();
   if (!sb) return null;
   try {
     const { data, error } = await sb.auth.getUser();
     if (error) return null;
-    return data?.user?.id ?? null;
+    const user = data?.user;
+    if (!user || user.is_anonymous) return null;
+    return user.id;
   } catch {
     return null;
   }
@@ -26,9 +28,12 @@ export async function createParentLink(): Promise<string | null> {
   return generateInviteCode();
 }
 
-export async function redeemParentLink(code: string): Promise<'ok' | 'not_found' | 'error'> {
+export async function redeemParentLink(code: string): Promise<'pending' | 'not_found' | 'error'> {
   try {
-    return (await redeemInviteCode(code)) ? 'ok' : 'not_found';
+    const result = await redeemInviteCodeResult(code);
+    if (result.ok) return result.value.status === 'pending' ? 'pending' : 'error';
+    if (result.code === 'invalid_code' || result.code === 'expired_or_used') return 'not_found';
+    return 'error';
   } catch {
     return 'error';
   }
@@ -90,7 +95,7 @@ export async function sendBridgeSignal(params: {
   const sb = getSupabase();
   if (!sb) return { ok: false, reason: 'service-unavailable' };
 
-  const userId = await uid();
+  const userId = await permanentUid();
   if (!userId) return { ok: false, reason: 'not-authenticated' };
 
   try {
@@ -118,7 +123,7 @@ async function readParentNotes(
   const sb = getSupabase();
   if (!sb) return { ok: false, notes: [], reason: 'service-unavailable' };
 
-  const userId = await uid();
+  const userId = await permanentUid();
   if (!userId) return { ok: false, notes: [], reason: 'not-authenticated' };
 
   try {
@@ -160,7 +165,7 @@ export async function fetchParentSentNotes(teenUserId?: string): Promise<ParentN
 
 export async function markParentNoteSeen(id: string): Promise<boolean> {
   const sb = getSupabase();
-  if (!sb || !id) return false;
+  if (!sb || !id || !await permanentUid()) return false;
   try {
     const { error } = await sb.from('parent_notes').update({ seen_by_teen: true }).eq('id', id);
     return !error;
@@ -173,7 +178,7 @@ export async function subscribeToParentNotes(
   onNew: (note: ParentNote) => void,
 ): Promise<() => void> {
   const sb = getSupabase();
-  const userId = await uid();
+  const userId = await permanentUid();
   if (!sb || !userId) return () => {};
   const channel = sb.channel(`parent-notes-${userId}`).on(
     'postgres_changes',
@@ -187,6 +192,7 @@ export async function fetchBridgeSignalsResult(teenId: string): Promise<BridgeSi
   const sb = getSupabase();
   if (!sb) return { ok: false, signals: [], reason: 'service-unavailable' };
   if (!teenId) return { ok: true, signals: [] };
+  if (!await permanentUid()) return { ok: false, signals: [], reason: 'query-failed' };
   try {
     const { data, error } = await sb
       .from('bridge_signals')
@@ -208,7 +214,7 @@ export async function fetchBridgeSignals(teenId: string): Promise<BridgeSignal[]
 
 export async function sendParentNote(teenId: string, content: string): Promise<boolean> {
   const sb = getSupabase();
-  const userId = await uid();
+  const userId = await permanentUid();
   if (!sb || !userId || !teenId || !content.trim()) return false;
   try {
     const { error } = await sb.from('parent_notes').insert({
@@ -233,7 +239,7 @@ export async function sendParentNote(teenId: string, content: string): Promise<b
 
 export async function fetchParentEngagement(): Promise<ParentEngagement | null> {
   const sb = getSupabase();
-  const userId = await uid();
+  const userId = await permanentUid();
   if (!sb || !userId) return null;
   const [notesRes, engagementRes] = await Promise.all([
     sb.from('parent_notes').select('id', { count: 'exact', head: true }).eq('parent_user_id', userId),
@@ -252,7 +258,8 @@ export async function subscribeToBridgeSignals(
   onNew: (signal: BridgeSignal) => void,
 ): Promise<() => void> {
   const sb = getSupabase();
-  if (!sb || !teenId) return () => {};
+  const userId = await permanentUid();
+  if (!sb || !userId || !teenId) return () => {};
   const channel = sb.channel(`bridge-signals-${teenId}`).on(
     'postgres_changes',
     { event: 'INSERT', schema: 'public', table: 'bridge_signals', filter: `teen_user_id=eq.${teenId}` },

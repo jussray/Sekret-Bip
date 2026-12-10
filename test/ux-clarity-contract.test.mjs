@@ -53,10 +53,9 @@ test('first-run age setup uses person-facing language instead of implementation 
   const welcome = await read('app/(onboarding)/welcome.tsx');
   const visibleCopy = welcome.slice(welcome.indexOf('return ('), welcome.indexOf('const styles'));
 
-  assert.match(visibleCopy, /Find your/);
-  assert.match(visibleCopy, /right Bip space/);
+  assert.match(visibleCopy, /Your space/);
   assert.match(visibleCopy, /Choose your age range/);
-  assert.match(visibleCopy, /We do not ask for a raw ID, selfie, video, or full birth date here\./);
+  assert.match(visibleCopy, /No ID or birthday needed here\./);
   assert.doesNotMatch(visibleCopy, /age bucket/i);
   assert.doesNotMatch(visibleCopy, /assurance status/i);
   assert.doesNotMatch(visibleCopy, /account side/i);
@@ -106,15 +105,15 @@ test('Parent-linked hooks fail closed and minimize raw shared-content reads', as
   assert.doesNotMatch(linkedBridge, /\.\.\.linked\.sharedJournal/);
 });
 
-test('Teen Bridge sends intentional S2Tell text and never treats read failure as empty history', async () => {
+test('Teen Bridge sends only signal metadata and never treats read failure as empty history', async () => {
   const screen = await read('screens/BridgeScreen.tsx');
   const shares = await read('src/features/bridge/bridgeShareCompat.ts');
   const compat = await read('src/utils/parentBridgeCompat.ts');
 
-  assert.match(screen, /sendS2TellShare\(\{[\s\S]*text,[\s\S]*tone: convMode \?\? undefined,[\s\S]*shareType,/);
-  assert.match(screen, /if \(!shared\) \{[\s\S]*Nothing was marked as delivered/);
-  assert.match(screen, /sendBridgeSignal\(\{ shareType, convMode, charKey \}\)/);
-  assert.match(screen, /The S2Tell message reached Bridge, but the support signal could not be recorded/);
+  const handler = screen.slice(screen.indexOf('const handleSend'), screen.indexOf('const heroCopy'));
+  assert.doesNotMatch(handler, /sendS2TellShare|bridge_shares/);
+  assert.match(handler, /if \(!result.ok\) \{[\s\S]*Nothing was marked sent[\s\S]*return;/);
+  assert.match(handler, /sendBridgeSignal\(\{ shareType, convMode, charKey \}\)/);
   assert.match(screen, /fetchBridgeSignalsResult\(myId\)/);
   assert.match(screen, /fetchBridgeSharesResult\(myId\)/);
   assert.match(screen, /fetchParentNotesResult\(\)/);

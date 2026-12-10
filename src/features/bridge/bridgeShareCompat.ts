@@ -6,7 +6,6 @@ export interface BridgeShare {
   user_id: string;
   payload: {
     kind?: string;
-    raw?: string;
     text?: string;
     rewrite?: string;
     tone?: string;
@@ -19,26 +18,27 @@ export type BridgeSharesReadResult =
   | { ok: true; shares: BridgeShare[] }
   | { ok: false; shares: []; reason: 'service-unavailable' | 'query-failed' };
 
-async function currentUserId(): Promise<string | null> {
+async function permanentUserId(): Promise<string | null> {
   const sb = getSupabase();
   if (!sb) return null;
   try {
     const { data, error } = await sb.auth.getUser();
     if (error) return null;
-    return data.user?.id ?? null;
+    const user = data?.user;
+    if (!user || user.is_anonymous) return null;
+    return user.id;
   } catch {
     return null;
   }
 }
 
 export async function sendS2TellShare(params: {
-  raw?: string;
   text: string;
   tone?: string;
   shareType?: string;
 }): Promise<boolean> {
   const sb = getSupabase();
-  const userId = await currentUserId();
+  const userId = await permanentUserId();
   if (!sb || !userId || !params.text.trim()) return false;
 
   try {
@@ -47,7 +47,6 @@ export async function sendS2TellShare(params: {
       id: Date.now(),
       payload: {
         kind: 's2tell',
-        raw: params.raw ?? null,
         rewrite: params.text.trim(),
         tone: params.tone ?? null,
         shareType: params.shareType ?? null,
@@ -68,6 +67,7 @@ export async function fetchBridgeSharesResult(teenId: string): Promise<BridgeSha
   const sb = getSupabase();
   if (!sb) return { ok: false, shares: [], reason: 'service-unavailable' };
   if (!teenId) return { ok: true, shares: [] };
+  if (!await permanentUserId()) return { ok: false, shares: [], reason: 'query-failed' };
 
   try {
     const { data, error } = await sb
@@ -95,7 +95,8 @@ export async function subscribeToBridgeShares(
   onNew: (share: BridgeShare) => void,
 ): Promise<() => void> {
   const sb = getSupabase();
-  if (!sb || !teenId) return () => {};
+  const userId = await permanentUserId();
+  if (!sb || !userId || !teenId) return () => {};
   const channel = sb.channel(`bridge-shares-${teenId}`).on(
     'postgres_changes',
     { event: 'INSERT', schema: 'public', table: 'bridge_shares', filter: `user_id=eq.${teenId}` },
