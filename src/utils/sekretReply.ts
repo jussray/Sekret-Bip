@@ -111,9 +111,9 @@ export type PagesReplyResult = {
   avatarState: SekretAvatarState;
   /** Where the reply actually came from. */
   replySource: 'worker' | 'local-fallback';
-  /** True whenever the Worker was not used. */
+  /** True when a local or Worker fallback was used. */
   fallbackUsed: boolean;
-  /** Human-readable reason a fallback was used, or null when Worker succeeded. */
+  /** Human-readable reason a fallback was used, or null for a normal Worker reply. */
   fallbackReason: string | null;
 };
 
@@ -208,18 +208,23 @@ export async function fetchPagesReplyDetails(input: {
       console.warn('PAGES_REPLY_SAFETY_BACKSTOP');
     }
 
-    const fallbackUsed = guardBlocked || safetyRecovery.substituted;
+    const localFallbackUsed = guardBlocked || safetyRecovery.substituted || response.localFallbackUsed === true;
+    const fallbackUsed = localFallbackUsed || response.replySource === 'fallback';
     return {
       reply: guardedReply,
       tone: response.tone,
       avatarState: nextState,
-      replySource: fallbackUsed ? 'local-fallback' : 'worker',
+      replySource: localFallbackUsed ? 'local-fallback' : 'worker',
       fallbackUsed,
       fallbackReason: safetyRecovery.substituted
         ? 'Upstream fallback lacked crisis resources; local safety fallback used'
         : guardBlocked
           ? 'Reply guard replaced Worker reply with character fallback'
-          : null,
+          : response.localFallbackUsed
+            ? 'Worker reply unavailable; local fallback used'
+            : response.replySource === 'fallback'
+              ? 'Worker returned a fallback reply'
+              : null,
     };
   } catch (err) {
     const reason = err instanceof Error ? err.message : String(err);
