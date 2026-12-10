@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   REQUIRED_CLOUDFLARE_CHECKS,
   buildCloudflareEvidence,
@@ -218,4 +223,56 @@ test('successful evidence joins GitHub, Pages, and Worker runtime identity', () 
   assert.equal(evidence.workerRuntime.versionId, 'version-123');
   assert.equal(evidence.workerRuntime.complete, true);
   assert.equal(evidence.verifiedAt, '2026-07-14T22:01:00.000Z');
+});
+function runVerifierFixture(t, fixture) {
+  const dir = mkdtempSync(join(tmpdir(), 'cloudflare-proof-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const preload = join(dir, 'fetch-fixture.mjs');
+  const evidence = join(dir, 'evidence.json');
+  writeFileSync(preload, fixture);
+  const verifier = fileURLToPath(new URL('../scripts/verify-cloudflare-native-deploy.mjs', import.meta.url));
+  const run = spawnSync(process.execPath, ['--import', preload, verifier], {
+    cwd: dir,
+    encoding: 'utf8',
+    timeout: 5_000,
+    env: {
+      GITHUB_REPOSITORY: 'fixture/repo',
+      GITHUB_SHA: expectedSha,
+      GITHUB_TOKEN: 'fixture',
+      FRONTEND_RELEASE_URL: 'https://frontend.invalid/release.json',
+      BACKEND_HEALTH_URL: 'https://backend.invalid/health',
+      CLOUDFLARE_EVIDENCE_PATH: evidence,
+      CLOUDFLARE_CHECK_TIMEOUT_MS: '120',
+      CLOUDFLARE_CHECK_POLL_MS: '10',
+    },
+  });
+  assert.ifError(run.error);
+  assert.equal(run.status, 1);
+  const receipt = readFileSync(evidence, 'utf8');
+  return { receipt, evidence: JSON.parse(receipt), diagnostics: run.stdout + run.stderr };
+}
+
+test('observer failure retains exact release evidence without echoing a response body', t => {
+  const { receipt, evidence, diagnostics } = runVerifierFixture(t, `
+    globalThis.fetch = async () => new Response('synthetic-private-provider-detail', { status: 403 });
+  `);
+  assert.equal(evidence.status, 'observer-failed');
+  assert.equal(evidence.expectedSha, expectedSha);
+  assert.equal(evidence.observerError, 'GitHub check-runs lookup failed (HTTP 403).');
+  assert.equal(evidence.complete, false);
+  assert.equal(evidence.verifiedAt, null);
+  assert.ok(!(receipt + diagnostics).includes('synthetic-private-provider-detail'));
+});
+
+test('timeout persists the failed Worker check and does not report a verified release', t => {
+  const { evidence } = runVerifierFixture(t, `
+    globalThis.fetch = async (url) => new URL(url).hostname === 'api.github.com'
+      ? Response.json({ check_runs: [${JSON.stringify({ ...workerSuccess, conclusion: 'failure' })}] })
+      : new Response(null, { status: 404 });
+  `);
+  assert.equal(evidence.status, 'timed-out');
+  assert.equal(evidence.expectedSha, expectedSha);
+  assert.deepEqual(evidence.checkSummary.failed, ['Workers Builds: sekret-backend']);
+  assert.equal(evidence.complete, false);
+  assert.equal(evidence.verifiedAt, null);
 });

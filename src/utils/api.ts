@@ -168,8 +168,8 @@ function reportFallbackUsage(input: {
     historyTurnCount: input.history?.length ?? 0,
     reason: input.reason,
     fallback: input.fallback,
-  }).catch((error) => {
-    console.warn('[sekretApi] fallback telemetry failed:', error instanceof Error ? error.message : error);
+  }).catch(() => {
+    console.warn('SEKRET_API_FALLBACK_TELEMETRY_FAILED');
   });
 }
 
@@ -296,7 +296,7 @@ export async function fetchSekretReply(
   avatarKey?: string,
   _extra1?: unknown,
   privateProfile?: unknown,
-  profileSide?: string,
+  _profileSide?: string,
   history?: unknown[],
 ): Promise<string> {
   const surface: SekretSurface = context === 'voiceBip' || context === 'comfort' || context === 'circle' || context === 'parentBridge' || context === 'selfDiscovery' ? context : 'journal';
@@ -317,7 +317,6 @@ export async function fetchSekretReply(
     mood,
     userText: text,
     memory,
-    parentSharingEnabled: profileSide === 'parent',
     history: normalizeHistory(history),
     isFirstCompanionChat: !history || history.length === 0,
   });

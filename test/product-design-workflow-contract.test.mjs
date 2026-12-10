@@ -32,6 +32,20 @@ test('production browser-proof workflow changes trigger exact-head Product Desig
   );
 });
 
+test('scrapbook Product Design contract changes always trigger browser proof', () => {
+  const pullRequest = sectionBetween('  pull_request:', '  push:');
+  assert.match(
+    pullRequest,
+    /- 'test\/scrapbook-ui-contract\.test\.mjs'/,
+    'scrapbook contract-only changes must still schedule exact-head Product Design proof',
+  );
+  assert.match(
+    pullRequest,
+    /- 'e2e\/scrapbook-companion-check-in\.spec\.ts'/,
+    'scrapbook browser witness changes must schedule exact-head Product Design proof',
+  );
+});
+
 test('Product Design proof remains exact-head and failure-preserving', () => {
   for (const required of [
     'EXPECTED_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}',
@@ -58,4 +72,18 @@ test('Product Design proof remains exact-head and failure-preserving', () => {
     !workflow.includes('ref: ${{ github.sha }}'),
     'PR evidence must not validate the synthetic merge SHA',
   );
+});
+
+test('Product Design steps contain one run command and retain both visual proof suites', () => {
+  const contracts = sectionBetween('      - name: Verify Product Design contracts', '      - run: npx playwright install');
+  const browser = sectionBetween('      - name: Capture exact-head Product Design evidence', '      - name: Verify room Playwright');
+  for (const step of [contracts, browser]) {
+    assert.equal((step.match(/^        run:/gm) || []).length, 1, 'duplicate run keys invalidate the workflow');
+  }
+  for (const filename of ['test/scrapbook-ui-contract.test.mjs', 'test/front-door-final-canon.test.mjs']) {
+    assert.ok(contracts.includes(filename), 'missing contract: ' + filename);
+  }
+  for (const filename of ['e2e/scrapbook-companion-check-in.spec.ts', 'e2e/front-door-final-canon.spec.ts']) {
+    assert.ok(browser.includes(filename), 'missing browser proof: ' + filename);
+  }
 });
