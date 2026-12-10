@@ -28,7 +28,8 @@ export function buildFirewallFingerprint({ repository, expectedSha, runId, runAt
   const releaseShas = [release?.commitSha, release?.pagesRelease?.commitSha, release?.workerRuntime?.releaseSha];
   const mismatch = releaseShas.some(sha => sha != null && sha !== '' && sha !== expectedSha);
   if (mismatch) reasons.push('release_subject_mismatch');
-  const exactReleaseEvidence = !mismatch && releaseShas.every(sha => sha === expectedSha) &&
+  const exactReleaseEvidence = outcomes?.cloudflare_release === 'success' &&
+    !mismatch && releaseShas.every(sha => sha === expectedSha) &&
     release?.version === 5 && release.complete === true && release.status === 'succeeded' &&
     release.pagesRelease?.complete === true && release.workerRuntime?.complete === true &&
     release.workerRuntime?.healthOk === true;

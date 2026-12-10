@@ -98,3 +98,23 @@ test('firewall receipt CLI uses only approved fixed event codes', async () => {
   const diff = ['+++ b/' + filename, '@@ -0,0 +1,' + lines.length + ' @@', ...lines.map(line => '+' + line)].join('\n');
   assert.deepEqual(scanAddedLines(diff, { [filename]: source }), []);
 });
+
+for (const outcome of ['failure', 'cancelled', 'skipped', undefined]) {
+  test(`unobserved current release (${outcome}) cannot attest exact evidence`, () => {
+    const input = template();
+    input.outcomes.cloudflare_release = outcome;
+    const result = buildFirewallFingerprint(input);
+    assert.equal(result.exactReleaseEvidence, false);
+    assert.ok(result.reasons.includes('release_evidence_incomplete'));
+    assert.equal(result.authorizesRelease, false);
+  });
+}
+
+test('successful exact release remains independently observed when a different witness fails', () => {
+  const input = template();
+  input.outcomes.production_playwright = 'failure';
+  const result = buildFirewallFingerprint(input);
+  assert.equal(result.exactReleaseEvidence, true);
+  assert.equal(result.status, 'FAIL');
+  assert.equal(result.authorizesRelease, false);
+});
