@@ -199,3 +199,19 @@ test('talk pulses wait for loaded playback and cannot be scheduled by a supersed
   newSound.finish();
   assert.equal(h.state.pulses, 0);
 });
+
+test('Video Bip converts Expo camera milliseconds into the saved minutes and seconds', () => {
+  const handler = read('screens/VoiceBipScreen.tsx').match(/  const startVideoRecording = async \(\) => \{[\s\S]*?\n  \};/)?.[0];
+  assert.ok(handler, 'real camera handler must exist');
+  const seconds = handler.match(/^\s*const secs = ([^;]*);/m)?.[1];
+  const label = handler.match(/^\s*duration: (.*),$/m)?.[1];
+  assert.ok(seconds && label, 'camera duration conversion must be used by the saved note');
+
+  for (const [duration, expected] of [
+    [12345, '0:12'], [59999, '0:59'], [60000, '1:00'],
+    [999, '0:00'], [null, '0:00'], [undefined, '0:00'], [-1, '0:00'], [NaN, '0:00'], [Infinity, '0:00'],
+  ]) {
+    const actual = vm.runInNewContext('const secs = ' + seconds + '; ' + label + ';', { asset: { duration } });
+    assert.equal(actual, expected, 'camera duration ' + String(duration));
+  }
+});

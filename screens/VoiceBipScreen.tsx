@@ -467,7 +467,10 @@ export function VoiceBipScreen({
       return;
     }
     const asset = result.assets[0];
-    const secs = typeof asset.duration === 'number' ? Math.floor(asset.duration) : 0;
+    // ImagePickerAsset.duration is in milliseconds, including camera captures.
+    const secs = typeof asset.duration === 'number' && Number.isFinite(asset.duration) && asset.duration > 0
+      ? Math.floor(asset.duration / 1000)
+      : 0;
     const noteId = Date.now();
     const note: VoiceNote = {
       id: noteId,

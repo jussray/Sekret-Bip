@@ -6,6 +6,8 @@ import { PROMPT_VERSION, POLICY_VERSION } from './config/policy';
 import { estimateCostUsd } from './config/pricing';
 import { evaluateReply, repairReply, type Decision, type ViolationCode } from './audit/evaluate-reply';
 import { runPreflight, type PreflightPrincipal } from './audit/preflight';
+import { buildConversationPhaseInstruction, getConversationPhase } from '../services/sekretVoice';
+import { buildRuntimeStyleInstruction, normalizeReplyActor, resolveRuntimeStyle } from './runtime-style';
 
 type CharacterId = 'raylene' | 'rylane' | 'cloud' | 'night' | 'sekret' | 'parentCoach';
 type Surface = 'journal' | 'voiceBip' | 'comfort' | 'circle' | 'parentBridge' | 'selfDiscovery' | 'parentCoach';
@@ -53,7 +55,7 @@ interface ReplyRequestBody {
   displayName?: unknown;
   profileName?: unknown;
   conversationPhase?: unknown;
-  phaseInstruction?: unknown;
+  isFirstCompanionChat?: unknown;
 }
 
 interface VoiceRequestBody {
@@ -1242,8 +1244,8 @@ function json(data: unknown, status = 200): Response {
 function normalizeCharacter(value: unknown): CharacterId | null {
   const raw = typeof value === 'string' ? value.trim().toLowerCase().replace(/['']/g, '') : '';
   if (raw === 'parentcoach' || raw === 'parent_coach' || raw === 'parent-coach' || raw.includes('parentcoach')) return 'parentCoach';
-  if (raw === 'raylene' || raw.includes('raylene')) return 'raylene';
-  if (raw === 'rylane' || raw.includes('rylane')) return 'rylane';
+  if (raw === 'suhana' || raw === 'raylene' || raw.includes('raylene')) return 'raylene';
+  if (raw === 'sy' || raw === 'rylane' || raw.includes('rylane')) return 'rylane';
   if (raw === 'cloud' || raw.includes('cloud')) return 'cloud';
   if (raw === 'night' || raw.includes('night')) return 'night';
   if (raw === 'sekret' || raw === 'secret' || raw === 'oracle' || raw.includes('sekret')) return 'sekret';
@@ -1450,7 +1452,7 @@ function buildBrainPrompt(
   history: ConversationTurn[],
   userName: string,
   intent: ConversationIntent,
-  phaseInstruction?: string,
+  isFirstCompanionChat = false,
 ): string {
   const recentReplies = history
     .filter((turn) => turn.role === 'assistant')
@@ -1499,10 +1501,14 @@ function buildBrainPrompt(
     ? 'This is the FIRST turn of the conversation. Do not reference previous topics. Do not re-introduce yourself. Just open naturally.'
     : 'This is a continuing conversation. Do not restart. Carry the thread forward.';
 
-  const phaseNote =
-    typeof phaseInstruction === 'string' && phaseInstruction.trim()
-      ? `APP CONVERSATION PHASE INSTRUCTION:\n${phaseInstruction.trim()}`
-      : '';
+  // Style and phase instructions are code-owned. A legacy request's free-form
+  // phaseInstruction must not cross into either privileged model message.
+  const actorId = normalizeReplyActor(characterId);
+  const phase = getConversationPhase(history.length);
+  const phaseNote = actorId && actorId !== 'sekret' && actorId !== 'parentCoach'
+    ? buildConversationPhaseInstruction(phase, history.length, actorId, isFirstCompanionChat)
+    : `CONVERSATION PHASE: ${phase === 'arrival' ? 'ARRIVAL' : 'FLOWING'}. Follow the existing role and continuity rules.`;
+  const runtimeStyleNote = actorId ? buildRuntimeStyleInstruction(resolveRuntimeStyle(actorId)) : '';
 
   const greetingVariantsNote = intent === 'greeting' && isFirstTurn
     ? `GREETING VARIANTS for ${characterId} — pick ONE that fits, adapt it naturally, never use exactly the same one twice:\n${GREETING_VARIANTS[characterId].map((v) => `- ${applyUserName(v, userName)}`).join('\n')}`
@@ -1541,6 +1547,7 @@ function buildBrainPrompt(
     intentNote,
     firstTurnNote,
     phaseNote,
+    runtimeStyleNote,
     sekretIdentityNote,
     ...(oracleNote ? [oracleNote] : []),
   ];
@@ -1625,7 +1632,7 @@ async function handleReply(request: Request, env: Env, principal: PreflightPrinc
         max_tokens: 300,
         response_format: { type: 'json_object' },
         messages: [
-          { role: 'system', content: buildBrainPrompt(characterId, surface, typeof body.mood === 'string' ? body.mood : undefined, body.memory, parentSharingEnabled, history, userName, intent, typeof body.phaseInstruction === 'string' ? body.phaseInstruction : undefined) },
+          { role: 'system', content: buildBrainPrompt(characterId, surface, typeof body.mood === 'string' ? body.mood : undefined, body.memory, parentSharingEnabled, history, userName, intent, body.isFirstCompanionChat === true) },
           ...history,
           { role: 'user', content: userText.slice(0, 4000) },
         ],
@@ -1650,7 +1657,7 @@ async function handleReply(request: Request, env: Env, principal: PreflightPrinc
           max_tokens: 300,
           response_format: { type: 'json_object' },
           messages: [
-            { role: 'system', content: buildBrainPrompt(characterId, surface, typeof body.mood === 'string' ? body.mood : undefined, body.memory, parentSharingEnabled, history, userName, intent, typeof body.phaseInstruction === 'string' ? body.phaseInstruction : undefined) },
+            { role: 'system', content: buildBrainPrompt(characterId, surface, typeof body.mood === 'string' ? body.mood : undefined, body.memory, parentSharingEnabled, history, userName, intent, body.isFirstCompanionChat === true) },
             ...history,
             { role: 'user', content: userText.slice(0, 4000) },
             { role: 'system', content: 'Your previous reply violated the output contract (' + evaluation.violations.join(', ') + '). Send only ONE short, casual, non-clinical reply as valid JSON matching the schema, with at most one question mark.' },
