@@ -1578,7 +1578,8 @@ async function handleReply(request: Request, env: Env, principal: PreflightPrinc
   const characterId = normalizeCharacter(body.characterId ?? body.personality);
   if (!characterId) return json({ error: 'characterId must be raylene, rylane, cloud, night, sekret, or parentCoach' }, 400);
   const surface = normalizeSurface(body.surface ?? body.context);
-  const parentSharingEnabled = body.parentSharingEnabled === true;
+  // Generic companion replies never grant guardian-sharing authority. Explicit shares use the owned Bridge request flow.
+  const parentSharingEnabled = false;
   const rawHistory = normalizeHistory(body.history);
   const preflight = runPreflight(rawHistory, body.memory, principal);
   const history = preflight.sanitizedHistory;
@@ -1694,7 +1695,7 @@ async function handleReply(request: Request, env: Env, principal: PreflightPrinc
       reply: finalReply.replace(/\bOracle\b/gi, "Se'kret"),
       tone: String(parsed.tone || characterId),
       safetyFlag: Boolean(parsed.safetyFlag),
-      parentShareSummary: typeof parsed.parentShareSummary === 'string' ? parsed.parentShareSummary : null,
+      parentShareSummary: null,
       suggestedComfortTool: typeof parsed.suggestedComfortTool === 'string' ? parsed.suggestedComfortTool : null,
       replySource,
       detectedIntent: intent,

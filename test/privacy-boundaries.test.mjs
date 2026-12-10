@@ -201,3 +201,10 @@ test('SafeMoodAggregate.visibility is locked to safe_aggregate', () => {
 test('SharedMoment.visibility is locked to shared_with_parent', () => {
   assert.match(privacySrc, /visibility: 'shared_with_parent'/);
 });
+
+
+test('generic companion replies cannot derive guardian authority from client data', () => {
+  assert.match(workerSrc, /const parentSharingEnabled = false;/);
+  assert.doesNotMatch(workerSrc, /const parentSharingEnabled = body\.parentSharingEnabled/);
+  assert.doesNotMatch(workerSrc, /parentShareSummary: typeof parsed\.parentShareSummary/);
+});
