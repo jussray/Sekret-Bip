@@ -158,8 +158,10 @@ test('production and preview use the same bounded ingress rate-limit binding', (
 
 test('reply, voice, and transcription share authenticated POST transport', () => {
   for (const route of ['reply', 'voice', 'transcribe']) {
-    assert.ok(clientApi.includes(`('/api/sekret/${route}', input)`));
-    assert.match(clientApi.split(`('/api/sekret/${route}', input)`)[0].split('\n').at(-1), /return postJson</);
+    const payload = route === 'reply' ? 'sanitized' : 'input';
+    assert.ok(clientApi.includes(`('/api/sekret/${route}', ${payload})`));
+    assert.match(clientApi.split(`('/api/sekret/${route}', ${payload})`)[0].split('\n').at(-1), /return postJson</);
   }
+  assert.match(clientApi, /const sanitized = \{ \.\.\.input \};\s*delete sanitized\.parentSharingEnabled;\s*return postJson<CompanionReplyData>\('\/api\/sekret\/reply', sanitized\)/);
   assert.match(clientApi, /method: 'POST',\s*headers: await backendAuthHeaders\(\)/);
 });
