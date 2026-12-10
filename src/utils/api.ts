@@ -49,6 +49,8 @@ export interface SekretBrainResponse {
   replySource: SekretReplySource;
   traceId?: string;
   questionBudget?: number;
+  /** True only when this client generated the reply rather than the Worker. */
+  localFallbackUsed?: boolean;
 }
 
 export interface SekretVoiceResponse {
@@ -205,7 +207,7 @@ export async function fetchSekretBrainReply(input: {
       history: input.history,
       reason: 'worker_base_url_missing',
     });
-    return fallback;
+    return { ...fallback, localFallbackUsed: true };
   }
 
   const request: CompanionReplyRequest = input;
@@ -220,7 +222,7 @@ export async function fetchSekretBrainReply(input: {
       history: input.history,
       reason: result.error.code || 'worker_reply_failed',
     });
-    return fallback;
+    return { ...fallback, localFallbackUsed: true };
   }
 
   const data = result.data;
@@ -234,10 +236,11 @@ export async function fetchSekretBrainReply(input: {
       history: input.history,
       reason: 'worker_reply_empty',
     });
+    return { ...fallback, localFallbackUsed: true, safetyFlag: fallback.safetyFlag || Boolean(data.safetyFlag), traceId: data.traceId ?? result.meta.traceId };
   }
 
   return {
-    reply: data.reply || fallback.reply,
+    reply: data.reply,
     tone: data.tone || input.characterId,
     avatarState: normalizeAvatarState(data.avatarState),
     safetyFlag: Boolean(data.safetyFlag),
