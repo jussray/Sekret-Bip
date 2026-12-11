@@ -5,7 +5,7 @@ Se'kret Bip handles teen and parent identity, journals, voice, Circle activity, 
 ## MCP servers
 
 - **GitHub:** repository, pull-request, Actions, code-security, and secret-protection evidence with allow-listed toolsets and lockdown mode.
-- **Bright Data:** VS Code/Codespaces only, prompted at runtime for `API_TOKEN`, and restricted to `GROUPS=code` for current npm and PyPI package metadata.
+- **Bright Data:** Opt-in in a compatible local MCP host, with `API_TOKEN` supplied by the host’s secret store, and restricted to `GROUPS=code` for current npm and PyPI package metadata.
 - **Microsoft Learn:** current official Microsoft technical documentation and code samples; no authentication required.
 - **Supabase:** read-only and scoped to Bip project `tbsevonvegdnlyjgplmm`, database and documentation features only.
 - **Figma:** approved product design context.
@@ -14,9 +14,9 @@ Se'kret Bip handles teen and parent identity, journals, voice, Circle activity, 
 
 ## Credential boundary
 
-The committed root `.mcp.json` remains credential-free and intentionally omits Bright Data. `.mcp.example.json` contains a placeholder only. VS Code/Codespaces prompts for the Bright Data token as a masked input. Other MCP hosts must configure Bright Data locally and keep the token outside the repository.
+The committed root `.mcp.json` remains credential-free and intentionally omits Bright Data. `.mcp.example.json` contains a placeholder only. The committed VS Code and Cursor MCP configurations remain Cloudflare-only. Bright Data is not enabled there; anyone opting in must configure it locally and keep the token outside the repository. Microsoft Learn is available through the root project configuration.
 
-Bright Data Pro Mode, browser automation, ecommerce tools, broad scraping, general web-data groups, and explicit extra tools are forbidden by the MCP verification script. The Code group is advisory package metadata only.
+Bright Data Pro Mode, browser automation, ecommerce tools, broad scraping, general web-data groups, and explicit extra tools are rejected by verification of the checked-in example. Local host configuration remains separately governed. The Code group is advisory package metadata only.
 
 ## Data boundary
 

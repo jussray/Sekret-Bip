@@ -1,10 +1,21 @@
+// app/(teen)/room.tsx
+//
+// ROUTING RULE:
+//   Sekret hotspot tap → /(teen)/pages (with companion param)
+//   companion-chat.tsx is backend/service logic — NOT a user-facing destination.
+//   Do not push to /(teen)/companion-chat from this file.
+
 import { useEffect } from 'react';
 import { View } from 'react-native';
 import { router } from 'expo-router';
 import { UserRoomScreen } from '@screens/UserRoomScreen';
+import { VisualCanonAtmosphere } from '../../components/rooms/VisualCanonAtmosphere';
+import { ScrapbookCheckInLauncher } from '../../components/rooms/ScrapbookCompanionScene';
 import { BipReturnOverlay } from '../../components/retention/BipReturnOverlay';
+import { DailyIntentionsCard } from '../../components/intentions/DailyIntentionsCard';
 import { useAppContext } from '@/context/AppContext';
 import { THEME_PACKS } from '@/constants/theme';
+import { TEEN_ROUTES } from '@/teen/routes';
 import { routeForSide } from '@/shared/routes';
 
 const ROOM_VIBES = ['rylane', 'cloud', 'night', 'rain', 'sunset'] as const;
@@ -26,6 +37,10 @@ export default function TeenRoomRoute() {
     setSelectedSekret,
     theme,
     updateRoomMemory,
+    entries,
+    comfortSessions,
+    voiceNotes,
+    isLoading,
   } = useAppContext();
   const t = THEME_PACKS[theme] ?? THEME_PACKS.raylene;
   const vibe = resolveRoomVibe(theme);
@@ -42,9 +57,11 @@ export default function TeenRoomRoute() {
 
   const handleScreen = (screen: string) => {
     if (screen === 'sekret') {
+      // Land on Pages with the current companion pre-selected.
+      // companion-chat.tsx is service logic — not a user destination.
       router.push({
-        pathname: '/(teen)/companion-chat',
-        params: { companion: companionKey, surface: 'home' },
+        pathname: TEEN_ROUTES.pages,
+        params: { companion: companionKey },
       } as never);
       return;
     }
@@ -53,7 +70,7 @@ export default function TeenRoomRoute() {
   };
 
   return (
-    <View style={{ flex: 1 }}>
+    <View style={{ flex: 1, backgroundColor: '#09031c' }}>
       <UserRoomScreen
         mood={mood}
         selectedSekret={selectedSekret}
@@ -64,6 +81,19 @@ export default function TeenRoomRoute() {
         BottomNav={null}
         sekretMode={selectedSekret}
         updateRoomMemory={updateRoomMemory}
+      />
+      <VisualCanonAtmosphere />
+      <DailyIntentionsCard
+        mood={mood}
+        companionKey={companionKey}
+        entries={entries}
+        comfortSessions={comfortSessions}
+        voiceNotes={voiceNotes}
+        isLoading={isLoading}
+      />
+      <ScrapbookCheckInLauncher
+        companion={selectedSekret}
+        onPress={() => router.push(TEEN_ROUTES.scrapbookCheckIn as never)}
       />
       <BipReturnOverlay onNavigate={handleScreen} />
     </View>

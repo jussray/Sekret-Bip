@@ -99,11 +99,44 @@ test('the database migrations separate private notebooks and harden Circle', () 
   assert.equal(optimizerMigration.includes('circle_reactions_permanent_accounts_only'), true);
 });
 
-test('Parent Circle does not re-upload local history or double-save a new post', () => {
+test('Parent Circle uses the verified RPC backend and never presents failed writes as success', () => {
   const route = read('app/(parent)/circle/feed.tsx');
-  assert.equal(route.includes('parentCirclePosts.forEach'), false);
-  assert.equal(route.includes('syncParentCirclePost'), false);
-  assert.equal(route.includes('saveParentCirclePost={saveParentCirclePost}'), true);
+  const screen = read('screens/ParentCircleScreen.tsx');
+  const sync = read('src/utils/sync.ts');
+
+  assert.match(route, /useVerificationContext/);
+  assert.match(route, /loadParentCommunityFeed/);
+  assert.match(route, /createParentCommunityPost/);
+  assert.match(route, /reactToParentCommunityPost/);
+  assert.match(route, /replyToParentCommunityPost/);
+  assert.match(route, /reportParentCommunityPost/);
+  assert.doesNotMatch(route, /useAppContext/);
+  const screenProps = route.split('<ParentCircleScreen')[1].split('/>')[0];
+  for (const prop of ['parentCirclePosts', 'parentCirclePostText', 'setParentCirclePostText', 'saveParentCirclePost', 'reactToParentPost']) {
+    assert.equal((screenProps.match(new RegExp('\\b' + prop + '=\\{', 'g')) ?? []).length, 1, 'exactly one verified binding: ' + prop);
+  }
+  assert.doesNotMatch(screenProps, /=> reactToParentPost\(/);
+  assert.match(route, /allowSeedPosts=\{false\}/);
+  assert.match(route, /reportablePostIds=\{new Set\(posts\.map\(post => String\(post\.id\)\)\)\}/);
+
+  assert.match(screen, /const result = await saveParentCirclePost/);
+  assert.match(screen, /if \(result === false\) return/);
+  assert.match(screen, /allowSeedPosts \? SEED_POSTS : \[\]/);
+  assert.match(screen, /onReportPost \? await onReportPost\(postId\)/);
+  assert.match(screen, /if \(!reported\) \{/);
+  assert.match(screen, /const sent = await onReplySubmit\(activeReplyPostId, body\)/);
+  assert.match(screen, /if \(sent === false\) return/);
+
+  for (const rpc of [
+    'get_parent_community_feed',
+    'create_parent_community_post',
+    'react_to_parent_community_post',
+    'reply_to_parent_community_post',
+    'report_parent_community_post',
+  ]) {
+    assert.ok(sync.includes(`'${rpc}'`), rpc);
+  }
+  assert.equal((route.match(/createParentCommunityPost\(/g) ?? []).length, 1);
 });
 
 test('navigation exposes Bridge and canonicalizes duplicate Room paths', () => {
@@ -119,17 +152,26 @@ test('navigation exposes Bridge and canonicalizes duplicate Room paths', () => {
   assert.equal(points.includes('comfortSessions={comfortSessions}'), true);
 });
 
-test('Crew keeps accepted-connection rules and uses local-only founder sample data', () => {
+test('Crew uses unlimited accepted-account identity and local-only founder samples', () => {
   const circleRoute = read('app/(teen)/circle/index.tsx');
-  const crew = read('src/screens/CrewAccountabilityScreen.tsx');
+  const screenEntry = read('src/screens/CrewAccountabilityScreen.tsx');
+  const screen = read('src/screens/CrewAccountabilityScreenV3.tsx');
+  const serviceEntry = read('src/services/crewAccountabilityService.ts');
+  const service = read('src/services/crewAccountabilityServiceV2.ts');
+
   assert.equal(circleRoute.includes('BipCrewScreen'), false);
   assert.equal(circleRoute.includes('CrewAccountabilityScreen'), true);
-  assert.equal(crew.includes("isRelationshipFeatureAvailable('crewAccountability'"), true);
-  assert.equal(crew.includes(".eq('connection_status', 'accepted')"), true);
-  assert.equal(crew.includes("rpc('get_public_circle_profiles'"), true);
-  assert.equal(crew.includes(".from('circle_profiles')"), false);
-  assert.equal(crew.includes('PREVIEW_MEMBERS'), true);
-  assert.equal(crew.includes('if (previewSample)'), true);
-  assert.equal(crew.includes('without writing anything to Supabase'), true);
-  assert.equal(crew.includes('Placeholder invite codes are not real connections.'), true);
+  assert.equal(screenEntry.includes('CrewAccountabilityScreenV3'), true);
+  assert.equal(serviceEntry.includes('crewAccountabilityServiceV2'), true);
+  assert.equal(screen.includes("isRelationshipFeatureAvailable('crewAccountability'"), true);
+  assert.equal(screen.includes(".eq('connection_status', 'accepted')"), true);
+  assert.equal(screen.includes("rpc('get_crew_connection_profiles'"), true);
+  assert.equal(screen.includes("rpc('get_public_circle_profiles'"), false);
+  assert.equal(screen.includes('select all'), true);
+  assert.equal(screen.includes('leave Crew'), true);
+  assert.equal(screen.includes('block'), true);
+  assert.equal(screen.includes('PREVIEW_PROFILES'), true);
+  assert.equal(screen.includes('Nothing is written to Supabase.'), true);
+  assert.equal(service.includes("rpc('create_crew_check_in'"), true);
+  assert.equal(service.includes('MAX_SHARES'), false);
 });

@@ -16,6 +16,10 @@
       "type": "http",
       "url": "https://mcp.supabase.com/mcp?project_ref=tbsevonvegdnlyjgplmm&read_only=true&features=database,docs"
     },
+    "context7": {
+      "type": "http",
+      "url": "https://mcp.context7.com/mcp"
+    },
     "figma": {
       "type": "http",
       "url": "https://mcp.figma.com/mcp"
@@ -33,6 +37,7 @@
       "url": "https://observability.mcp.cloudflare.com/mcp"
     },
     "playwright": {
+      "type": "local",
       "command": "npx",
       "args": [
         "-y",
@@ -40,7 +45,8 @@
         "--isolated",
         "--browser",
         "chromium"
-      ]
+      ],
+      "tools": ["*"]
     }
   }
 }

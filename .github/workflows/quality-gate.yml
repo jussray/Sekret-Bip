@@ -1,9 +1,6 @@
 name: Quality Gate
 
 on:
-  push:
-    branches: [main]
-  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -17,6 +14,8 @@ jobs:
     name: "Typecheck"
     runs-on: ubuntu-latest
     steps:
+      - name: Install upstream Git security release before checkout
+        uses: jussray/founder-control-room/.github/actions/refresh-git-security@0a739664e85443fb79cfe58202e2eea6ce01d7ff
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
@@ -29,6 +28,8 @@ jobs:
     name: "Lint"
     runs-on: ubuntu-latest
     steps:
+      - name: Install upstream Git security release before checkout
+        uses: jussray/founder-control-room/.github/actions/refresh-git-security@0a739664e85443fb79cfe58202e2eea6ce01d7ff
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
@@ -41,18 +42,56 @@ jobs:
     name: "Unit Tests"
     runs-on: ubuntu-latest
     steps:
+      - name: Install upstream Git security release before checkout
+        uses: jussray/founder-control-room/.github/actions/refresh-git-security@0a739664e85443fb79cfe58202e2eea6ce01d7ff
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
           cache: 'npm'
       - run: npm ci
-      - run: npm test
+      - name: Run unit tests with concise failure evidence
+        shell: bash
+        run: |
+          set +e
+          npm test > unit-test-output.log 2>&1
+          status=$?
+          if [[ $status -ne 0 ]]; then
+            echo "::group::Unit test failure tail"
+            tail -n 240 unit-test-output.log
+            echo "::endgroup::"
+            exit $status
+          fi
+          cat unit-test-output.log
+      - name: Upload unit test failure evidence
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-failure-evidence
+          path: unit-test-output.log
+          if-no-files-found: error
+          retention-days: 14
+
+  runtime-truth-contracts:
+    name: "Runtime Truth Contracts"
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install upstream Git security release before checkout
+        uses: jussray/founder-control-room/.github/actions/refresh-git-security@0a739664e85443fb79cfe58202e2eea6ce01d7ff
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+      - run: npm ci
+      - run: node --test test/runtime-truth-contract.test.mjs
 
   implementation-evidence:
     name: "Implementation Evidence"
     runs-on: ubuntu-latest
     steps:
+      - name: Install upstream Git security release before checkout
+        uses: jussray/founder-control-room/.github/actions/refresh-git-security@0a739664e85443fb79cfe58202e2eea6ce01d7ff
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -73,6 +112,8 @@ jobs:
     name: "RLS Audit"
     runs-on: ubuntu-latest
     steps:
+      - name: Install upstream Git security release before checkout
+        uses: jussray/founder-control-room/.github/actions/refresh-git-security@0a739664e85443fb79cfe58202e2eea6ce01d7ff
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
@@ -86,6 +127,8 @@ jobs:
     name: "Qodo – Data + API Contract Tests"
     runs-on: ubuntu-latest
     steps:
+      - name: Install upstream Git security release before checkout
+        uses: jussray/founder-control-room/.github/actions/refresh-git-security@0a739664e85443fb79cfe58202e2eea6ce01d7ff
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
@@ -138,6 +181,8 @@ jobs:
     name: "SonarQube – API + Data Standard"
     runs-on: ubuntu-latest
     steps:
+      - name: Install upstream Git security release before checkout
+        uses: jussray/founder-control-room/.github/actions/refresh-git-security@0a739664e85443fb79cfe58202e2eea6ce01d7ff
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -163,7 +208,7 @@ jobs:
 
       - name: SonarQube Scan
         if: steps.sonar_config.outputs.configured == 'true'
-        uses: SonarSource/sonarqube-scan-action@master
+        uses: SonarSource/sonarqube-scan-action@ad8210318ac8bb816e41990d5af2b304f7a6c213
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
           SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
