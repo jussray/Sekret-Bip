@@ -15,6 +15,7 @@
 // because the cloud is down. Errors are logged and swallowed.
 
 import { getSupabase, TABLES } from './supabase';
+import { normalizeCircleReactionCounts } from './circleReactions';
 import { getCurrentSessionUserId } from '@/services/session';
 import { loadState } from './storage';
 import { emitEvent } from '@/features/activity/events';
@@ -213,7 +214,7 @@ export async function loadCircleFeed(
       if (error) throw error;
       return (data ?? []).map((r: PublicCirclePostRow) => ({
         id: r.id, text: r.text, post_mood: r.post_mood ?? null,
-        media_kind: r.media_kind ?? null, reactions: r.reactions ?? {},
+        media_kind: r.media_kind ?? null, reactions: normalizeCircleReactionCounts(r.reactions),
         created_at: r.created_at,
       })) as PublicCirclePost[];
     }
@@ -242,7 +243,7 @@ export async function loadCircleFeed(
         nickname:     profileMap[r.user_id]?.nickname     ?? 'Anonymous',
         avatar_emoji: profileMap[r.user_id]?.avatar_emoji ?? '🌙',
         text: r.text, post_mood: r.post_mood ?? null,
-        media_kind: r.media_kind ?? null, reactions: r.reactions ?? {},
+        media_kind: r.media_kind ?? null, reactions: normalizeCircleReactionCounts(r.reactions),
         created_at: r.created_at,
       })) as FriendsCirclePost[] | CrewCirclePost[];
     }
@@ -257,7 +258,7 @@ export async function loadCircleFeed(
         id:               r.id,
         user_id:          '',
         text:             r.text,
-        reactions:        r.reactions ?? EMPTY_PARENT_REACTIONS,
+        reactions:        { ...EMPTY_PARENT_REACTIONS, ...normalizeCircleReactionCounts(r.reactions) },
         circle_tag:       r.circle_tag ?? null,
         created_at:       r.created_at,
         identity_revealed: false,

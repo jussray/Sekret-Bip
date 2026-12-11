@@ -1,12 +1,16 @@
 # Se’kret Bip Provider Guide
 
-Providers are replaceable capabilities. Teen privacy, consent, identity, product truth, durable state, and safety remain owned by Se’kret Bip.
+Providers are replaceable capabilities. Teen privacy, consent, identity, product truth, durable state, founder authority, and safety remain owned by Se’kret Bip.
 
-All providers must follow [`../GLOBAL_AI.md`](../GLOBAL_AI.md) and preserve:
+All providers must follow [`../GLOBAL_AI.md`](../GLOBAL_AI.md), [`../AI_COORDINATION.md`](../AI_COORDINATION.md), and preserve:
 
 ```text
 /elonmusk /garyvee lindymode redteam l99 redteam ooda /truthmode
 ```
+
+## Coordinated provider lanes
+
+Providers share one founder-defined mission under `AI_COORDINATION.md`. Each provider must not duplicate another active implementation; hand off scoped proposals and evidence to the active writer instead. Provider or tool registration is a capability declaration, not proof that an adapter is deployed. Social provisioning remains a rehearsal ending at `human_required`; only separately authorized and observed provider evidence can establish a live connection.
 
 ## Shared release-truth rule
 
@@ -55,7 +59,7 @@ Never commit `.codex/.env`, `OPENAI_API_KEY`, `MODEL_API_KEY`, service-role keys
 
 ## OpenAI Platform
 
-Use only behind trusted Worker or server-side boundaries for model responses, voice, moderation, embeddings, or structured output. Keep keys off clients. Version models, prompts, tool schemas, safety behavior, and provenance. Model output is never authorization, consent, identity truth, clinical judgment, or a reason to bypass RLS.
+Use only behind trusted Worker or server-side boundaries for model responses, voice, moderation, embeddings, or structured output. Keep keys off clients. Version models, prompts, tool schemas, safety behavior, and provenance. Model output is never authorization, consent, identity truth, clinical judgment, provider truth, or a reason to bypass RLS.
 
 For companion behavior, read [`COMPANION_IDENTITY_BIBLE.md`](./COMPANION_IDENTITY_BIBLE.md) before changing companion prompts, fallback packs, character voices, synthetic evals, memory behavior, or AI transparency.
 
@@ -73,9 +77,11 @@ For OpenAI-backed companion runtime behavior, read [`OPENAI_COMPANION_RUNTIME.md
 
 ## Anthropic Platform
 
-Use only behind trusted server-side boundaries for model capability or repository assistance. Keep keys off clients. Conversation context is not durable teen memory, consent, or product state. Validate outputs before writes, user-visible safety decisions, or repository mutation.
+Use only behind trusted server-side boundaries for model capability or repository assistance. Keep keys off clients. Conversation context is not durable teen memory, consent, product state, or Control Room mission state. Validate outputs before writes, user-visible safety decisions, repository mutation, or handoff acceptance.
 
-## Perplexity
+## Perplexity and public-research providers
+
+Use for current public research, official documentation discovery, policy and market research, standards comparison, and source gathering. They do not know private repository, Supabase, Worker, account, or production state unless explicitly connected and inspected. Research results must retain source attribution and uncertainty.
 
 Use for current public research, official documentation discovery, policy and market research, and source gathering. It does not know private repository, Supabase, Worker, account, Cloudflare, GitHub Actions, or production state unless those systems are explicitly connected and inspected.
 
@@ -83,7 +89,7 @@ Perplexity findings can support context. They do not override repository evidenc
 
 ## GitHub
 
-Use for source, branches, review, CI evidence, provenance, and rollback. A commit, PR, merge, Cloudflare build, Supabase migration, EAS build, store submission, and healthy runtime are separate states.
+Use for source, branches, review, CI evidence, provenance, and rollback. A commit, PR, merge, Cloudflare build, Supabase migration, EAS build, store submission, and healthy runtime are separate states. Branch ownership must respect the one-writer rule.
 
 GitHub Actions badges are not enough. Inspect runs, jobs, steps, and logs. If steps/logs are absent, classify as infrastructure evidence and check Founder Control Room before making release claims.
 
@@ -178,14 +184,25 @@ When an Expo Go version enforces account matching, the CLI and Expo Go app must 
 
 Before changing app code in response to an Expo/EAS failure, inspect the provider status and the exact build/update/notification execution evidence. Provider failure may block release or device proof, but it does not justify a code change unless independent app evidence shows a defect. Preserve the previous code state and rerun the same proof path after provider recovery when that is the smallest valid check.
 
+## External social platforms
+
+Account creation, terms acceptance, age or identity verification, captcha completion, email or phone verification, device checks, payment, and account recovery remain founder-controlled unless an official platform flow explicitly supports a narrower delegated action.
+
+Control Room may rehearse provisioning, generate candidate copy, preserve desired state, and connect official APIs after founder authorization. A rehearsal must stop at `human_required` and must not be described as `api_connected` or `verified_live`.
+
 ## Required provider handoff
 
-Every handoff should state:
+Every handoff must state:
 
+- mission ID;
+- who owns the decision, active writing lane, review lane, affected users, and data subjects;
+- what exact outcome is requested and what is excluded;
+- where the repository, branch, files, environment, runtime, account, and provider boundaries are;
+- when the action belongs in the lifecycle and when the handoff expires;
+- why the evidence supports the action;
+- how the smallest safe action, proof, rollout, rollback, and next handoff work;
 - verified source and current environment;
-- teen/parent/public/private identity context;
 - data minimized or intentionally excluded;
-- requested decision or action;
 - approval state;
 - expected output or schema;
 - safety, privacy, and proof requirements;
