@@ -15,106 +15,57 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
 jobs:
-  lint:
-    name: Lint
+  control-room-handoff:
+    name: Control Room handoff
     runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '24'
-          cache: npm
-      - run: npm ci
-      - run: npm run lint
+    timeout-minutes: 5
 
-  type-check:
-    name: Type-check
-    runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
         with:
-          node-version: '24'
-          cache: npm
-      - run: npm ci
-      - run: npm run type-check
+          fetch-depth: 1
 
-  test:
-    name: Test
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
         with:
           node-version: '24'
-          cache: npm
-      - run: npm ci
-      - run: npm test
-      - run: npm run test:oracle
-      - run: npm run test:voice-intelligence
 
-  build:
-    name: Build
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '24'
-          cache: npm
-      - run: npm ci
-      - name: Export Expo web bundle
-        id: bundle
+      - name: Verify GitHub Actions Control Room policy
+        run: node scripts/verify-github-actions-control-room-policy.mjs
+
+      - name: Record GitHub runner sensor evidence
         shell: bash
         run: |
-          set +e
-          npm run verify:bundle > expo-bundle.log 2>&1
-          status=$?
-          set -e
-          tail -n 160 expo-bundle.log
-          exit "$status"
-      - name: Upload Expo bundle diagnostics
-        if: failure() && steps.bundle.outcome == 'failure'
-        uses: actions/upload-artifact@v4
-        with:
-          name: expo-bundle-diagnostics
-          path: expo-bundle.log
-          retention-days: 7
-          if-no-files-found: error
+          mkdir -p reports/control-room
+          cat > reports/control-room/github-runner-sensor.json <<JSON
+          {
+            "repository": "${{ github.repository }}",
+            "event": "${{ github.event_name }}",
+            "ref": "${{ github.ref }}",
+            "sha": "${{ github.sha }}",
+            "classification": "runner_started",
+            "role": "manual GitHub Actions sensor",
+            "deploymentTruth": "Cloudflare build/deploy logs and exact release markers",
+            "repoControlRoom": "Sekret-Bip Control Room collects and classifies evidence",
+            "founderAuthority": "Founder Control Room remains the final merge authority"
+          }
+          JSON
+          {
+            echo "## GitHub Actions Control Room handoff"
+            echo ""
+            echo "- Runner started for ${{ github.sha }}."
+            echo "- GitHub Actions is manual-only in free-account budget mode."
+            echo "- Cloudflare build/deploy logs are the deployment truth source."
+            echo "- Sekret-Bip Control Room classifies evidence before Founder Control Room decides."
+          } >> "$GITHUB_STEP_SUMMARY"
 
-  audit:
-    name: Control Room audits
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '24'
-          cache: npm
-      - run: npm ci
-      - run: npm run audit:runtime-assets
-      - run: npm run verify:room-archives
-      - name: Run scanners in report-only mode
-        run: npm run audit:control-room:ingest
-        env:
-          CONTROL_ROOM_REPORT_ONLY: 'true'
-      - name: Generate advisor report in report-only mode
-        run: npm run audit:control-room:advisors
-        env:
-          CONTROL_ROOM_REPORT_ONLY: 'true'
-      - name: Upload scanner report
+      - name: Upload runner sensor evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: control-room-scanner-report
-          path: artifacts/control-room/scanner-report.json
-          if-no-files-found: warn
-      - name: Upload advisor report
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: supabase-advisors-report
-          path: artifacts/control-room/supabase-advisors-report.json
+          name: github-runner-sensor
+          path: reports/control-room/github-runner-sensor.json
           if-no-files-found: warn
 
   route-failure:

@@ -1,4 +1,4 @@
-name: Playwright Smoke and Guardrails
+name: Manual — Playwright Smoke and Guardrails
 
 on:
   workflow_dispatch:
@@ -15,6 +15,10 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
   EXPECTED_HEAD_SHA: ${{ inputs.target_sha }}
   PLAYWRIGHT_ARTIFACT_DIR: artifacts/playwright-smoke
+
+concurrency:
+  group: playwright-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   smoke:

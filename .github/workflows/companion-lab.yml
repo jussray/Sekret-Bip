@@ -1,7 +1,12 @@
-name: Companion Lab Audit
+name: Manual — Companion Lab Audit
 
 on:
   workflow_dispatch:
+    inputs:
+      reason:
+        description: Why the founder/control room is requesting companion reply evidence
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -11,8 +16,9 @@ env:
 
 jobs:
   audit:
-    name: Score companion reply fixtures
+    name: Manual companion reply evidence
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
       - name: Checkout

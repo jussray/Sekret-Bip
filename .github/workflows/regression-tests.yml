@@ -1,4 +1,4 @@
-name: Regression Tests
+name: Archived — Regression Tests
 
 on:
   workflow_dispatch:
@@ -15,12 +15,12 @@ concurrency:
 
 jobs:
   test:
-    name: Type check and regression suites
+    name: Manual legacy regression suite
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
     steps:
-      - name: Check out repository
+      - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Set up Node.js
@@ -32,7 +32,7 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Type check
+      - name: Type-check
         run: npm run type-check
 
       - name: Core test suite
