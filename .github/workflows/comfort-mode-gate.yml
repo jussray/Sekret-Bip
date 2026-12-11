@@ -109,8 +109,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq postgresql-client ffmpeg
+          # Only the runner's signed Ubuntu archive is needed for these packages.
+          test -r /etc/apt/sources.list.d/ubuntu.sources
+          apt_sources=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
+          sudo apt-get "${apt_sources[@]}" -o APT::Update::Error-Mode=any update -qq
+          sudo apt-get "${apt_sources[@]}" install -y -qq postgresql-client ffmpeg
           psql "$SEKRET_TEST_PG_URL" -v ON_ERROR_STOP=1 -c 'select version();'
           psql "$SEKRET_TEST_PG_URL" -v ON_ERROR_STOP=1 -c "CREATE TABLE public.guardian_fixture_disposable_sentinel (marker text primary key); INSERT INTO public.guardian_fixture_disposable_sentinel (marker) VALUES ('guardian-consent-disposable-v1');"
           ffmpeg -version
