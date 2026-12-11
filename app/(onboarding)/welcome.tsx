@@ -107,7 +107,7 @@ export default function Welcome() {
           </Text>
         </View>
 
-        <Text style={styles.sectionTitle}>How old are you?</Text>
+        <Text style={styles.sectionTitle}>Choose your age range</Text>
         <View style={styles.options}>
           {AGE_OPTIONS.map(opt => (
             <TouchableOpacity
@@ -149,9 +149,9 @@ export default function Welcome() {
           activeOpacity={0.85}
           onPress={handleContinue}
           accessibilityRole="button"
-          accessibilityLabel={decision?.actionLabel ?? 'Choose your age range'}
+          accessibilityLabel={decision?.actionLabel ?? 'Select an age range to continue'}
         >
-          <Text style={styles.btnText}>{decision?.actionLabel ?? 'Choose your age range'}</Text>
+          <Text style={styles.btnText}>{decision?.actionLabel ?? 'Select an age range to continue'}</Text>
         </TouchableOpacity>
         <TouchableOpacity onPress={handleParent} style={styles.parentLink} accessibilityRole="link" accessibilityLabel="I'm a parent">
           <Text style={styles.parentLinkText}>I'm a parent →</Text>
