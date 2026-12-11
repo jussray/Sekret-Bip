@@ -10,14 +10,15 @@ test('client uses eight character invite codes', async () => {
   assert.match(source, /normalizeParentInviteCode/);
 });
 
-test('client validates the complete active RPC relationship before exposing the teen id', async () => {
+test('client validates the pending RPC request without activating linked access', async () => {
   const source = await read('src/utils/parentLink.ts');
   assert.match(source, /validateRedeemedParentLink/);
   assert.match(source, /link_id/);
   assert.match(source, /teen_user_id/);
   assert.match(source, /parent_user_id !== expectedParentId/);
-  assert.match(source, /status !== 'active'/);
-  assert.match(source, /result\.value\.teenUserId/);
+  assert.match(source, /status !== 'pending'/);
+  assert.match(source, /return null;/);
+  assert.doesNotMatch(source, /return result\.ok \? result\.value\.teenUserId : null/);
 });
 
 test('parent onboarding matches the live contract', async () => {
@@ -27,10 +28,10 @@ test('parent onboarding matches the live contract', async () => {
   assert.match(source, /redeemInviteCodeResult/);
 });
 
-test('teen invite screen describes eight characters', async () => {
+test('teen invite display length stays bound to the canonical code constant', async () => {
   const source = await read('app/(auth)/parent-link-verify.tsx');
-  // The screen interpolates PARENT_INVITE_CODE_LENGTH (8) into the copy
-  // rather than hardcoding the word "eight", so it can't drift out of sync
-  // with src/utils/parentLink.ts's PARENT_INVITE_CODE_LENGTH constant.
-  assert.match(source, /\{PARENT_INVITE_CODE_LENGTH\}-character code/);
+  assert.match(source, /PARENT_INVITE_CODE_LENGTH/);
+  assert.match(source, /repeat\(PARENT_INVITE_CODE_LENGTH\)/);
+  assert.match(source, /Codes expire after 48 hours/);
+  assert.match(source, /linking alone does not verify your account/);
 });
