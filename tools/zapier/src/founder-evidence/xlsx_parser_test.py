@@ -10,7 +10,7 @@ from xlsx_parser import parse_workbook
 
 
 class XlsxParserTest(unittest.TestCase):
-    def test_parses_required_metrics_and_period(self):
+    def test_parses_summary_metrics_and_period(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             path = Path(temp_dir) / "AggregateAnalytics_2026-07-22_2026-07-28.xlsx"
             self._write_fixture(path)
@@ -23,6 +23,18 @@ class XlsxParserTest(unittest.TestCase):
                 "followers": 28,
             })
 
+    def test_parses_daily_engagement_series_and_dated_follower_total(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "AggregateAnalytics_2026-07-22_2026-07-28.xlsx"
+            self._write_fixture(path, daily_layout=True)
+            result = parse_workbook(path)
+            self.assertEqual(result["metrics"], {
+                "impressions": 1098,
+                "membersReached": 615,
+                "engagements": 37,
+                "followers": 29,
+            })
+
     def test_fails_closed_when_required_sheet_is_missing(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             path = Path(temp_dir) / "bad.xlsx"
@@ -30,13 +42,30 @@ class XlsxParserTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "missing required sheets"):
                 parse_workbook(path)
 
-    def _write_fixture(self, path: Path, include_followers: bool = True):
-        sheets = [
-            ("DISCOVERY", [["Impressions", 805], ["Members reached", 438]]),
-            ("ENGAGEMENT", [["Engagements", 29]]),
-        ]
-        if include_followers:
-            sheets.append(("FOLLOWERS", [["Total followers", 28]]))
+    def _write_fixture(self, path: Path, include_followers: bool = True, daily_layout: bool = False):
+        if daily_layout:
+            sheets = [
+                ("DISCOVERY", [["Impressions", 1098], ["Members reached", 615]]),
+                ("ENGAGEMENT", [
+                    ["Date", "Impressions", "Engagements"],
+                    ["7/22/2026", 16, 0],
+                    ["7/23/2026", 26, 0],
+                    ["7/24/2026", 46, 2],
+                    ["7/25/2026", 90, 5],
+                    ["7/26/2026", 291, 9],
+                    ["7/27/2026", 198, 10],
+                    ["7/28/2026", 431, 11],
+                ]),
+            ]
+            if include_followers:
+                sheets.append(("FOLLOWERS", [["Total followers on 7/28/2026", 29]]))
+        else:
+            sheets = [
+                ("DISCOVERY", [["Impressions", 805], ["Members reached", 438]]),
+                ("ENGAGEMENT", [["Engagements", 29]]),
+            ]
+            if include_followers:
+                sheets.append(("FOLLOWERS", [["Total followers", 28]]))
 
         workbook_sheets = []
         rels = []

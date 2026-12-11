@@ -94,10 +94,12 @@ def _number(value: Any) -> int | None:
     return None
 
 
-def _find_metric(rows: list[list[Any]], aliases: set[str]) -> int | None:
+def _find_metric(rows: list[list[Any]], aliases: set[str], prefix_aliases: set[str] | None = None) -> int | None:
+    prefixes = prefix_aliases or set()
     for row_index, row in enumerate(rows):
         for col_index, value in enumerate(row):
-            if _normalize_label(value) not in aliases:
+            label = _normalize_label(value)
+            if label not in aliases and not any(label.startswith(f"{prefix} ") for prefix in prefixes):
                 continue
             candidates = row[col_index + 1 :]
             if row_index + 1 < len(rows) and col_index < len(rows[row_index + 1]):
@@ -106,6 +108,23 @@ def _find_metric(rows: list[list[Any]], aliases: set[str]) -> int | None:
                 parsed = _number(candidate)
                 if parsed is not None:
                     return parsed
+    return None
+
+
+def _sum_metric_column(rows: list[list[Any]], aliases: set[str]) -> int | None:
+    for row_index, row in enumerate(rows):
+        for col_index, value in enumerate(row):
+            if _normalize_label(value) not in aliases:
+                continue
+            values: list[int] = []
+            for following in rows[row_index + 1 :]:
+                if col_index >= len(following):
+                    continue
+                parsed = _number(following[col_index])
+                if parsed is not None:
+                    values.append(parsed)
+            if len(values) >= 2:
+                return sum(values)
     return None
 
 
@@ -125,8 +144,14 @@ def parse_workbook(path: Path) -> dict[str, Any]:
 
     impressions = _find_metric(sheets["DISCOVERY"], {"impressions"})
     reached = _find_metric(sheets["DISCOVERY"], {"members reached", "member reached"})
-    followers = _find_metric(sheets["FOLLOWERS"], {"total followers", "followers"})
-    engagements = _find_metric(sheets["ENGAGEMENT"], {"engagements", "total engagements"})
+    followers = _find_metric(
+        sheets["FOLLOWERS"],
+        {"total followers", "followers"},
+        {"total followers on"},
+    )
+    engagements = _sum_metric_column(sheets["ENGAGEMENT"], {"engagements"})
+    if engagements is None:
+        engagements = _find_metric(sheets["ENGAGEMENT"], {"engagements", "total engagements"})
     if engagements is None:
         parts = [
             _find_metric(sheets["ENGAGEMENT"], {"reactions"}),
@@ -153,7 +178,7 @@ def main() -> int:
     try:
         print(json.dumps(parse_workbook(Path(sys.argv[1])), separators=(",", ":")))
         return 0
-    except Exception as error:  # fail closed with a single actionable message
+    except Exception as error:
         print(str(error), file=sys.stderr)
         return 1
 
