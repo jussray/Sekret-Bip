@@ -7,7 +7,8 @@ import {
   buildWorkerRule,
   configFromEnv,
   findDuplicateSupportedRules,
-  tokenVerificationPaths,
+  main,
+  maskEmail,
 } from '../scripts/reconcile-cloudflare-email-routing.mjs';
 
 const REQUIRED_ALIASES = [
@@ -58,29 +59,7 @@ test('duplicate supported aliases are detected before reconciliation', () => {
   ]);
 });
 
-test('Cloudflare token verification selects the correct ownership endpoint without exposing token values', () => {
-  assert.deepEqual(
-    tokenVerificationPaths({ token: 'cfat_example', accountId: 'acct-123' }),
-    [{ path: '/accounts/acct-123/tokens/verify', tokenClass: 'account' }],
-  );
-  assert.deepEqual(
-    tokenVerificationPaths({ token: 'cfut_example', accountId: 'acct-123' }),
-    [{ path: '/user/tokens/verify', tokenClass: 'user' }],
-  );
-  assert.deepEqual(
-    tokenVerificationPaths({ token: 'legacy-token', accountId: 'acct-123' }),
-    [
-      { path: '/user/tokens/verify', tokenClass: 'user-or-legacy' },
-      { path: '/accounts/acct-123/tokens/verify', tokenClass: 'account-or-legacy' },
-    ],
-  );
-  assert.throws(
-    () => tokenVerificationPaths({ token: 'cfat_example', accountId: '' }),
-    /CLOUDFLARE_ACCOUNT_ID_MISSING_FOR_ACCOUNT_TOKEN/,
-  );
-});
-
-test('email routing workflow is manual, secrets-backed, and retains apply evidence', () => {
+test('email routing workflow is manual, secrets-backed, token-type-aware, and retains apply evidence', () => {
   const workflow = fs.readFileSync(
     new URL('../.github/workflows/cloudflare-email-routing.yml', import.meta.url),
     'utf8',
@@ -93,24 +72,49 @@ test('email routing workflow is manual, secrets-backed, and retains apply eviden
   assert.match(workflow, /workflow_dispatch:/);
   assert.doesNotMatch(workflow, /^\s*push:/m);
   assert.doesNotMatch(workflow, /^\s*schedule:/m);
+  assert.match(workflow, /cloudflare-email-routing-production/);
+  assert.match(workflow, /cloudflare-email-routing-noop-\{0\}/);
+  assert.match(workflow, /github\.run_id/);
+  assert.match(workflow, /github\.event\.issue\.number == 1066/);
+  assert.match(workflow, /github\.event\.comment\.user\.login == github\.repository_owner/);
+  assert.match(workflow, /github\.event\.comment\.body == '\/apply-resend-dns'/);
   assert.match(workflow, /secrets\.CLOUDFLARE_API_TOKEN/);
   assert.match(workflow, /secrets\.CLOUDFLARE_ZONE_ID/);
   assert.match(workflow, /secrets\.CLOUDFLARE_ACCOUNT_ID/);
   assert.doesNotMatch(workflow, /vars\.CLOUDFLARE_ZONE_ID/);
   assert.doesNotMatch(workflow, /vars\.CLOUDFLARE_ACCOUNT_ID/);
-  assert.match(workflow, /user\/tokens\/verify/);
-  assert.match(workflow, /accounts\/\$\{CLOUDFLARE_ACCOUNT_ID\}\/tokens\/verify/);
-  assert.match(workflow, /cfat_\*/);
-  assert.match(workflow, /cfut_\*/);
+  assert.doesNotMatch(workflow, /test -n "\$CLOUDFLARE_ZONE_ID"/);
+  assert.doesNotMatch(workflow, /test -n "\$CLOUDFLARE_ACCOUNT_ID"/);
+  assert.doesNotMatch(workflow, /\/user\/tokens\/verify/);
+  assert.match(workflow, /normalizeCloudflareTokenTransport/);
+  assert.match(workflow, /scripts\/run-with-normalized-cloudflare-token\.mjs/);
+  assert.match(workflow, /BLOCKED_CLOUDFLARE_TOKEN_TRANSPORT/);
+  assert.match(workflow, /CLOUDFLARE_EMAIL_TOKEN_TRANSPORT_INVALID_RETAINING_RECEIPT/);
+  assert.match(workflow, /cloudflare-resend-dns-evidence\.json/);
+  assert.match(workflow, /phase:\s*'preflight-failed-before-mutation'/);
+  assert.match(workflow, /mutationState:\s*'not-reachable'/);
   assert.match(workflow, /actions\/upload-artifact@v4/);
   assert.match(workflow, /retention-days:\s*30/);
 
+  const normalizedRunner = 'node scripts/run-with-normalized-cloudflare-token.mjs';
+  assert.match(
+    workflow,
+    new RegExp(`${normalizedRunner.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} scripts/reconcile-cloudflare-email-routing\\.mjs --apply`),
+  );
+  assert.match(
+    workflow,
+    new RegExp(`${normalizedRunner.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} scripts/reconcile-cloudflare-resend-dns\\.mjs --apply`),
+  );
+  assert.doesNotMatch(workflow, /run:\s*node scripts\/reconcile-cloudflare-email-routing\.mjs --apply/);
+  assert.doesNotMatch(workflow, /run:\s*node scripts\/reconcile-cloudflare-resend-dns\.mjs --apply/);
+
   assert.match(reconciler, /\/user\/tokens\/verify/);
   assert.match(reconciler, /\/accounts\/\$\{config\.accountId\}\/tokens\/verify/);
-  assert.match(reconciler, /startsWith\('cfat_'\)/);
-  assert.match(reconciler, /startsWith\('cfut_'\)/);
-  assert.match(reconciler, /CLOUDFLARE_API_TOKEN_INVALID/);
   assert.match(reconciler, /CLOUDFLARE_API_TOKEN_ACTIVE/);
+  assert.doesNotMatch(reconciler, /CLOUDFLARE_API_TOKEN_ACTIVE verifier=/);
+  assert.doesNotMatch(reconciler, /const verifier = path\.startsWith/);
+  assert.match(reconciler, /CLOUDFLARE_API_TOKEN_INVALID_OR_UNSCOPED/);
+  assert.match(reconciler, /\/zones\/\$\{config\.zoneId\}/);
   const verifyIndex = reconciler.indexOf('await verifyToken(config);');
   const discoverIndex = reconciler.indexOf('await discoverZone(config);');
   assert.ok(verifyIndex >= 0 && discoverIndex >= 0 && verifyIndex < discoverIndex);
@@ -120,6 +124,29 @@ test('email routing workflow is manual, secrets-backed, and retains apply eviden
   assert.match(reconciler, /DUPLICATE_SUPPORTED_ROUTES/);
   assert.match(reconciler, /CATCH_ALL_ENABLED/);
   assert.match(reconciler, /cloudflare-email-routing-evidence\.json/);
-  assert.match(reconciler, /catchAllDesired:\s*'disabled'/);
+  assert.match(reconciler, /CLOUDFLARE_EMAIL_ROUTING_PLAN/);
+  assert.match(reconciler, /assertCatchAllSafe\(preCatchAll\)/);
+  assert.match(reconciler, /assertCatchAllSafe\(finalCatchAll\)/);
   assert.doesNotMatch(reconciler, /method:\s*['"]DELETE['"]/);
+});
+
+test('Cloudflare email routing emits only fixed plan status, never destination data', async () => {
+  assert.equal(maskEmail('private.founder@example.com'), 'p***@example.com');
+  assert.equal(maskEmail(''), '[redacted]');
+  assert.equal(maskEmail('not-an-email'), '[redacted]');
+
+  let output = '';
+  const originalWrite = process.stdout.write;
+  process.stdout.write = ((chunk) => {
+    output += String(chunk);
+    return true;
+  });
+  try {
+    await main([], { BIP_EMAIL_DESTINATION: 'private.founder@example.com' });
+  } finally {
+    process.stdout.write = originalWrite;
+  }
+  assert.equal(output, 'CLOUDFLARE_EMAIL_ROUTING_PLAN');
+  assert.equal(output.includes('private.founder@example.com'), false);
+  assert.equal(output.includes('p***@example.com'), false);
 });

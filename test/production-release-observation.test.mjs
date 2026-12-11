@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import {spawnSync} from 'node:child_process';
+import os from 'node:os';
+import path from 'node:path';
 import fs from 'node:fs';
 import test from 'node:test';
 import {
@@ -15,7 +18,7 @@ const workflow = fs.readFileSync(new URL('../.github/workflows/deploy-cloudflare
 
 function releaseEvidence(overrides = {}) {
   return {
-    version: 4,
+    version: 5,
     repository: 'jussray/Sekret-Bip',
     commitSha: SHA,
     expectedSha: SHA,
@@ -46,8 +49,9 @@ function releaseEvidence(overrides = {}) {
     workerRuntime: {
       url: 'https://api.sekretbip.net/health',
       expectedSha: SHA,
+      releaseSha: SHA,
       versionId: 'worker-version-123',
-      versionTag: SHA,
+      versionTag: 'provider-tag-is-metadata',
       versionTimestamp: '2026-08-04T19:59:00.000Z',
       healthOk: true,
       complete: true,
@@ -63,18 +67,18 @@ function jsonResponse(value, status = 200) {
   });
 }
 
-test('accepts only complete exact-SHA v4 production evidence', () => {
+test('accepts only complete exact-SHA v5 production evidence', () => {
   const result = validateReleaseEvidence(releaseEvidence(), SHA.toUpperCase());
   assert.equal(result.expectedSha, SHA);
   assert.equal(result.pagesRelease.complete, true);
   assert.equal(result.workerRuntime.complete, true);
-  assert.equal(result.workerRuntime.versionTag, SHA);
+  assert.equal(result.workerRuntime.releaseSha, SHA);
 });
 
-test('rejects legacy v3 release evidence even when it otherwise looks complete', () => {
+test('rejects legacy v4 release evidence even when it otherwise looks complete', () => {
   assert.throws(
-    () => validateReleaseEvidence(releaseEvidence({version: 3}), SHA),
-    /Release evidence version 4 is required/,
+    () => validateReleaseEvidence(releaseEvidence({version: 4}), SHA),
+    /Release evidence version 5 is required/,
   );
 });
 
@@ -100,13 +104,14 @@ test('rejects missing Worker runtime evidence', () => {
   );
 });
 
-test('rejects stale Worker runtime identity even when checks and Pages are green', () => {
+test('rejects stale Worker runtime SHA even when provider metadata matches', () => {
   assert.throws(
     () => validateReleaseEvidence(
       releaseEvidence({
         workerRuntime: {
           ...releaseEvidence().workerRuntime,
-          versionTag: '1dba83386eb0a0865d051f2c74ae9046dafb5eeb',
+          releaseSha: '1dba83386eb0a0865d051f2c74ae9046dafb5eeb',
+          versionTag: SHA,
         },
       }),
       SHA,
@@ -115,7 +120,22 @@ test('rejects stale Worker runtime identity even when checks and Pages are green
   );
 });
 
-test('rejects incomplete Worker evidence', () => {
+test('accepts exact Worker runtime SHA without provider version metadata', () => {
+  const evidence = releaseEvidence({
+    workerRuntime: {
+      ...releaseEvidence().workerRuntime,
+      versionId: null,
+      versionTag: null,
+      versionTimestamp: null,
+    },
+  });
+  const result = validateReleaseEvidence(evidence, SHA);
+  assert.equal(result.workerRuntime.releaseSha, SHA);
+  assert.equal(result.workerRuntime.versionId, null);
+  assert.equal(result.workerRuntime.versionTag, null);
+});
+
+test('rejects incomplete Worker deployment check evidence', () => {
   assert.throws(
     () => validateReleaseEvidence(
       releaseEvidence({
@@ -132,7 +152,7 @@ test('rejects incomplete Worker evidence', () => {
   );
 });
 
-test('builds an immutable exact-release receipt with Worker identity', () => {
+test('builds an immutable exact-release receipt with authoritative Worker SHA', () => {
   const comment = buildReleaseObservationComment({
     evidence: releaseEvidence(),
     expectedSha: SHA,
@@ -143,10 +163,12 @@ test('builds an immutable exact-release receipt with Worker identity', () => {
   assert.match(comment, new RegExp(RELEASE_OBSERVATION_MARKER.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
   assert.match(comment, new RegExp(SHA));
   assert.match(comment, /Pages branch: `main`/);
+  assert.ok(comment.includes('Worker release SHA: `' + SHA + '`'));
   assert.match(comment, /Worker version ID: `worker-version-123`/);
-  assert.ok(comment.includes('Worker version tag: `' + SHA + '`'));
+  assert.match(comment, /Worker version tag: `provider-tag-is-metadata`/);
   assert.match(comment, /Backend health: `passed`/);
   assert.match(comment, /Production Playwright: `passed`/);
+  assert.match(comment, /provenance only/);
   assert.match(comment, /actions\/runs\/30779990000/);
 });
 
@@ -156,7 +178,7 @@ test('builds a separate blocked receipt without claiming verification', () => {
     evidence: releaseEvidence({
       status: 'timed-out',
       complete: false,
-      readinessState: 'worker-version-stale',
+      readinessState: 'worker-release-sha-stale',
       verifiedAt: null,
       checkSummary: {missing: [], pending: [], failed: [], unsuccessful: []},
       pagesRelease: {
@@ -166,7 +188,7 @@ test('builds a separate blocked receipt without claiming verification', () => {
       },
       workerRuntime: {
         ...releaseEvidence().workerRuntime,
-        versionTag: staleSha,
+        releaseSha: staleSha,
         complete: false,
       },
     }),
@@ -178,10 +200,10 @@ test('builds a separate blocked receipt without claiming verification', () => {
 
   assert.match(comment, new RegExp(RELEASE_BLOCKER_MARKER.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
   assert.match(comment, /## BLOCKED:/);
-  assert.match(comment, /worker-version-stale/);
-  assert.match(comment, /Evidence version: `4`/);
+  assert.match(comment, /worker-release-sha-stale/);
+  assert.match(comment, /Evidence version: `5`/);
   assert.match(comment, new RegExp(staleSha));
-  assert.match(comment, /Worker version exact: `no`/);
+  assert.match(comment, /Worker release exact: `no`/);
   assert.match(comment, /cloudflare_release: `failure`/);
   assert.match(comment, /not a production pass/);
   assert.doesNotMatch(comment, /## VERIFIED:/);
@@ -262,10 +284,57 @@ test('creates the first marked release receipt when none exists', async () => {
 test('production workflow publishes blocked attempts after retaining evidence', () => {
   assert.match(workflow, /id: cloudflare_release/);
   assert.match(workflow, /id: backend_health/);
-  assert.match(workflow, /id: supabase_health/);
+  assert.match(workflow, /id: supabase_schema/);
   assert.match(workflow, /id: production_playwright/);
   assert.match(workflow, /Publish blocked exact production observation/);
   assert.match(workflow, /if: failure\(\)/);
   assert.match(workflow, /RELEASE_OBSERVATION_MODE: blocked/);
   assert.match(workflow, /RELEASE_STEP_OUTCOMES:/);
+});
+
+test('requires an explicit release commit identity rather than the expected SHA fallback', () => {
+  assert.throws(() => validateReleaseEvidence(releaseEvidence({commitSha: null}), SHA), /SHA mismatch/);
+});
+
+test('requires the actual observed Pages marker rather than the expected SHA fallback', () => {
+  assert.throws(() => validateReleaseEvidence(releaseEvidence({
+    pagesRelease: {...releaseEvidence().pagesRelease, commitSha: null},
+  }), SHA), /Pages release marker/);
+});
+
+test('rejects empty or unrelated required Cloudflare checks', () => {
+  for (const requiredChecks of [{}, {unrelated: {status: 'completed', conclusion: 'success'}}]) {
+    assert.throws(() => validateReleaseEvidence(releaseEvidence({requiredChecks}), SHA), /Required Cloudflare checks/);
+  }
+});
+
+test('rejects a mutable or malformed expected release identifier', () => {
+  const invalid = 'main';
+  const evidence = releaseEvidence({
+    commitSha: invalid,
+    expectedSha: invalid,
+    pagesRelease: {...releaseEvidence().pagesRelease, commitSha: invalid, expectedSha: invalid},
+    workerRuntime: {...releaseEvidence().workerRuntime, releaseSha: invalid, expectedSha: invalid},
+  });
+  assert.throws(() => validateReleaseEvidence(evidence, invalid), /Expected release SHA/);
+});
+
+test('trusted blocked publisher starts using only its pinned two-file import graph', () => {
+  const staging = fs.mkdtempSync(path.join(os.tmpdir(), 'sekret-release-blocked-'));
+  try {
+    for (const name of ['publish-production-release-observation.mjs', 'production-release-checks.mjs']) {
+      fs.copyFileSync(new URL('../scripts/' + name, import.meta.url), path.join(staging, name));
+    }
+    const result = spawnSync(process.execPath, [path.join(staging, 'publish-production-release-observation.mjs')], {
+      cwd: staging,
+      env: { RELEASE_OBSERVATION_MODE: 'blocked', EXPECTED_RELEASE_SHA: SHA },
+      encoding: 'utf8',
+    });
+    assert.equal(result.status, 1);
+    // No token or network request is permitted; reaching this guard proves the blocked path initialized.
+    assert.match(result.stderr, /GITHUB_TOKEN is required/);
+    assert.doesNotMatch(result.stderr, /ERR_MODULE_NOT_FOUND/);
+  } finally {
+    fs.rmSync(staging, { recursive: true, force: true });
+  }
 });

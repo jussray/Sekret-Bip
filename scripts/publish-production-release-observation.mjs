@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {REQUIRED_CLOUDFLARE_CHECKS} from './production-release-checks.mjs';
 
 export const RELEASE_OBSERVATION_MARKER = '<!-- sekret-production-release-observation -->';
 export const RELEASE_BLOCKER_MARKER = '<!-- sekret-production-release-blocker -->';
@@ -18,16 +19,16 @@ function assertObject(value, label) {
 
 export function validateReleaseEvidence(evidence, expectedSha) {
   const normalizedExpected = normalizeSha(expectedSha);
-  if (!normalizedExpected) {
-    throw new Error('Expected release SHA is required.');
+  if (!/^[0-9a-f]{40}$/.test(normalizedExpected)) {
+    throw new Error('Expected release SHA is required and must be a full commit SHA.');
   }
 
   const payload = assertObject(evidence, 'Release evidence');
-  if (payload.version !== 4) {
-    throw new Error(`Release evidence version 4 is required; observed ${payload.version ?? 'missing'}.`);
+  if (payload.version !== 5) {
+    throw new Error(`Release evidence version 5 is required; observed ${payload.version ?? 'missing'}.`);
   }
 
-  const observedSha = normalizeSha(payload.commitSha || payload.expectedSha);
+  const observedSha = normalizeSha(payload.commitSha);
   if (observedSha !== normalizedExpected) {
     throw new Error(
       `Release evidence SHA mismatch: expected ${normalizedExpected}, observed ${observedSha || 'missing'}.`,
@@ -39,7 +40,7 @@ export function validateReleaseEvidence(evidence, expectedSha) {
   }
 
   const pagesRelease = assertObject(payload.pagesRelease, 'Pages release evidence');
-  const pagesSha = normalizeSha(pagesRelease.commitSha || pagesRelease.expectedSha);
+  const pagesSha = normalizeSha(pagesRelease.commitSha);
   if (pagesRelease.complete !== true || pagesSha !== normalizedExpected) {
     throw new Error(
       `Pages release marker is not exact: expected ${normalizedExpected}, observed ${pagesSha || 'missing'}.`,
@@ -48,21 +49,23 @@ export function validateReleaseEvidence(evidence, expectedSha) {
 
   const workerRuntime = assertObject(payload.workerRuntime, 'Worker runtime evidence');
   const workerExpectedSha = normalizeSha(workerRuntime.expectedSha);
-  const workerVersionTag = normalizeSha(workerRuntime.versionTag);
-  const workerVersionId = String(workerRuntime.versionId ?? '').trim();
+  const workerReleaseSha = normalizeSha(workerRuntime.releaseSha);
   if (
     workerRuntime.complete !== true
     || workerRuntime.healthOk !== true
-    || !workerVersionId
     || workerExpectedSha !== normalizedExpected
-    || workerVersionTag !== normalizedExpected
+    || workerReleaseSha !== normalizedExpected
   ) {
     throw new Error(
-      `Worker runtime identity is not exact: expected ${normalizedExpected}, observed ${workerVersionTag || 'missing'}.`,
+      `Worker runtime identity is not exact: expected ${normalizedExpected}, observed ${workerReleaseSha || 'missing'}.`,
     );
   }
 
   const requiredChecks = assertObject(payload.requiredChecks, 'Required Cloudflare checks');
+  const missingChecks = REQUIRED_CLOUDFLARE_CHECKS.filter((name) => !Object.hasOwn(requiredChecks, name));
+  if (missingChecks.length > 0) {
+    throw new Error(`Required Cloudflare checks are missing: ${missingChecks.join(', ')}.`);
+  }
   const failedChecks = Object.entries(requiredChecks)
     .filter(([, check]) => check?.status !== 'completed' || check?.conclusion !== 'success')
     .map(([name]) => name);
@@ -121,6 +124,7 @@ export function buildReleaseObservationComment({
 - Pages branch: \`${safeValue(marker.branch)}\`
 - Deployment provider: \`${safeValue(marker.deploymentProvider)}\`
 - Deployment ID: \`${safeValue(marker.deploymentId)}\`
+- Worker release SHA: \`${safeValue(validated.workerRuntime.releaseSha)}\`
 - Worker version ID: \`${safeValue(validated.workerRuntime.versionId)}\`
 - Worker version tag: \`${safeValue(validated.workerRuntime.versionTag)}\`
 - Backend health: \`passed\`
@@ -131,12 +135,13 @@ export function buildReleaseObservationComment({
 ### Required Cloudflare checks
 ${workerChecks}
 
-This receipt is generated only after the exact-SHA Cloudflare observer, Pages release marker, exact live Worker runtime identity, backend health, runtime-contract health, and production Playwright steps all pass. It updates the existing marked receipt instead of creating duplicate release claims.
+This receipt is generated only after the exact-SHA Cloudflare observer, Pages release marker, exact live Worker release SHA, backend health, runtime-contract health, and production Playwright steps all pass. Cloudflare version metadata is retained as provenance only. It updates the existing marked receipt instead of creating duplicate release claims.
 `;
 }
 
 export function buildReleaseBlockerComment({
   evidence,
+  schemaEvidence,
   expectedSha,
   repository,
   runId,
@@ -147,12 +152,14 @@ export function buildReleaseBlockerComment({
   if (!normalizedExpected) throw new Error('Expected release SHA is required.');
 
   const payload = objectOrEmpty(evidence);
+  const schema = objectOrEmpty(schemaEvidence);
   const pagesRelease = objectOrEmpty(payload.pagesRelease);
   const workerRuntime = objectOrEmpty(payload.workerRuntime);
   const checkSummary = objectOrEmpty(payload.checkSummary);
   const requiredChecks = objectOrEmpty(payload.requiredChecks);
-  const observedSha = normalizeSha(payload.commitSha || payload.expectedSha);
-  const pagesSha = normalizeSha(pagesRelease.commitSha || pagesRelease.expectedSha);
+  const observedSha = normalizeSha(payload.commitSha);
+  const pagesSha = normalizeSha(pagesRelease.commitSha);
+  const workerReleaseSha = normalizeSha(workerRuntime.releaseSha);
   const workerVersionTag = normalizeSha(workerRuntime.versionTag);
   const runUrl = `${serverUrl}/${repository}/actions/runs/${runId}`;
   const stepLines = Object.entries(objectOrEmpty(stepOutcomes))
@@ -161,24 +168,36 @@ export function buildReleaseBlockerComment({
   const workerLines = Object.entries(requiredChecks)
     .map(([name, check]) => `- ${name}: status \`${safeValue(check?.status)}\`, conclusion \`${safeValue(check?.conclusion)}\``)
     .join('\n') || '- no required check result was retained';
+  const schemaRetained = Object.keys(schema).length > 0;
+  const schemaStatus = schemaRetained ? safeValue(schema.status, 'unknown') : 'not retained';
+  const schemaVerified = schemaRetained && schema.verified === true ? 'yes' : 'no';
 
   return `${RELEASE_BLOCKER_MARKER}
 ## BLOCKED: exact production release not verified
 
 - Intended main SHA: \`${normalizedExpected}\`
-- Evidence SHA: \`${observedSha || 'missing'}\`
+- Evidence SHA: \`${observedSha || 'not observed'}\`
 - Evidence version: \`${safeValue(payload.version, 'missing')}\`
 - Evidence status: \`${safeValue(payload.status, 'evidence missing')}\`
 - Readiness state: \`${safeValue(payload.readinessState, 'unknown')}\`
-- Pages marker SHA: \`${pagesSha || 'missing'}\`
+- Pages marker SHA: \`${pagesSha || 'not observed'}\`
 - Pages marker exact: \`${pagesRelease.complete === true && pagesSha === normalizedExpected ? 'yes' : 'no'}\`
+- Worker release SHA: \`${workerReleaseSha || 'missing'}\`
+- Worker release exact: \`${workerRuntime.complete === true && workerReleaseSha === normalizedExpected ? 'yes' : 'no'}\`
 - Worker version ID: \`${safeValue(workerRuntime.versionId, 'missing')}\`
 - Worker version tag: \`${workerVersionTag || 'missing'}\`
-- Worker version exact: \`${workerRuntime.complete === true && workerVersionTag === normalizedExpected ? 'yes' : 'no'}\`
 - Workflow run: ${runUrl}
 
 ### Verification step outcomes
 ${stepLines}
+
+### Supabase production schema witness
+- Evidence retained: \`${schemaRetained ? 'yes' : 'no'}\`
+- Witness status: \`${schemaStatus}\`
+- Repository migration head: \`${safeValue(schema.expectedVersion, 'not observed')}\`
+- Live migration head: \`${safeValue(schema.liveMaxVersion, 'not observed')}\`
+- Witness verified: \`${schemaVerified}\`
+- Witness error: \`${safeValue(schema.error, 'none reported')}\`\n- Circle authenticated-only policies: \`${schema.circleAuthObserved === true ? String(schema.circleAuthCount ?? 'unknown') + '/' + String(schema.circleAuthExpected ?? 4) : 'not observed'}\`\n- PUBLIC-role policies: \`${schema.publicRoleObserved === true ? String(schema.publicRoleCount ?? 'unknown') + '/' + String(schema.publicRoleExpected ?? 0) : 'not observed'}\`
 
 ### Required Cloudflare checks
 ${workerLines}
@@ -267,8 +286,8 @@ function readEvidence(evidencePath, expectedSha, fallbackStatus) {
     return JSON.parse(fs.readFileSync(evidencePath, 'utf8'));
   }
   return {
-    version: 4,
-    commitSha: normalizeSha(expectedSha),
+    version: 5,
+    commitSha: null,
     expectedSha: normalizeSha(expectedSha),
     status: fallbackStatus,
     complete: false,
@@ -279,12 +298,22 @@ function readEvidence(evidencePath, expectedSha, fallbackStatus) {
     pagesRelease: {commitSha: null, expectedSha: normalizeSha(expectedSha), complete: false},
     workerRuntime: {
       expectedSha: normalizeSha(expectedSha),
+      releaseSha: null,
       versionId: null,
       versionTag: null,
       healthOk: false,
       complete: false,
     },
   };
+}
+
+function readOptionalEvidence(evidencePath) {
+  if (!evidencePath || !fs.existsSync(evidencePath)) return null;
+  try {
+    return JSON.parse(fs.readFileSync(evidencePath, 'utf8'));
+  } catch {
+    return {status: 'evidence-invalid', verified: false, error: 'invalid_evidence_json'};
+  }
 }
 
 function parseStepOutcomes(value) {
@@ -321,15 +350,29 @@ export async function publishProductionReleaseObservation(env = process.env) {
 
 export async function publishProductionReleaseBlocker(env = process.env) {
   const evidencePath = env.CLOUDFLARE_EVIDENCE_PATH || 'artifacts/cloudflare-native-deploy.json';
+  const schemaEvidencePath = env.SUPABASE_SCHEMA_EVIDENCE_PATH || 'artifacts/supabase-production-schema.json';
   const expectedSha = env.EXPECTED_RELEASE_SHA || env.GITHUB_SHA;
+  const stepOutcomes = parseStepOutcomes(env.RELEASE_STEP_OUTCOMES);
+  const schemaEvidence = readOptionalEvidence(schemaEvidencePath);
   const evidence = readEvidence(evidencePath, expectedSha, env.VERIFICATION_JOB_STATUS || 'failed');
+
+  if (
+    stepOutcomes.supabase_schema === 'failure'
+    && schemaEvidence
+    && !fs.existsSync(evidencePath)
+  ) {
+    evidence.readinessState = `supabase-${safeValue(schemaEvidence.status, 'blocked')}`;
+    evidence.observerError = null;
+  }
+
   const issueNumber = Number(env.RELEASE_OBSERVATION_ISSUE || '696');
   const comment = buildReleaseBlockerComment({
     evidence,
+    schemaEvidence,
     expectedSha,
     repository: env.GITHUB_REPOSITORY,
     runId: env.GITHUB_RUN_ID,
-    stepOutcomes: parseStepOutcomes(env.RELEASE_STEP_OUTCOMES),
+    stepOutcomes,
     serverUrl: env.GITHUB_SERVER_URL || 'https://github.com',
   });
 

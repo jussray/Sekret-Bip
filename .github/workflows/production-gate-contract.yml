@@ -6,21 +6,49 @@ on:
     paths:
       - 'app.config.ts'
       - '.github/workflows/deploy-cloudflare.yml'
+      - '.github/workflows/deploy-supabase-migrations.yml'
+      - '.github/workflows/apply-social-rls-single-migration.yml'
+      - 'supabase/probes/social_rls_single_migration_witness.sql'
+      - 'test/social-rls-single-migration-operator.test.mjs'
       - '.github/workflows/production-gate-contract.yml'
+      - 'config/supabase-targets.json'
       - 'e2e/production-smoke.spec.ts'
       - 'playwright.production.config.ts'
+      - 'scripts/playwright-executable.mjs'
+      - 'scripts/cloudflare-access-service-auth.mjs'
+      - 'scripts/probe-production-release-endpoints.mjs'
+      - 'supabase/migrations/**'
       - 'scripts/bootstrap-release-metadata-source.mjs'
       - 'scripts/write-release-metadata.mjs'
       - 'scripts/verify-cloudflare-native-deploy.mjs'
+      - 'scripts/supabase-target-identity.mjs'
+      - 'scripts/verify-supabase-production-schema.mjs'
+      - 'scripts/verify-supabase-production-schema-core.mjs'
       - 'scripts/publish-production-release-observation.mjs'
+      - 'test/cloudflare-access-production-verification.test.mjs'
+      - 'test/production-release-endpoint-probe.test.mjs'
       - 'test/cloudflare-pages-build-environment.test.mjs'
+      - 'test/production-authority-workflow-contracts.test.mjs'
       - 'test/production-deployment-gate-contract.test.mjs'
       - 'test/production-release-observation.test.mjs'
+      - 'test/supabase-target-identity.test.mjs'
+      - 'test/supabase-production-schema-witness.test.mjs'
+      - 'test/supabase-social-rls-runtime-witness.test.mjs'
+      - 'test/supabase-verifier-legacy-receipts.test.mjs'
+      - 'test/supabase-production-blocker-evidence.test.mjs'
+      - 'test/supabase-production-migration-workflow.test.mjs'
+      - 'test/supabase-anonymous-boundary-production-receipt-alias.test.mjs'
       - 'test/release-metadata-bootstrap.test.mjs'
       - 'test/release-metadata.test.mjs'
+      - 'test/supabase-api-key-migration-contract.test.mjs'
+      - 'supabase/functions/_shared/supabase-api-keys.ts'
 
 permissions:
   contents: read
+
+concurrency:
+  group: production-gate-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
@@ -30,13 +58,14 @@ env:
 jobs:
   validate-production-gate:
     name: Validate production proof contract
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     timeout-minutes: 25
     steps:
       - name: Check out exact pull-request head
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: ${{ env.EXPECTED_HEAD_SHA }}
+          persist-credentials: false
 
       - name: Record and verify exact head
         shell: bash
@@ -47,7 +76,7 @@ jobs:
           test "$actual" = "$EXPECTED_HEAD_SHA"
 
       - name: Set up Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '24'
           cache: npm
@@ -61,11 +90,23 @@ jobs:
       - name: Verify production and release-marker contracts
         run: >-
           node --test
+          test/cloudflare-access-production-verification.test.mjs
+          test/production-release-endpoint-probe.test.mjs
+          test/production-authority-workflow-contracts.test.mjs
           test/production-deployment-gate-contract.test.mjs
           test/production-release-observation.test.mjs
+          test/supabase-target-identity.test.mjs
+          test/supabase-production-schema-witness.test.mjs
+          test/supabase-social-rls-runtime-witness.test.mjs
+          test/social-rls-single-migration-operator.test.mjs
+          test/supabase-verifier-legacy-receipts.test.mjs
+          test/supabase-production-blocker-evidence.test.mjs
+          test/supabase-production-migration-workflow.test.mjs
+          test/supabase-anonymous-boundary-production-receipt-alias.test.mjs
           test/release-metadata.test.mjs
           test/release-metadata-bootstrap.test.mjs
           test/cloudflare-pages-build-environment.test.mjs
+          test/supabase-api-key-migration-contract.test.mjs
 
       - name: Prove direct Expo export retains the exact Cloudflare marker
         env:
@@ -125,7 +166,7 @@ jobs:
 
       - name: Upload exact release-marker build evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: production-release-bootstrap-${{ env.EXPECTED_HEAD_SHA }}
           path: |

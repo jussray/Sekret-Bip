@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router } from 'expo-router';
+import { trackAnalyticsEvent } from '@/utils/telemetry';
 
 import { useAppContext } from '@/context/AppContext';
 import { useOnboarding } from '@/context/OnboardingContext';
@@ -55,6 +56,10 @@ export default function Welcome() {
     await persistDecision(decision);
     setUserSide(decision.nextSide);
 
+    void trackAnalyticsEvent('teen_age_selected', {
+      age_band: decision.ageBucket,
+    });
+
     if (decision.allowed) {
       await advance('age_verified', {
         age_bucket: decision.ageBucket,
@@ -71,6 +76,9 @@ export default function Welcome() {
   async function handleParent() {
     await AsyncStorage.setItem(ONBOARDING_SIDE_KEY, 'parent');
     setUserSide('parent');
+    void trackAnalyticsEvent('teen_age_selected', {
+      age_band: 'parent',
+    });
     await advance('role_selected', { role: 'parent' });
     router.push('/(onboarding)/parent-splash');
   }
@@ -87,15 +95,15 @@ export default function Welcome() {
         </View>
         <Text style={styles.wordmark}>Se'kret Bip</Text>
 
-        <Text style={styles.title}>One page.{`\n`}Clear path.</Text>
+        <Text style={styles.title}>Your space.{`\n`}Your story.</Text>
         <Text style={styles.body}>
-          Pick your age bucket, see the protection path, then create the right account. No raw ID, selfie, video, or full birth date is collected here.
+          Explore your world in Bip. Choose your age range to get started. No ID or birthday needed here.
         </Text>
 
         <View style={styles.promiseCard}>
-          <Text style={styles.promiseTitle}>Private by default. Guarded on purpose.</Text>
+          <Text style={styles.promiseTitle}>Your space, with safety built in.</Text>
           <Text style={styles.promiseText}>
-            Bip keeps onboarding lightweight while still recording the safety checkpoints the app needs: age bucket, assurance status, guardian requirement, and account side.
+            We use your age range to guide you to the right space. A parent or guardian helps when required.
           </Text>
         </View>
 
@@ -119,7 +127,7 @@ export default function Welcome() {
         {decision ? (
           <View style={[styles.decisionCard, !decision.allowed && styles.blockedCard]}>
             <Text style={[styles.decisionTitle, !decision.allowed && styles.blockedTitle]}>
-              {decision.allowed ? 'Your path is ready' : 'Parent path needed'}
+              {decision.allowed ? "You're ready for the next step" : 'A parent needs to help'}
             </Text>
             <Text style={styles.decisionText}>{decision.message}</Text>
           </View>
@@ -141,9 +149,9 @@ export default function Welcome() {
           activeOpacity={0.85}
           onPress={handleContinue}
           accessibilityRole="button"
-          accessibilityLabel={decision?.actionLabel ?? 'Choose an age bucket'}
+          accessibilityLabel={decision?.actionLabel ?? 'Choose your age range'}
         >
-          <Text style={styles.btnText}>{decision?.actionLabel ?? 'Choose an age bucket'}</Text>
+          <Text style={styles.btnText}>{decision?.actionLabel ?? 'Choose your age range'}</Text>
         </TouchableOpacity>
         <TouchableOpacity onPress={handleParent} style={styles.parentLink} accessibilityRole="link" accessibilityLabel="I'm a parent">
           <Text style={styles.parentLinkText}>I'm a parent →</Text>
@@ -154,7 +162,7 @@ export default function Welcome() {
 }
 
 const styles = StyleSheet.create({
-  root:          { flex: 1, backgroundColor: BG },
+  root:          { flex: 1, backgroundColor: BG, overflow: 'hidden' },
   bgDot1:        { position: 'absolute', width: 340, height: 340, borderRadius: 170, backgroundColor: '#4c1d9520', top: -80, right: -100 },
   bgDot2:        { position: 'absolute', width: 260, height: 260, borderRadius: 130, backgroundColor: '#7c3aed12', bottom: 60, left: -80 },
   content:       { flexGrow: 1, paddingTop: Platform.OS === 'ios' ? 72 : 52, paddingHorizontal: 28, paddingBottom: 170, alignItems: 'flex-start' },

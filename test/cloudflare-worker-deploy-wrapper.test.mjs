@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import test from 'node:test';
 import {
   buildWranglerDeployArgs,
+  deployCloudflareWorker,
   inspectDeployGitState,
   normalizeCommitSha,
   resolveDeployCommitSha,
@@ -36,6 +41,21 @@ test('refuses tracked or untracked dirty worktrees before deployment', () => {
     () => inspectDeployGitState({ execFile: fakeGit({ status: ' M worker/voice-entry.ts\n?? scratch.txt\n' }) }),
     /dirty worktree/,
   );
+});
+
+test('ignores generated Python unittest bytecode without hiding source changes', () => {
+  const cases = [
+    [path.join('services', 'piper-tts', '__pycache__', 'auth_guard.cpython-313.pyc'), 0],
+    [path.join('services', 'piper-tts', 'auth_guard.py'), 1],
+  ];
+  for (const [file, expectedStatus] of cases) {
+    const result = spawnSync('git', ['check-ignore', '--no-index', '--quiet', file], {
+      cwd: process.cwd(),
+      encoding: 'utf8',
+    });
+    assert.ifError(result.error);
+    assert.equal(result.status, expectedStatus, `unexpected Git ignore result for ${file}: ${result.stderr}`);
+  }
 });
 
 test('prefers the immutable Workers Builds commit SHA only when it matches checked-out HEAD', () => {
@@ -91,4 +111,68 @@ test('refuses malformed deployment identity', () => {
     () => buildWranglerDeployArgs('deadbeef'),
     /valid 40-character Git commit SHA/,
   );
+});
+
+test('stamps the exact deploy SHA before Wrangler and restores the tracked placeholder', () => {
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'sekret-worker-deploy-'));
+  const workerDir = path.join(cwd, 'worker');
+  const identityPath = path.join(workerDir, 'release-identity.generated.ts');
+  const placeholder = "export const WORKER_RELEASE_SHA = 'development' as const;\n";
+  fs.mkdirSync(workerDir, { recursive: true });
+  fs.writeFileSync(identityPath, placeholder, 'utf8');
+
+  const events = [];
+  const deployedSha = deployCloudflareWorker({
+    cwd,
+    env: { WORKERS_CI_COMMIT_SHA: SHA },
+    execFile: fakeGit(),
+    writeIdentity: ({ env, outputPath }) => {
+      assert.equal(env.WORKERS_CI_COMMIT_SHA, SHA);
+      assert.equal(outputPath, identityPath);
+      fs.writeFileSync(outputPath, `export const WORKER_RELEASE_SHA = '${SHA}' as const;\n`, 'utf8');
+      events.push('stamp');
+      return SHA;
+    },
+    spawn: (_command, args, options) => {
+      events.push('deploy');
+      assert.deepEqual(args, buildWranglerDeployArgs(SHA));
+      assert.equal(options.cwd, cwd);
+      assert.match(fs.readFileSync(identityPath, 'utf8'), new RegExp(SHA));
+      return { status: 0 };
+    },
+  });
+
+  assert.equal(deployedSha, SHA);
+  assert.deepEqual(events, ['stamp', 'deploy']);
+  assert.equal(fs.readFileSync(identityPath, 'utf8'), placeholder);
+});
+
+test('rejects a mismatched identity stamp before Wrangler and still restores the placeholder', () => {
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'sekret-worker-deploy-mismatch-'));
+  const workerDir = path.join(cwd, 'worker');
+  const identityPath = path.join(workerDir, 'release-identity.generated.ts');
+  const placeholder = "export const WORKER_RELEASE_SHA = 'development' as const;\n";
+  fs.mkdirSync(workerDir, { recursive: true });
+  fs.writeFileSync(identityPath, placeholder, 'utf8');
+
+  let deployCalled = false;
+  assert.throws(
+    () => deployCloudflareWorker({
+      cwd,
+      env: { WORKERS_CI_COMMIT_SHA: SHA },
+      execFile: fakeGit(),
+      writeIdentity: ({ outputPath }) => {
+        fs.writeFileSync(outputPath, `export const WORKER_RELEASE_SHA = '${OTHER_SHA}' as const;\n`, 'utf8');
+        return OTHER_SHA;
+      },
+      spawn: () => {
+        deployCalled = true;
+        return { status: 0 };
+      },
+    }),
+    /does not match deployment SHA/,
+  );
+
+  assert.equal(deployCalled, false);
+  assert.equal(fs.readFileSync(identityPath, 'utf8'), placeholder);
 });
