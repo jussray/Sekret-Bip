@@ -102,10 +102,12 @@ jobs:
 
       - name: Prove unauthenticated Comfort route remains private
         shell: bash
+        env:
+          BIP_PLAYWRIGHT_EXPORTED_WEB: '1'
         run: |
           set -o pipefail
           npx playwright test e2e/comfort-boundary.spec.ts \
-            --trace on 2>&1 | tee gate-evidence/playwright.log
+            --config=playwright.config.ts --trace on 2>&1 | tee gate-evidence/playwright.log
 
       - name: Upload exact-head Comfort evidence
         if: always()
