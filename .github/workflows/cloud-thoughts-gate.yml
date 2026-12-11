@@ -4,19 +4,6 @@ on:
   pull_request:
     branches:
       - main
-    paths:
-      - screens/CloudThoughtsScreen.tsx
-      - app/(teen)/cloud.tsx
-      - src/utils/api.ts
-      - utils/api.ts
-      - test/cloud-thoughts-recovery-contract.test.mjs
-      - test/canonical-comfort-cloud-routes.test.mjs
-      - test/settings-companion-canon.test.mjs
-      - e2e/cloud-thoughts-boundary.spec.ts
-      - playwright.config.ts
-      - package.json
-      - package-lock.json
-      - .github/workflows/cloud-thoughts-gate.yml
   workflow_dispatch:
 
 permissions:
