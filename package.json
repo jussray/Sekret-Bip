@@ -102,7 +102,7 @@
     "expo-linear-gradient": "~57.0.2",
     "expo-linking": "~57.0.14",
     "expo-notifications": "~57.0.26",
-    "expo-router": "~58.0.35",
+    "expo-router": "~57.0.32",
     "expo-secure-store": "~57.0.4",
     "expo-speech": "~57.0.3",
     "expo-splash-screen": "~57.0.12",
