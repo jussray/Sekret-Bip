@@ -31,3 +31,13 @@ test('package-lock root identity stays aligned with package.json', () => {
   assert.equal(lockRoot.name, packageJson.name);
   assert.equal(lockRoot.version, packageJson.version);
 });
+
+test('Expo Router stays on the installed Expo SDK release train', () => {
+  const expo = packageLock.packages['node_modules/expo']?.version;
+  const router = packageLock.packages['node_modules/expo-router']?.version;
+  assert.match(expo ?? '', /^\d+\./);
+  assert.match(router ?? '', /^\d+\./);
+  // Expo Router 58 imports platform APIs not supplied by Expo SDK 57.
+  assert.equal(router.split('.')[0], expo.split('.')[0],
+    'Use npx expo install expo-router to match the installed Expo SDK');
+});
