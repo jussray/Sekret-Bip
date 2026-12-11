@@ -337,3 +337,27 @@ test('release probe redacts URL userinfo, queries and fragments on success and f
   assert.equal(failure.finalUrl, null);
   assert.equal(failure.classification, 'fetch-error');
 });
+
+test('malformed frontend URL preserves independent backend observation', async () => {
+  const expectedSha = 'a'.repeat(40);
+  const calls = [];
+  const evidence = await collectProductionReleaseEndpointEvidence({
+    frontendReleaseUrl: 'not-a-url',
+    backendHealthUrl: 'https://example.invalid/health',
+    expectedSha,
+    accessAuth: {configured: false, headers: {}},
+    fetchImpl: async (url) => {
+      calls.push(new URL(url).hostname);
+      return {
+        ok: true, status: 200, url: String(url), redirected: false,
+        headers: {get: () => 'application/json'},
+        json: async () => ({ok: true, releaseSha: expectedSha}),
+      };
+    },
+  });
+  assert.deepEqual(calls, ['example.invalid']);
+  assert.equal(evidence.frontend.classification, 'fetch-error');
+  assert.equal(evidence.frontend.requestedUrl, null);
+  assert.equal(evidence.backend.releaseSha, expectedSha);
+  assert.equal(evidence.backend.healthOk, true);
+});

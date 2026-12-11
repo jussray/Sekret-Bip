@@ -82,11 +82,11 @@ export function classifyEndpointProbe(evidence) {
 }
 
 export async function probeJsonEndpoint(rawUrl, {fetchImpl = fetch, accessAuth} = {}) {
-  const requestedUrl = new URL(rawUrl);
-  requestedUrl.searchParams.set('probe', `${Date.now()}-${Math.random().toString(16).slice(2)}`);
   const resolvedAccessAuth = accessAuth ?? resolveCloudflareAccessServiceAuth();
 
   try {
+    const requestedUrl = new URL(rawUrl);
+    requestedUrl.searchParams.set('probe', `${Date.now()}-${Math.random().toString(16).slice(2)}`);
     const response = await fetchImpl(requestedUrl, {
       headers: {
         Accept: 'application/json',
