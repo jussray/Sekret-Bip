@@ -54,3 +54,15 @@ test('a malformed or missing provider result never becomes accepted', async () =
   now += 60_000;
   assert.equal(await gate.request('teen@example.invalid', async () => ({})), 'failed');
 });
+
+test('signup resend only marks an accepted provider response and offers retry after failures', () => {
+  const signup = readFileSync(new URL('../app/(auth)/signup.tsx', import.meta.url), 'utf8');
+  const handler = signup.split('async function handleResendConfirmation()')[1]
+    .split('function showUnconfirmedSignupOutcome()')[0];
+  assert.match(handler, /resend\.request\(email/);
+  const accepted = handler.indexOf("if (result === 'accepted')");
+  assert.ok(accepted >= 0 && handler.indexOf('setResendAccepted(true)') > accepted);
+  assert.match(handler, /setResendWait\(resend\.remainingMs\(\)\)/);
+  assert.match(signup, /disabled=\{resendAccepted \|\| resendLoading \|\| resendWait > 0\}/);
+  assert.doesNotMatch(handler, /signUp\(|setSession\(|router\./);
+});
