@@ -38,3 +38,18 @@ test('mutation-capable Cloudflare MCPs activate Bip guardrail skills', () => {
     assert.match(routing.servers[name]?.boundary ?? '', /explicit founder approval/i);
   }
 });
+
+test('Resend is opt-in and requires privacy-safe onboarding skills', () => {
+  const server = readJson('opencode.json').mcp.resend;
+  assert.deepEqual(server, { type: 'remote', url: 'https://mcp.resend.com/mcp', enabled: false });
+  const route = routing.servers.resend;
+  for (const skill of ['bip-repo-truth', 'bip-auth-onboarding', 'bip-privacy-redteam', 'bip-supabase-guardian', 'bip-release-gate']) {
+    assert.ok(route?.skills.includes(skill), `Resend must load ${skill}`);
+  }
+  assert.match(route?.boundary ?? '', /redacted metadata only/);
+  assert.match(route?.boundary ?? '', /Never request raw provider logs/);
+  const docs = readFileSync('docs/RESEND_MCP.md', 'utf8');
+  assert.match(docs, /Never request raw provider logs/);
+  assert.match(docs, /do not invoke that tool/);
+  assert.doesNotMatch(docs, /verification and request logs/);
+});
