@@ -23,7 +23,8 @@ globalThis.fetch = async (input, options = {}) => {
   if (process.env.MOCK_PUBLIC_TABLE_MISSING === 'true') {
     return new Response(JSON.stringify({ code: 'PGRST205', message: "Could not find the table 'public.account_deletion_requests'" }), { status: 404 });
   }
-  return new Response('[]', { status: 200, headers: { 'content-type': 'application/json' } });
+  const rows = process.env.MOCK_PENDING_REQUEST === 'true' ? [{ id: 'fixture-pending-request' }] : [];
+  return new Response(JSON.stringify(rows), { status: 200, headers: { 'content-type': 'application/json' } });
 };
 `;
 
@@ -57,4 +58,11 @@ test('account-deletion sweep fails closed when the public table is genuinely mis
   assert.equal(result.status, 1);
   assert.match(result.stderr, /SAUCE_GUARD_DELETE_SCHEMA_UNAVAILABLE/);
   assert.doesNotMatch(result.stdout, /SAUCE_GUARD_DELETE_QUEUE_READ_OK/);
+});
+
+test('read-only public-schema proof never processes a pending request', () => {
+  const result = runMockSweep({ MOCK_PENDING_REQUEST: 'true' });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /SAUCE_GUARD_DELETE_QUEUE_READ_OK/);
+  assert.doesNotMatch(result.stdout, /SAUCE_GUARD_DELETE_REQUEST_PROCESSED/);
 });
