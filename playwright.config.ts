@@ -1,27 +1,52 @@
-import fs from 'node:fs';
+import path from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
+import { resolvePlaywrightExecutablePath } from './scripts/playwright-executable.mjs';
 
 const PORT = 4173;
-const BASE_URL = `http://localhost:${PORT}`;
-
-// Some sandboxed environments pre-install Chromium at a fixed path instead of
-// the revision this pinned @playwright/test version would normally download.
-// Only use it there; everywhere else, let Playwright manage its own browser.
-const sandboxChromium = '/opt/pw-browsers/chromium';
-const executablePath =
-  process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE ||
-  (fs.existsSync(sandboxChromium) ? sandboxChromium : undefined);
+const BASE_URL = `http://127.0.0.1:${PORT}`;
+const executablePath = resolvePlaywrightExecutablePath();
+const artifactDir = process.env.PLAYWRIGHT_ARTIFACT_DIR
+  ? path.resolve(process.env.PLAYWRIGHT_ARTIFACT_DIR)
+  : null;
+const controlRoomSkipReporter = path.resolve('./scripts/control-room-playwright-skip-reporter.mjs');
 
 export default defineConfig({
   testDir: './e2e',
+  // Room production specs run in playwright.room.config.ts, not the default suite.
+  testIgnore: [
+    '**/rooms/**',
+    '**/production-smoke.spec.ts',
+    '**/production-password-recovery.spec.ts',
+    '**/production-auth-reachability.spec.ts',
+    '**/production-audience-journeys.spec.ts',
+    '**/production-public-front-door.spec.ts',
+    '**/production-signup-transport.spec.ts',
+    // Separate opted-in live-proof lanes must not silently skip in local smoke.
+    '**/live-onboarding-email.spec.ts',
+    '**/live-family-authority.spec.ts',
+    '**/controlled-account-cloud-comfort.spec.ts',
+    '**/controlled-account-session-continuity.spec.ts',
+  ],
   fullyParallel: true,
-  forbidOnly: !!process.env.CI,
+  forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 2 : 0,
   workers: process.env.CI ? 1 : undefined,
-  reporter: 'html',
+  reporter: artifactDir
+    ? [
+        ['line'],
+        ['json', { outputFile: path.join(artifactDir, 'results.json') }],
+        ['html', { open: 'never', outputFolder: path.join(artifactDir, 'html') }],
+        [controlRoomSkipReporter],
+      ]
+    : process.env.CI
+      ? [['line'], ['html', { open: 'never' }], [controlRoomSkipReporter]]
+      : [['html'], [controlRoomSkipReporter]],
+  outputDir: artifactDir ? path.join(artifactDir, 'test-results') : undefined,
   use: {
     baseURL: BASE_URL,
-    trace: 'on-first-retry',
+    trace: 'retain-on-failure',
+    screenshot: 'only-on-failure',
+    video: 'retain-on-failure',
   },
   projects: [
     {
@@ -36,11 +61,7 @@ export default defineConfig({
     command: `npx expo start --web --port ${PORT}`,
     url: BASE_URL,
     reuseExistingServer: !process.env.CI,
-    timeout: 180 * 1000,
-    // Force the unauthenticated splash -> onboarding path the smoke test
-    // exercises. If Supabase env vars are set (e.g. from a dev .env or CI
-    // secrets), app/index.tsx checks for a session and redirects to
-    // /(auth)/login before the splash ever renders.
+    timeout: 180_000,
     env: {
       EXPO_PUBLIC_SUPABASE_URL: '',
       EXPO_PUBLIC_SUPABASE_ANON_KEY: '',

@@ -1,15 +1,20 @@
 #!/usr/bin/env node
-// Ensures a Chromium build Playwright can launch exists before `playwright
-// test` runs. Skips the (network) install when a sandbox environment
-// already has one preinstalled — see playwright.config.ts for the matching
-// executablePath logic.
-import fs from 'node:fs';
-import { execSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
+import { resolvePlaywrightExecutablePath } from './playwright-executable.mjs';
 
-const sandboxChromium = '/opt/pw-browsers/chromium';
+const require = createRequire(import.meta.url);
 
-if (process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || fs.existsSync(sandboxChromium)) {
-  process.exit(0);
+export function ensurePlaywrightBrowser({
+  resolveBrowser = resolvePlaywrightExecutablePath,
+  findCli = () => require.resolve('@playwright/test/cli'),
+  execute = execFileSync,
+} = {}) {
+  if (resolveBrowser()) return;
+  execute(process.execPath, [findCli(), 'install', 'chromium', '--no-shell'], { stdio: 'inherit' });
 }
 
-execSync('npx playwright install chromium', { stdio: 'inherit' });
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  ensurePlaywrightBrowser();
+}
