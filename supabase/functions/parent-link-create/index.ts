@@ -160,9 +160,15 @@ Deno.serve(async (req: Request) => {
       return json({ error: "invalid_invite_code_response" }, 502);
     }
 
-    const email = parentEmail
-      ? await sendInviteEmail(parentEmail, code, invite.expires_at)
-      : { status: "not_requested", error_code: null };
+    let email = { status: "not_requested", error_code: null as string | null };
+    if (parentEmail) {
+      try {
+        email = await sendInviteEmail(parentEmail, code, invite.expires_at);
+      } catch {
+        console.error("PARENT_LINK_INVITE_EMAIL_TRANSPORT_FAILED");
+        email = { status: "failed", error_code: "provider_transport_failed" };
+      }
+    }
 
     return json({
       ok: true,
