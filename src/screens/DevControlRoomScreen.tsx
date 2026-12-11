@@ -132,7 +132,7 @@ const styles = StyleSheet.create({
   },
   button: { paddingHorizontal: 10, paddingVertical: 7, borderRadius: 999 },
   active: { backgroundColor: '#6d28d9' },
-  label: { color: '#8f899e', fontWeight: '800', fontSize: 11 },
+  label: { color: '#8f899e', fontWeight: '800', fontSize: 10 },
   activeLabel: { color: '#fff' },
   content: { flex: 1 },
 });
