@@ -125,13 +125,14 @@ function validatePlaywright(relativePath, server) {
 
 function validateBrightData(relativePath, server) {
   assert(server?.command === 'npx', `${relativePath}:bright-data command must be npx`);
-  assert(Array.isArray(server?.args), `${relativePath}:bright-data args are missing`);
-  assert(server.args.includes('-y'), `${relativePath}:bright-data must use non-interactive npx`);
-  assert(server.args.includes(brightDataPackage), `${relativePath}:bright-data must use ${brightDataPackage}`);
+  validateExactSet(`${relativePath}:bright-data`, server, ['command', 'args', 'env']);
+  assert(
+    Array.isArray(server.args) && server.args.length === 2 && server.args[0] === '-y' && server.args[1] === brightDataPackage,
+    `${relativePath}:bright-data must use exactly -y ${brightDataPackage}, without extra arguments`,
+  );
   assert(server?.env?.API_TOKEN === '<YOUR_BRIGHT_DATA_API_TOKEN>', `${relativePath}:bright-data token placeholder drifted`);
   assert(server?.env?.GROUPS === 'code', `${relativePath}:bright-data must remain restricted to GROUPS=code`);
-  assert(!('PRO_MODE' in (server?.env ?? {})), `${relativePath}:bright-data Pro Mode is forbidden`);
-  assert(!('TOOLS' in (server?.env ?? {})), `${relativePath}:bright-data explicit tools are forbidden`);
+  validateExactSet(`${relativePath}:bright-data env`, server.env, ['API_TOKEN', 'GROUPS']);
 }
 
 function validateIdeCloudflare(relativePath, servers) {

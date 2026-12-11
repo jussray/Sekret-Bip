@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
 
 const readJson = (path) => JSON.parse(readFileSync(path, 'utf8'));
@@ -52,4 +55,41 @@ test('Resend is opt-in and requires privacy-safe onboarding skills', () => {
   assert.match(docs, /Never request raw provider logs/);
   assert.match(docs, /do not invoke that tool/);
   assert.doesNotMatch(docs, /verification and request logs/);
+});
+
+test('Bright Data example rejects extra launch arguments and environment keys', (t) => {
+  const fixture = mkdtempSync(join(tmpdir(), 'bip-mcp-config-'));
+  t.after(() => rmSync(fixture, { recursive: true, force: true }));
+  const files = ['.mcp.json', '.vscode/mcp.json', '.cursor/mcp.json', 'config/mcp-skill-routing.json', 'opencode.json'];
+  const skillNames = new Set([...routing.alwaysLoad, ...Object.values(routing.servers).flatMap((entry) => entry.skills)]);
+  for (const name of skillNames) files.push(`.agents/skills/${name}/SKILL.md`);
+  for (const file of files) {
+    const target = join(fixture, file);
+    mkdirSync(dirname(target), { recursive: true });
+    cpSync(file, target);
+  }
+  const example = readJson('.mcp.example.json');
+  const target = join(fixture, '.mcp.example.json');
+  const run = () => spawnSync(process.execPath, [resolve('scripts/verify-mcp-config.mjs')], {
+    cwd: fixture,
+    encoding: 'utf8',
+  });
+
+  writeFileSync(target, JSON.stringify(example));
+  const baseline = run();
+  assert.equal(baseline.status, 0, baseline.stderr);
+
+  const args = structuredClone(example);
+  args.mcpServers['bright-data'].args.push('--unexpected');
+  writeFileSync(target, JSON.stringify(args));
+  const badArgs = run();
+  assert.notEqual(badArgs.status, 0);
+  assert.match(badArgs.stderr, /without extra arguments/);
+
+  const env = structuredClone(example);
+  env.mcpServers['bright-data'].env.UNEXPECTED = 'fixture-only';
+  writeFileSync(target, JSON.stringify(env));
+  const badEnv = run();
+  assert.notEqual(badEnv.status, 0);
+  assert.match(badEnv.stderr, /bright-data env must contain exactly/);
 });
