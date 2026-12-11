@@ -5,7 +5,7 @@
 // ─ Clean thin-border inputs, solid CTA, OR divider, Sign up switch
 // ─ All Supabase auth logic, shake animation, and error handling preserved.
 
-import React, { useState, useRef } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import {
   View,
   Text,
@@ -18,11 +18,18 @@ import {
   Animated,
   Pressable,
 } from 'react-native';
+import * as Linking from 'expo-linking';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useVerificationContext } from '@/context/VerificationContext';
 import type { AccountSide } from '@/features/identity/accountProfile';
+import {
+  buildEmailConfirmationRedirectUrl,
+  clearEmailConfirmationUrl,
+  parseEmailConfirmationUrl,
+} from '@/features/auth/emailConfirmation';
 import { fetchPostAuthBootstrap } from '@/services/auth/postAuthBootstrap';
 import { getSupabase } from '@/utils/supabase';
+import { createConfirmationResend } from '@/features/auth/confirmationResend.mjs';
 
 function authErrorMessage(error: unknown): string {
   if (error instanceof Error) return error.message;
@@ -60,13 +67,17 @@ function normalizeSide(value: string | undefined): AccountSide | undefined {
   return value === 'parent' || value === 'teen' ? value : undefined;
 }
 
-function authRoute(path: '/(auth)/signup' | '/(auth)/login', side?: AccountSide): string {
+function authRoute(
+  path: '/(auth)/signup' | '/(auth)/login' | '/(auth)/forgot-password',
+  side?: AccountSide,
+): string {
   return side ? `${path}?side=${side}` : path;
 }
 
 export default function LoginScreen() {
-  const params = useLocalSearchParams<{ passwordReset?: string; side?: string }>();
+  const params = useLocalSearchParams<{ passwordReset?: string; emailConfirmed?: string; side?: string }>();
   const passwordReset = params.passwordReset === '1';
+  const emailConfirmed = params.emailConfirmed === '1';
   const preferredSide = normalizeSide(params.side);
   const { refreshVerification } = useVerificationContext();
 
@@ -75,8 +86,20 @@ export default function LoginScreen() {
   const [error, setError]         = useState('');
   const [loading, setLoading]     = useState(false);
   const [pwVisible, setPwVisible] = useState(false);
+  const [resendBusy, setResendBusy] = useState(false);
+  const [resendFeedback, setResendFeedback] = useState('');
+  const [resendWait, setResendWait] = useState(0);
+  const resend = useRef(createConfirmationResend()).current;
+  const resendBusyRef = useRef(false);
+
+  useEffect(() => {
+    if (resendWait <= 0) return;
+    const timer = setTimeout(() => setResendWait(resend.remainingMs()), Math.min(resendWait, 1000));
+    return () => clearTimeout(timer);
+  }, [resendWait, resend]);
 
   const shakeAnim = useRef(new Animated.Value(0)).current;
+  const confirmationHandled = useRef(false);
 
   function shakeCard() {
     Animated.sequence([
@@ -88,8 +111,107 @@ export default function LoginScreen() {
     ]).start();
   }
 
+  useEffect(() => {
+    if (!emailConfirmed || confirmationHandled.current) return;
+    confirmationHandled.current = true;
+
+    const sb = getSupabase();
+    if (!sb) return;
+    const supabase = sb;
+
+    let active = true;
+    let routed = false;
+
+    async function restoreConfirmedSession(url: string | null) {
+      if (!active || routed) return;
+
+      try {
+        if (Platform.OS !== 'web') {
+          const parsed = parseEmailConfirmationUrl(url);
+          if (parsed.kind === 'error') {
+            setError(parsed.message);
+            return;
+          }
+
+          if (parsed.kind === 'tokens') {
+            const { error: sessionError } = await supabase.auth.setSession({
+              access_token: parsed.accessToken,
+              refresh_token: parsed.refreshToken,
+            });
+            if (sessionError) {
+              setError('We could not finish confirming your email. You can sign in manually or request a new confirmation link.');
+              return;
+            }
+          }
+        }
+
+        const {
+          data: { session },
+        } = await supabase.auth.getSession();
+        if (!active || !session?.user || session.user.is_anonymous) return;
+
+        const bootstrap = await fetchPostAuthBootstrap(preferredSide);
+        await refreshVerification();
+        if (!active || routed) return;
+
+        routed = true;
+        clearEmailConfirmationUrl();
+        router.replace(bootstrap.nextRoute as never);
+      } catch {
+        if (active) {
+          setError('We could not finish confirming your email. You can sign in manually or request a new confirmation link.');
+        }
+      }
+    }
+
+    const linkSubscription = Linking.addEventListener('url', ({ url }) => {
+      void restoreConfirmedSession(url);
+    });
+
+    void (async () => {
+      const initialUrl = Platform.OS === 'web' && typeof window !== 'undefined'
+        ? window.location.href
+        : await Linking.getInitialURL();
+      await restoreConfirmedSession(initialUrl);
+    })();
+
+    return () => {
+      active = false;
+      linkSubscription.remove();
+    };
+  }, [emailConfirmed, preferredSide, refreshVerification]);
+
+  async function handleResendConfirmation() {
+    if (loading || resendBusyRef.current) return;
+    const sb = getSupabase();
+    if (!sb) {
+      setResendFeedback('We could not request another link right now. Please try again later.');
+      return;
+    }
+    resendBusyRef.current = true;
+    setResendBusy(true);
+    setResendFeedback('');
+    try {
+      const result = await resend.request(email, (recipient) => sb.auth.resend({
+        type: 'signup',
+        email: recipient,
+        options: { emailRedirectTo: buildEmailConfirmationRedirectUrl(preferredSide) },
+      }));
+      if (result === 'invalid') setResendFeedback('Enter a valid email address first.');
+      else if (result === 'throttled') setResendFeedback('Please wait before requesting another confirmation link.');
+      else if (result === 'accepted') setResendFeedback('Request accepted. If your account still needs confirmation, a link may arrive. Check spam too.');
+      else setResendFeedback('We could not request another link right now. Please try again later.');
+    } finally {
+      setResendWait(resend.remainingMs());
+      resendBusyRef.current = false;
+      setResendBusy(false);
+    }
+  }
+
   async function handleSignIn() {
+    if (resendBusyRef.current) return;
     setError('');
+    setResendFeedback('');
     const e = email.trim();
     const p = password;
     if (!e || !p) {
@@ -131,15 +253,13 @@ export default function LoginScreen() {
     >
       <Animated.View style={[s.card, { transform: [{ translateX: shakeAnim }] }]}>
 
-        {/* ── Wordmark logo — no icon box, no glow ── */}
         <View style={s.logoArea}>
           <Text style={s.wordmark}>Se'kret Bip</Text>
           <Text style={s.heart}>♡</Text>
         </View>
 
-        <Text style={s.tagline}>sign in to continue</Text>
+        <Text style={s.tagline}>{preferredSide === 'parent' ? 'Welcome back to Parent Space.' : 'Your space is waiting.'}</Text>
 
-        {/* Password-reset success banner */}
         {passwordReset ? (
           <View style={s.successBanner}>
             <Text style={s.successBannerText}>
@@ -148,11 +268,10 @@ export default function LoginScreen() {
           </View>
         ) : null}
 
-        {/* Email */}
         <View style={[s.inputWrap, error && !email ? s.inputError : null]}>
           <TextInput
             style={s.input}
-            placeholder="Phone number, username or email"
+            placeholder="Email address"
             placeholderTextColor={MUTED}
             autoCapitalize="none"
             autoComplete="email"
@@ -160,13 +279,12 @@ export default function LoginScreen() {
             keyboardType="email-address"
             textContentType="emailAddress"
             value={email}
-            editable={!loading}
-            onChangeText={t => { setEmail(t); setError(''); }}
+            editable={!loading && !resendBusy}
+            onChangeText={t => { setEmail(t); setError(''); setResendFeedback(''); }}
             accessibilityLabel="Email"
           />
         </View>
 
-        {/* Password */}
         <View style={[s.inputWrap, { marginBottom: 6 }]}>
           <TextInput
             style={[s.input, { paddingRight: 52 }]}
@@ -191,14 +309,26 @@ export default function LoginScreen() {
           </Pressable>
         </View>
 
-        {/* Inline error */}
         {error ? (
           <Text style={s.errorText} accessibilityRole="alert">{error}</Text>
         ) : null}
 
-        {/* Forgot password */}
         <TouchableOpacity
-          onPress={() => router.push('/(auth)/forgot-password')}
+          onPress={handleResendConfirmation}
+          disabled={loading || resendBusy || resendWait > 0}
+          accessibilityRole="button"
+          accessibilityLabel="Resend confirmation email"
+          accessibilityState={{ disabled: loading || resendBusy || resendWait > 0, busy: resendBusy }}
+          style={s.resendRow}
+        >
+          <Text style={s.forgotText}>
+            {resendBusy ? 'Requesting link…' : resendWait > 0 ? `Resend available in ${Math.ceil(resendWait / 1000)}s` : 'Resend confirmation email'}
+          </Text>
+        </TouchableOpacity>
+        {resendFeedback ? <Text style={s.resendFeedback} accessibilityRole="alert">{resendFeedback}</Text> : null}
+
+        <TouchableOpacity
+          onPress={() => router.push(authRoute('/(auth)/forgot-password', preferredSide) as never)}
           style={s.forgotRow}
           accessibilityRole="link"
           accessibilityLabel="Forgot password"
@@ -206,11 +336,10 @@ export default function LoginScreen() {
           <Text style={s.forgotText}>Forgot password?</Text>
         </TouchableOpacity>
 
-        {/* Primary CTA — solid fill, no glow shadow */}
         <TouchableOpacity
           style={[s.btn, (loading || !email || !password) && s.btnDim]}
           onPress={handleSignIn}
-          disabled={loading}
+          disabled={loading || resendBusy}
           activeOpacity={0.82}
           accessibilityRole="button"
           accessibilityLabel="Log in"
@@ -221,14 +350,12 @@ export default function LoginScreen() {
           }
         </TouchableOpacity>
 
-        {/* OR divider */}
         <View style={s.dividerRow}>
           <View style={s.dividerLine} />
           <Text style={s.dividerText}>OR</Text>
           <View style={s.dividerLine} />
         </View>
 
-        {/* Switch to signup */}
         <View style={s.switchRow}>
           <Text style={s.switchLabel}>Don't have an account?</Text>
           <TouchableOpacity
@@ -244,11 +371,10 @@ export default function LoginScreen() {
   );
 }
 
-// ─── Design tokens ────────────────────────────────────────────────────────
 const PURPLE     = '#7c3aed';
 const PURPLE_DIM = '#4c1d95';
 const BG         = '#0a0a0a';
-const BORDER     = '#2a2a35';   // slightly lighter than old — clean, not muddy
+const BORDER     = '#2a2a35';
 const TEXT       = '#f3f3f5';
 const MUTED      = '#666';
 
@@ -258,9 +384,7 @@ const s = StyleSheet.create({
     backgroundColor: BG,
     alignItems: 'center',
     justifyContent: 'center',
-    // No decorative blobs — background is clean, flat dark.
   },
-
   card: {
     width: '100%',
     maxWidth: 380,
@@ -269,8 +393,6 @@ const s = StyleSheet.create({
     paddingBottom: 32,
     alignItems: 'center',
   },
-
-  // ── Wordmark-only logo area — Instagram puts its logotype here, no box ──
   logoArea: {
     alignItems: 'center',
     marginBottom: 28,
@@ -287,14 +409,12 @@ const s = StyleSheet.create({
     fontSize: 18,
     marginTop: 2,
   },
-
   tagline: {
     color: MUTED,
     fontSize: 13,
     marginBottom: 28,
     letterSpacing: 0.2,
   },
-
   successBanner: {
     width: '100%',
     backgroundColor: '#12101a',
@@ -311,8 +431,6 @@ const s = StyleSheet.create({
     textAlign: 'center',
     lineHeight: 18,
   },
-
-  // ── Inputs: thin border, transparent background, Instagram-clean ──────
   inputWrap: {
     width: '100%',
     flexDirection: 'row',
@@ -334,7 +452,6 @@ const s = StyleSheet.create({
   },
   eyeBtn: { paddingHorizontal: 14, paddingVertical: 14 },
   eyeText: { fontSize: 16 },
-
   errorText: {
     color: '#f87171',
     fontSize: 12,
@@ -342,11 +459,10 @@ const s = StyleSheet.create({
     marginBottom: 6,
     marginLeft: 2,
   },
-
+  resendRow: { alignSelf: 'flex-start', paddingVertical: 10 },
+  resendFeedback: { color: '#c4b5fd', fontSize: 12, alignSelf: 'flex-start', marginBottom: 8 },
   forgotRow: { alignSelf: 'flex-end', marginBottom: 20 },
   forgotText: { color: '#a78bfa', fontSize: 13, fontWeight: '600' },
-
-  // ── CTA button: solid fill, no glow shadow ─────────────────────────────
   btn: {
     width: '100%',
     backgroundColor: PURPLE,
@@ -354,12 +470,9 @@ const s = StyleSheet.create({
     paddingVertical: 15,
     alignItems: 'center',
     marginBottom: 20,
-    // No shadowColor / shadowOpacity — solid, not glowing.
   },
   btnDim: { backgroundColor: PURPLE_DIM },
   btnText: { color: '#fff', fontWeight: '700', fontSize: 15, letterSpacing: 0.2 },
-
-  // ── OR divider ─────────────────────────────────────────────────────────
   dividerRow: {
     width: '100%',
     flexDirection: 'row',
@@ -374,8 +487,6 @@ const s = StyleSheet.create({
     marginHorizontal: 12,
     letterSpacing: 1.2,
   },
-
-  // ── Switch to signup ──────────────────────────────────────────────────
   switchRow: { flexDirection: 'row', alignItems: 'center' },
   switchLabel: { color: MUTED, fontSize: 14 },
   switchCta: { color: '#a78bfa', fontSize: 14, fontWeight: '700' },

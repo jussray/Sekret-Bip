@@ -2,6 +2,8 @@ const DESTINATION_EMAIL = 'sekretbip@gmail.com';
 
 const BIP_INBOXES: Record<string, string> = {
   hello: 'general',
+  founder: 'founder',
+  partnerships: 'partnerships',
   support: 'support',
   parents: 'parent-support',
   safety: 'safety',
@@ -31,7 +33,6 @@ export default {
     }
 
     const sender = message.from.toLowerCase().trim();
-    const subject = message.headers.get('subject') || '(no subject)';
     const forwardingHeaders = new Headers();
 
     forwardingHeaders.set('X-Bip-Category', category);
@@ -47,16 +48,7 @@ export default {
       forwardingHeaders.set('X-Bip-Priority', 'normal');
     }
 
-    console.log(
-      JSON.stringify({
-        event: 'bip_email_received',
-        category,
-        from: sender,
-        to: originalRecipient,
-        subject,
-        size: message.rawSize,
-      }),
-    );
+    console.log('BIP_EMAIL_RECEIVED');
 
     await message.forward(DESTINATION_EMAIL, forwardingHeaders);
   },
