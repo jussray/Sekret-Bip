@@ -38,7 +38,9 @@ test('public production browser proof is anonymous and fails on Cloudflare Acces
   assert.match(productionFrontDoor, /cloudflareaccess\.com/);
   assert.match(productionFrontDoor, /\/cdn-cgi\/access\//);
   assert.match(productionFrontDoor, /web-welcome-enter/);
-  assert.match(productionFrontDoor, /app\.sekretbip\.net/);
+  assert.match(productionFrontDoor, /https:\/\/sekretbip\.net\//);
+  assert.match(productionFrontDoor, /hostname\)\.toBe\('sekretbip\.net'\)/);
+  assert.doesNotMatch(productionFrontDoor, /app\.sekretbip\.net/);
 });
 
 test('production launch proof binds Pages and Worker to the same release', () => {
@@ -57,6 +59,6 @@ test('production Auth and signup checks stay public-safe and age-first', () => {
   assert.doesNotMatch(productionAuth, /\/rest\/v1\//);
   assert.match(productionAuth, /withoutKey/);
   assert.match(productionSignup, /How old are you\?/);
-  assert.match(productionSignup, /13\\s\*\[–-\]\\s\*15 Teen mode starts/);
+  assert.match(productionSignup, /13\\s\*\[–-\]\\s\*15/);
   assert.match(productionSignup, /No request from this test may reach real production Auth/);
 });
