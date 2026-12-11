@@ -7,6 +7,7 @@ import {
   indexLocalMigrations,
   analyzeMigrationVersions,
   auditFromFiles,
+  extractRemoteVersions,
 } from '../scripts/audit-supabase-migration-versions.mjs';
 
 const collision = [
@@ -97,4 +98,19 @@ test('reads aggregate management history exports and rejects inconsistent eviden
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+const providerRows = [{ version: '0001' }];
+const providerAggregate = { live_max_version: '0001', migration_history: providerRows };
+for (const [name, payload] of Object.entries({
+  'explicit provider failure': { success: false, result: [providerAggregate] },
+  'nonboolean success': { success: 'true', result: providerRows },
+  'provider errors': { success: true, data: providerRows, errors: [{ message: 'synthetic private detail' }] },
+  'malformed error list': { rows: providerRows, errors: {} },
+  'single provider error': { migrations: providerRows, error: { message: 'synthetic private detail' } },
+})) test(`rejects ${name}`, () => assert.throws(() => extractRemoteVersions(payload), /^Error: Remote history export reported failure or malformed status\.$/));
+
+test('accepts successful envelope and legacy array', () => {
+  assert.deepEqual(extractRemoteVersions({ success: true, errors: [], error: null, result: [providerAggregate] }), providerRows);
+  assert.deepEqual(extractRemoteVersions(providerRows), providerRows);
 });

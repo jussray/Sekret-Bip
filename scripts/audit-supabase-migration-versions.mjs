@@ -92,6 +92,11 @@ function parseArgs(args) {
 
 // Accept the read-only production schema verifier's aggregate SQL export without dropping legacy versions.
 export function extractRemoteVersions(parsed) {
+  if (parsed && !Array.isArray(parsed) && typeof parsed === 'object' && (
+    (Object.hasOwn(parsed, 'success') && parsed.success !== true) ||
+    (Object.hasOwn(parsed, 'errors') && (!Array.isArray(parsed.errors) || parsed.errors.length !== 0)) ||
+    (Object.hasOwn(parsed, 'error') && parsed.error !== null)
+  )) throw new Error('Remote history export reported failure or malformed status.');
   const keys = ['migrations', 'result', 'data', 'rows'];
   const present = parsed && !Array.isArray(parsed) && typeof parsed === 'object'
     ? keys.filter(key => Object.hasOwn(parsed, key)) : [];
