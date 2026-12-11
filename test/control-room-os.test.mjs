@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import test from 'node:test';
 
 const config = fs.readFileSync('src/config/controlRoomOs.ts', 'utf8');
@@ -61,6 +64,28 @@ test('verification registry stays owned by Control Room config, not agent-local 
   assert.match(placement, /\.agents\/verification-registry\.json/);
 });
 
+
+test('local verification rejects duplicate check IDs before execution or reporting', (t) => {
+  const fixture = fs.mkdtempSync(path.join(os.tmpdir(), 'bip-verification-registry-'));
+  t.after(() => fs.rmSync(fixture, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(fixture, 'scripts'));
+  fs.mkdirSync(path.join(fixture, 'src', 'config'), { recursive: true });
+  const script = path.join(fixture, 'scripts', 'control-room-local.js');
+  fs.writeFileSync(script, localRunner);
+  const check = { id: 'shared-proof', label: 'Fixture', command: process.execPath, args: ['-e', ''], area: 'fixture' };
+  const registryPath = path.join(fixture, 'src', 'config', 'controlRoomVerificationRegistry.json');
+  fs.writeFileSync(registryPath, JSON.stringify({ checks: [check, { ...check, label: 'Duplicate' }] }));
+  const rejected = spawnSync(process.execPath, [script], { encoding: 'utf8' });
+  assert.equal(rejected.status, 1);
+  assert.match(rejected.stderr, /duplicate ID: shared-proof/);
+  assert.equal(rejected.stdout, '');
+  assert.equal(fs.existsSync(path.join(fixture, 'reports')), false);
+
+  fs.writeFileSync(registryPath, JSON.stringify({ checks: [check, { ...check, id: 'independent-proof' }] }));
+  const accepted = spawnSync(process.execPath, [script], { encoding: 'utf8' });
+  assert.equal(accepted.status, 0, accepted.stderr);
+  assert.equal(fs.existsSync(path.join(fixture, 'reports', 'control-room', 'latest.json')), true);
+});
 
 test('Control Room UI executes only authenticated loopback allowlisted missions', () => {
   assert.equal(packageJson.scripts['control-room:dev'], 'node scripts/control-room-dev.mjs');

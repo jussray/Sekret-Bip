@@ -224,7 +224,7 @@ Prefer the current working structure over imaginary clean-room architecture.
 
 ### 3. Decide
 
-Choose the smallest shipping-safe action.
+Choose the smallest shipping-safe action and assign one writer.
 
 Before coding, decide whether existing code can be wired instead of replaced, whether the fix can be one focused patch, whether preserved work needs a compatibility boundary, and whether the change requires a migration, environment variable, Worker binding, backend change, test, Playwright proof, device proof, or release-truth record.
 
@@ -286,6 +286,7 @@ Se'kret Bip is being shipped in phases, not reduced to a permanently smaller pro
 - Do not maintain duplicate active implementations indefinitely. Select one canonical path and preserve another only when it has clear future value or is an explicit rollback seam.
 - Mark deprecated or inactive code clearly.
 - Delete only when code is unsafe, irreparably broken, legally risky, secret-bearing, truly obsolete, or proven to have no future use.
+- Preserve disagreement and rejected alternatives in the handoff or decision record when they explain future risk.
 
 ## Ponytail rule
 

@@ -46,11 +46,11 @@ test('Attack 2000 observes independent production planes before long release con
 
   assert.doesNotMatch(backend, /steps\.cloudflare_release\.outcome/);
   assert.doesNotMatch(supabaseRuntime, /steps\.backend_health\.outcome/);
-  assert.match(chromium, /steps\.release_transport\.outcome == 'success'/);
+  assert.doesNotMatch(chromium, /steps\.release_transport\.outcome == 'success'/);
   assert.doesNotMatch(chromium, /steps\.supabase_health\.outcome/);
 
   assert.match(browserObservation, /steps\.chromium\.outcome == 'success'/);
-  assert.match(browserObservation, /steps\.release_transport\.outcome == 'success'/);
+  assert.doesNotMatch(browserObservation, /steps\.release_transport\.outcome == 'success'/);
   assert.doesNotMatch(
     browserObservation,
     /steps\.supabase_schema\.outcome|steps\.cloudflare_release\.outcome|steps\.backend_health\.outcome|steps\.supabase_health\.outcome/,

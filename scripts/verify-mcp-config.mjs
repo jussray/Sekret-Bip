@@ -33,6 +33,7 @@ const routingServerNames = [
   'cloudflare',
   'cloudflare-bindings',
   'product-design',
+  'resend',
 ].sort();
 
 const remoteUrls = {
@@ -124,13 +125,14 @@ function validatePlaywright(relativePath, server) {
 
 function validateBrightData(relativePath, server) {
   assert(server?.command === 'npx', `${relativePath}:bright-data command must be npx`);
-  assert(Array.isArray(server?.args), `${relativePath}:bright-data args are missing`);
-  assert(server.args.includes('-y'), `${relativePath}:bright-data must use non-interactive npx`);
-  assert(server.args.includes(brightDataPackage), `${relativePath}:bright-data must use ${brightDataPackage}`);
+  validateExactSet(`${relativePath}:bright-data`, server, ['command', 'args', 'env']);
+  assert(
+    Array.isArray(server.args) && server.args.length === 2 && server.args[0] === '-y' && server.args[1] === brightDataPackage,
+    `${relativePath}:bright-data must use exactly -y ${brightDataPackage}, without extra arguments`,
+  );
   assert(server?.env?.API_TOKEN === '<YOUR_BRIGHT_DATA_API_TOKEN>', `${relativePath}:bright-data token placeholder drifted`);
   assert(server?.env?.GROUPS === 'code', `${relativePath}:bright-data must remain restricted to GROUPS=code`);
-  assert(!('PRO_MODE' in (server?.env ?? {})), `${relativePath}:bright-data Pro Mode is forbidden`);
-  assert(!('TOOLS' in (server?.env ?? {})), `${relativePath}:bright-data explicit tools are forbidden`);
+  validateExactSet(`${relativePath}:bright-data env`, server.env, ['API_TOKEN', 'GROUPS']);
 }
 
 function validateIdeCloudflare(relativePath, servers) {
@@ -172,6 +174,7 @@ function validateRouting(config) {
     'cloudflare-observability': ['bip-worker-guardian', 'bip-privacy-redteam'],
     figma: ['bip-companion-style-engine', 'bip-sekret-identity'],
     'product-design': ['bip-product-design-gate', 'bip-privacy-redteam', 'bip-release-gate'],
+    resend: ['bip-repo-truth', 'bip-auth-onboarding', 'bip-privacy-redteam', 'bip-supabase-guardian', 'bip-release-gate'],
   };
 
   for (const [server, skills] of Object.entries(requiredMappings)) {
@@ -179,6 +182,16 @@ function validateRouting(config) {
       assert(config.servers[server].skills.includes(skill), `${server} must activate ${skill}`);
     }
   }
+}
+
+function validateResendOpenCode(config, routing) {
+  validateExactSet('opencode.json', config.mcp, ['resend']);
+  const server = config.mcp.resend;
+  assert(server?.type === 'remote', 'opencode.json:resend must use remote type');
+  assert(server?.url === 'https://mcp.resend.com/mcp', 'opencode.json:resend URL drifted');
+  assert(server?.enabled === false, 'opencode.json:resend must remain opt-in');
+  validateExactSet('opencode.json:resend', server, ['type', 'url', 'enabled']);
+  assert(routing.servers.resend.boundary.includes('redacted metadata only'), 'resend must require redacted metadata only');
 }
 
 function assertNoCommittedSecrets(relativePath, parsed) {
@@ -204,6 +217,7 @@ const exampleConfig = readJson('.mcp.example.json');
 const vscodeConfig = readJson('.vscode/mcp.json');
 const cursorConfig = readJson('.cursor/mcp.json');
 const routingConfig = readJson('config/mcp-skill-routing.json');
+const openCodeConfig = readJson('opencode.json');
 
 const projectServers = projectConfig.mcpServers;
 const exampleServers = exampleConfig.mcpServers;
@@ -220,6 +234,7 @@ validateBrightData('.mcp.example.json', exampleServers['bright-data']);
 validateIdeCloudflare('.vscode/mcp.json', vscodeConfig.servers);
 validateIdeCloudflare('.cursor/mcp.json', cursorConfig.mcpServers);
 validateRouting(routingConfig);
+validateResendOpenCode(openCodeConfig, routingConfig);
 
 assert(!projectServers['bright-data'], '.mcp.json must remain credential-free and omit bright-data');
 assert(!projectServers['cloudflare-api'], '.mcp.json must not enable broad Cloudflare API access');
@@ -232,6 +247,7 @@ for (const [relativePath, parsed] of [
   ['.vscode/mcp.json', vscodeConfig],
   ['.cursor/mcp.json', cursorConfig],
   ['config/mcp-skill-routing.json', routingConfig],
+  ['opencode.json', openCodeConfig],
 ]) {
   assertNoCommittedSecrets(relativePath, parsed);
 }
