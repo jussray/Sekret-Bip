@@ -12,6 +12,8 @@ on:
           - account-request-cancel
           - account-delete
           - parent-link-revoke
+          - parent-link-create
+          - runtime-contract-health
       confirm_project:
         description: Type tbsevonvegdnlyjgplmm to confirm the target project
         required: true
@@ -24,9 +26,12 @@ concurrency:
   group: deploy-supabase-${{ inputs.function_name }}
   cancel-in-progress: false
 
+env:
+  EXPECTED_HEAD_SHA: ${{ github.sha }}
+
 jobs:
   deploy:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     timeout-minutes: 15
     environment: production
 
@@ -39,13 +44,28 @@ jobs:
             exit 1
           fi
 
-      - name: Check out repository
-        uses: actions/checkout@v4
+      - name: Check out exact dispatch head
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ env.EXPECTED_HEAD_SHA }}
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Verify exact target is current main
+        shell: bash
+        run: |
+          set -euo pipefail
+          actual="$(git rev-parse HEAD)"
+          test "$actual" = "$EXPECTED_HEAD_SHA"
+          git fetch --no-tags --depth=1 origin main
+          current_main="$(git rev-parse FETCH_HEAD)"
+          printf 'expected=%s\nactual=%s\ncurrent_main=%s\n' "$EXPECTED_HEAD_SHA" "$actual" "$current_main"
+          test "$EXPECTED_HEAD_SHA" = "$current_main"
 
       - name: Set up Supabase CLI
-        uses: supabase/setup-cli@v1
+        uses: supabase/setup-cli@ab058987d8d6c725971f6cf9d0b5c98467e30bd1
         with:
-          version: latest
+          version: 2.113.0
 
       - name: Verify access token
         shell: bash
@@ -54,12 +74,35 @@ jobs:
         run: |
           test -n "$SUPABASE_ACCESS_TOKEN" || { echo "Missing SUPABASE_ACCESS_TOKEN"; exit 1; }
 
+      - name: Set up Node for runtime health verification
+        if: inputs.function_name == 'runtime-contract-health' || inputs.function_name == 'parent-link-create'
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+
+      - name: Test runtime health deployment contract
+        if: inputs.function_name == 'runtime-contract-health'
+        run: node --test test/supabase-runtime-contract-health.test.mjs test/supabase-function-deployment-contract.test.mjs
+
+      - name: Test parent invite deployment contract
+        if: inputs.function_name == 'parent-link-create'
+        run: node --test test/parent-invite-email-transport.test.mjs test/consent-memory-diagnostic-privacy.test.mjs test/supabase-function-deployment-contract.test.mjs
+
+      - name: Re-verify current main immediately before mutation
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin main
+          current_main="$(git rev-parse FETCH_HEAD)"
+          printf 'expected=%s\ncurrent_main=%s\n' "$EXPECTED_HEAD_SHA" "$current_main"
+          test "$EXPECTED_HEAD_SHA" = "$current_main"
+
       - name: Deploy selected function
         shell: bash
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
         run: |
-          if [ "${{ inputs.function_name }}" = "account-delete" ]; then
+          if [ "${{ inputs.function_name }}" = "account-delete" ] || [ "${{ inputs.function_name }}" = "runtime-contract-health" ]; then
             supabase functions deploy "${{ inputs.function_name }}" \
               --project-ref tbsevonvegdnlyjgplmm \
               --no-verify-jwt
@@ -68,5 +111,30 @@ jobs:
               --project-ref tbsevonvegdnlyjgplmm
           fi
 
+      - name: Verify deployed runtime health witness
+        id: runtime_witness
+        if: inputs.function_name == 'runtime-contract-health'
+        env:
+          SUPABASE_RUNTIME_HEALTH_URL: https://tbsevonvegdnlyjgplmm.supabase.co/functions/v1/runtime-contract-health
+          SUPABASE_RUNTIME_HEALTH_EVIDENCE_PATH: artifacts/supabase-runtime-contract-health.json
+        run: node scripts/verify-supabase-runtime-contract-health.mjs
+
+      - name: Retain runtime health verification evidence
+        if: ${{ always() && inputs.function_name == 'runtime-contract-health' && (steps.runtime_witness.outcome == 'success' || steps.runtime_witness.outcome == 'failure') }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: supabase-runtime-contract-health-${{ env.EXPECTED_HEAD_SHA }}
+          path: artifacts/supabase-runtime-contract-health.json
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Verify deployed parent invite rejects unauthenticated requests
+        if: inputs.function_name == 'parent-link-create'
+        shell: bash
+        run: |
+          set -euo pipefail
+          status="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' --max-time 15 --request POST --header 'Content-Type: application/json' --data '{}' 'https://tbsevonvegdnlyjgplmm.supabase.co/functions/v1/parent-link-create')"
+          test "$status" = 401
+
       - name: Summary
-        run: echo "Deployed ${{ inputs.function_name }} to tbsevonvegdnlyjgplmm."
+        run: echo "Deployed ${{ inputs.function_name }} from exact main $EXPECTED_HEAD_SHA to tbsevonvegdnlyjgplmm."
