@@ -15,6 +15,10 @@
 **Execution rule:** resolve the real registry and invoke applicable, available, approved Juss skills; report each skill as `UNAVAILABLE / NAMED_CHECK_ONLY / INVOKED / VERIFIED` from direct evidence. Do not describe an inline check, label, prompt, or role as a fully run framework or council. Start with actual repository/branch/head and current goal; end with reality, focused fix, proof, risk, rollback and next gate. No new PR by default, no unreviewed merges/deployments/provider mutations, and no customer data or proprietary internals on public-facing screens.
 
 
+## Coordinated multi-AI contract
+
+Apply the **one-writer rule** in [`AI_COORDINATION.md`](./AI_COORDINATION.md). Do not silently duplicate or overwrite work owned by another lane. Before invoking a repository skill, verify that skill exists on the active branch before relying on it. Provider registration and source artifacts do not establish runtime activation or grant authority. Social-account rehearsals stop at human approval and never create accounts, collect credentials, or contact other users.
+
 ## Mandatory Sauce Guard — founder-owned canonical skill
 
 Every contributor, AI agent (ChatGPT, Claude, Codex, Perplexity, and later assistants), reviewer, automation, or delegated writer touching this repository must follow the founder-owned `sauce-guard` skill **before any outward-facing communication** drawn from internal product work. Canonical source: `jussray/founder-control-room/.agents/skills/sauce-guard/SKILL.md`. Use the current canonical skill; this is a reference, not a replacement implementation or an approval to publish.
@@ -224,7 +228,7 @@ Prefer the current working structure over imaginary clean-room architecture.
 
 ### 3. Decide
 
-Choose the smallest shipping-safe action.
+Choose the smallest shipping-safe action and assign one writer.
 
 Before coding, decide whether existing code can be wired instead of replaced, whether the fix can be one focused patch, whether preserved work needs a compatibility boundary, and whether the change requires a migration, environment variable, Worker binding, backend change, test, Playwright proof, device proof, or release-truth record.
 
@@ -286,6 +290,7 @@ Se'kret Bip is being shipped in phases, not reduced to a permanently smaller pro
 - Do not maintain duplicate active implementations indefinitely. Select one canonical path and preserve another only when it has clear future value or is an explicit rollback seam.
 - Mark deprecated or inactive code clearly.
 - Delete only when code is unsafe, irreparably broken, legally risky, secret-bearing, truly obsolete, or proven to have no future use.
+- Preserve disagreement and rejected alternatives in the handoff or decision record when they explain future risk.
 
 ## Ponytail rule
 
