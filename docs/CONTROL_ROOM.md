@@ -8,6 +8,41 @@ GitHub Actions is useful, but it should not be the only engineering gate. When t
 
 The local Control Room path lets daily development continue without paid GitHub Actions minutes.
 
+## Live mission execution from the Control Room
+
+Start the founder workspace with one command:
+
+```bash
+npm run control-room:dev
+```
+
+This starts Expo web and an authenticated local mission server together. Open the founder Control Room, choose **Missions**, and use **Run** on an enabled mission.
+
+The same founder-only route also contains **Founder Operator**, which converts one mission into a 5W1H artifact plan. Its authenticated persistence endpoint stores versioned plan history under the fixed `reports/control-room/founder-operator/` boundary; it is not a dynamic command runner. The server rejects unverified exact-head or deployed claims, approval-gated artifacts marked verified without an external reconciler, secret-bearing or private fields, invalid artifact paths, and symlinked report targets. See `CONTROL_ROOM_FOUNDER_OPERATOR.md` for the full truth and authority contract.
+
+The UI currently executes these allowlisted local missions:
+
+- Continue Yesterday
+- Verify Local
+- Verify Frontend
+- Recover System
+
+Launch Bip is performed by the combined `control-room:dev` command itself. Ship Release intentionally remains a manual gate: a browser button cannot merge, deploy, or claim production readiness.
+
+The execution boundary is deliberately narrow:
+
+- the server binds only to `127.0.0.1`;
+- every launch creates a new random token;
+- only localhost origins and bearer-authenticated requests are accepted;
+- the server invokes fixed mission IDs, never arbitrary shell input;
+- only one mission runs at a time;
+- missions time out, terminate their full descendant process tree, and keep the mission slot locked through forced termination;
+- stopping the local server force-terminates any active detached mission tree;
+- mission output returned to the UI remains bounded;
+- the token is local-development state and must never be reused as a production credential.
+
+Starting Expo with `npm run web` alone leaves mission buttons offline by design. Use `npm run control-room:dev` when live local execution is required.
+
 ## Local verification
 
 Run:
@@ -37,6 +72,35 @@ The verifier currently covers:
 - room archives
 
 If the report says `Push safe: yes`, the branch passed the required local checks. If it says `Push safe: no`, open `reports/control-room/latest.md` and fix the listed failure.
+
+## Browser verification with Playwright
+
+Run:
+
+```bash
+npm run control-room:mission:verify-frontend
+```
+
+The `verify-frontend` mission is allowlisted in the local Control Room agent. It runs the repository's Playwright smoke suite against the local Expo web build when both `@playwright/test` and a Chromium executable are available.
+
+It writes:
+
+```text
+reports/control-room/frontend.json
+reports/control-room/frontend.md
+reports/control-room/playwright/<run-id>/results.json
+reports/control-room/playwright/<run-id>/html/
+reports/control-room/playwright/<run-id>/test-results/
+```
+
+The Playwright command uses the repository configuration rather than overriding reporters on the command line. Each real browser run therefore retains JSON counts, the HTML report, and failure traces/screenshots/videos in one timestamped Control Room artifact directory.
+
+The report includes an explicit `browserProof` field and an evidence level:
+
+- `browser` means Playwright actually ran and passed.
+- `non-browser-fallback` means Playwright could not run and the mission used `npm run verify:local` instead.
+
+A passing fallback is useful local evidence, but it must never be described as Playwright or browser proof. The mission records that distinction so Control Room cannot silently downgrade the verification claim.
 
 ## Publish failures into the existing founder Control Room
 
@@ -86,15 +150,19 @@ Recommended split while hosted minutes are unavailable:
 ## OODA model
 
 ### Observe
+
 Run real repository checks locally.
 
 ### Orient
+
 Group failures by app, companions, Supabase, voice, Oracle, assets, tests, and code quality.
 
 ### Decide
+
 Mark the branch push-safe or blocked.
 
 ### Act
+
 Fix the highest-impact failure, rerun locally, and optionally ingest unresolved failures into the existing founder Control Room.
 
 ## MCP direction
@@ -135,6 +203,7 @@ The mission engine is scaffolded in `src/config/controlRoomOs.ts` and `src/servi
 - Launch Bip
 - Continue Yesterday
 - Verify Local
+- Verify Frontend
 - Ship Release
 - Recover System
 
@@ -142,7 +211,7 @@ The existing founder dashboard renders these missions inside `src/screens/DevCon
 
 ### Worker and connector registries
 
-Workers and connectors are registries, not hardcoded single points of failure. V1 includes local-first workers and provider connectors with explicit fallback notes for GitHub, Supabase, Expo, Gmail, and the filesystem.
+Workers and connectors are registries, not hardcoded single points of failure. V1 includes local-first workers and provider connectors with explicit fallback notes for GitHub, Supabase, Expo, Gmail, Playwright, and the filesystem.
 
 GitHub remains project memory and source of truth, but local git and local reports keep execution unblocked when hosted services fail.
 
@@ -156,6 +225,7 @@ Allowed local missions include:
 npm run control-room:agent -- --help
 npm run control-room:mission:launch-bip
 npm run control-room:mission:verify-local
+npm run control-room:mission:verify-frontend
 ```
 
 Remote access must stay authenticated before this becomes anything other than a localhost/default local process.
