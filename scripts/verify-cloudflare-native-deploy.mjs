@@ -150,6 +150,8 @@ export function trackConsecutiveBlock(state, blocked) {
   return {kind: blocked, count: 1};
 }
 
+class CheckRunsHttpError extends Error {}
+
 async function fetchCheckRuns({repository, sha, token}) {
   const [owner, repo] = repository.split('/');
   if (!owner || !repo) throw new Error(`Invalid GITHUB_REPOSITORY: ${repository}`);
@@ -167,8 +169,8 @@ async function fetchCheckRuns({repository, sha, token}) {
   );
 
   if (!response.ok) {
-    const body = await response.text();
-    throw new Error(`GitHub check-runs lookup failed (${response.status}): ${body.slice(0, 500)}`);
+    // Provider response bodies are not safe for workflow logs or evidence.
+    throw new CheckRunsHttpError(`GitHub check-runs lookup failed (HTTP ${response.status}).`);
   }
 
   const payload = await response.json();
@@ -363,7 +365,10 @@ async function verifyCloudflareNativeDeploy() {
     const observedAtMs = Date.now();
     try {
       allCheckRuns = await fetchCheckRuns({repository, sha, token});
-    } catch (error) {
+    } catch (cause) {
+      const observerError = cause instanceof CheckRunsHttpError
+        ? cause.message
+        : 'GitHub check-runs observation failed.';
       latestEvidence = buildCloudflareEvidence({
         repository,
         sha,
@@ -376,10 +381,10 @@ async function verifyCloudflareNativeDeploy() {
         startedAtMs,
         observedAtMs,
         status: 'observer-failed',
-        observerError: error instanceof Error ? error.message : String(error),
+        observerError,
       });
       writeEvidence(evidencePath, latestEvidence);
-      throw error;
+      throw new Error(observerError);
     }
 
     checkEvaluation = evaluateCloudflareChecks(allCheckRuns);
