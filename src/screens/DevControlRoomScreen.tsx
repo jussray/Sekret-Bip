@@ -7,10 +7,11 @@ import FounderOperatorPanel from '@/features/control-room/FounderOperatorPanel';
 import PromptOsPanel from '@/features/control-room/PromptOsPanel';
 import GuardianReviewsPanel from '@/features/control-room/GuardianReviewsPanel';
 import WorkerPanel from '@/features/control-room/WorkerPanel';
+import SocialProvisioningLabPanel from '@/features/control-room/SocialProvisioningLabPanel';
 import FallbackTelemetryPanel from '@/features/control-room/FallbackTelemetryPanel';
 import { getCurrentFounderProfile, isFounderProfile, type FounderProfile } from '@/services/founderAudit';
 
-type ControlRoomSurface = 'founder-operator' | 'operations' | 'fallbacks' | 'guardian-reviews' | 'prompt-os' | 'worker';
+type ControlRoomSurface = 'founder-operator' | 'operations' | 'fallbacks' | 'guardian-reviews' | 'prompt-os' | 'worker' | 'social-lab';
 
 export default function DevControlRoomScreen() {
   const { isAuthResolved, isAuthenticated, session } = useVerificationContext();
@@ -99,6 +100,17 @@ function FounderControlRoomSession({ userId }: { userId: string }) {
           <Text style={[styles.label, surface === id && styles.activeLabel]}>{label}</Text>
         </TouchableOpacity>
       ))}
+      {profile?.can_manage_app === true && (
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel="Social"
+          accessibilityState={{ selected: surface === 'social-lab' }}
+          style={[styles.button, surface === 'social-lab' && styles.active]}
+          onPress={() => setSurface('social-lab')}
+        >
+          <Text style={[styles.label, surface === 'social-lab' && styles.activeLabel]}>Social</Text>
+        </TouchableOpacity>
+      )}
     </View>
     <View style={styles.content}>
       {surface === 'founder-operator'
@@ -111,7 +123,9 @@ function FounderControlRoomSession({ userId }: { userId: string }) {
               ? <GuardianReviewsPanel />
               : surface === 'prompt-os'
                 ? <PromptOsPanel />
-                : <WorkerPanel />}
+                : surface === 'social-lab' && profile?.can_manage_app === true
+                  ? <SocialProvisioningLabPanel />
+                  : <WorkerPanel />}
     </View>
   </View>;
 }
@@ -132,7 +146,7 @@ const styles = StyleSheet.create({
   },
   button: { paddingHorizontal: 10, paddingVertical: 7, borderRadius: 999 },
   active: { backgroundColor: '#6d28d9' },
-  label: { color: '#8f899e', fontWeight: '800', fontSize: 11 },
+  label: { color: '#8f899e', fontWeight: '800', fontSize: 10 },
   activeLabel: { color: '#fff' },
   content: { flex: 1 },
 });
