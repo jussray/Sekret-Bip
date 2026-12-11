@@ -15,7 +15,7 @@ const template = () => ({
     pagesRelease: { complete: true, commitSha: head },
     workerRuntime: { complete: true, healthOk: true, releaseSha: head },
   },
-  outcomes: Object.fromEntries(['cloudflare_release', 'release_transport', 'backend_health', 'supabase_schema', 'production_playwright'].map(k => [k, 'success'])),
+  outcomes: Object.fromEntries(['cloudflare_release', 'release_transport', 'backend_health', 'supabase_schema', 'supabase_management_identity', 'production_browser_observation', 'production_playwright'].map(k => [k, 'success'])),
 });
 
 test('even exact production witnesses and declared policy do not prove live firewall enforcement', () => {
@@ -24,6 +24,7 @@ test('even exact production witnesses and declared policy do not prove live fire
   assert.equal(proof.status, 'UNVERIFIED');
   assert.equal(proof.liveEdgeEnforcement, 'UNVERIFIED');
   assert.equal(proof.authorizesRelease, false);
+  assert.equal(proof.environment, 'production');
 });
 
 test('a conflicting Worker or Pages SHA fails even if the overall SHA matches', () => {
@@ -118,3 +119,21 @@ test('successful exact release remains independently observed when a different w
   assert.equal(result.status, 'FAIL');
   assert.equal(result.authorizesRelease, false);
 });
+
+for (const witness of ['supabase_management_identity', 'production_browser_observation']) {
+  test(`retains ${witness} failure independently of green release identity`, () => {
+    const input = template();
+    const before = buildFirewallFingerprint(input);
+    input.outcomes[witness] = 'failure';
+    const proof = buildFirewallFingerprint(input);
+    assert.equal(proof.witnesses[witness], 'failure');
+    assert.equal(proof.exactReleaseEvidence, true);
+    assert.equal(proof.status, 'FAIL');
+    assert.notEqual(proof.fingerprint, before.fingerprint);
+    assert.equal(proof.liveEdgeEnforcement, 'UNVERIFIED');
+    assert.equal(proof.authorizesRelease, false);
+    const workflow = readFileSync(new URL('../.github/workflows/deploy-cloudflare.yml', import.meta.url), 'utf8');
+    const evidenceStep = workflow.split('- name: Retain independent firewall evidence status')[1]?.split('- name: Upload deployment evidence')[0] ?? '';
+    assert.ok(evidenceStep.includes(`steps.${witness}.outcome`));
+  });
+}

@@ -7,7 +7,8 @@ const REPOSITORY = 'jussray/Sekret-Bip';
 const OUTCOMES = new Set(['success', 'failure', 'cancelled', 'skipped']);
 const WITNESSES = [
   'cloudflare_release', 'release_transport', 'backend_health',
-  'supabase_schema', 'production_playwright',
+  'supabase_schema', 'supabase_management_identity',
+  'production_browser_observation', 'production_playwright',
 ];
 const SHA = /^[a-f0-9]{40}$/u;
 const validRunIdentity = value =>
@@ -45,7 +46,7 @@ export function buildFirewallFingerprint({ repository, expectedSha, runId, runAt
   reasons.push('independent_edge_enforcement_not_observed');
   const receipt = {
     schema: 'bip/firewall-fingerprint@v1',
-    repository, expectedSha, workflowRunId: String(runId), workflowRunAttempt: String(runAttempt),
+    repository, environment: 'production', expectedSha, workflowRunId: String(runId), workflowRunAttempt: String(runAttempt),
     status: !policyValid || mismatch || failed ? 'FAIL' : 'UNVERIFIED',
     exactReleaseEvidence, witnesses,
     liveEdgeEnforcement: 'UNVERIFIED',

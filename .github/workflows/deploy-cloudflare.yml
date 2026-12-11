@@ -303,7 +303,7 @@ jobs:
         timeout-minutes: 5
         env:
           FIREWALL_WITNESS_OUTCOMES: >-
-            {"cloudflare_release":"${{ steps.cloudflare_release.outcome }}","release_transport":"${{ steps.release_transport.outcome }}","backend_health":"${{ steps.backend_health.outcome }}","supabase_schema":"${{ steps.supabase_schema.outcome }}","production_playwright":"${{ steps.production_playwright.outcome }}"}
+            {"cloudflare_release":"${{ steps.cloudflare_release.outcome }}","release_transport":"${{ steps.release_transport.outcome }}","backend_health":"${{ steps.backend_health.outcome }}","supabase_schema":"${{ steps.supabase_schema.outcome }}","supabase_management_identity":"${{ steps.supabase_management_identity.outcome }}","production_browser_observation":"${{ steps.production_browser_observation.outcome }}","production_playwright":"${{ steps.production_playwright.outcome }}"}
         run: node scripts/build-firewall-fingerprint.mjs
 
       - name: Upload deployment evidence
