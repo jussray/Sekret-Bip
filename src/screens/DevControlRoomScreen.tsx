@@ -88,7 +88,6 @@ function FounderControlRoomSession({ userId }: { userId: string }) {
         ['guardian-reviews', 'Guardians'],
         ['prompt-os', 'Prompt OS'],
         ['worker', 'Worker'],
-        ...(profile?.can_manage_app ? ([['social-lab', 'Social']] as const) : []),
       ] as const).map(([id, label]) => (
         <TouchableOpacity
           key={id}
@@ -101,6 +100,17 @@ function FounderControlRoomSession({ userId }: { userId: string }) {
           <Text style={[styles.label, surface === id && styles.activeLabel]}>{label}</Text>
         </TouchableOpacity>
       ))}
+      {profile?.can_manage_app === true && (
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel="Social"
+          accessibilityState={{ selected: surface === 'social-lab' }}
+          style={[styles.button, surface === 'social-lab' && styles.active]}
+          onPress={() => setSurface('social-lab')}
+        >
+          <Text style={[styles.label, surface === 'social-lab' && styles.activeLabel]}>Social</Text>
+        </TouchableOpacity>
+      )}
     </View>
     <View style={styles.content}>
       {surface === 'founder-operator'
@@ -113,7 +123,7 @@ function FounderControlRoomSession({ userId }: { userId: string }) {
               ? <GuardianReviewsPanel />
               : surface === 'prompt-os'
                 ? <PromptOsPanel />
-                : surface === 'social-lab' && profile?.can_manage_app
+                : surface === 'social-lab' && profile?.can_manage_app === true
                   ? <SocialProvisioningLabPanel authorizedUserId={userId} />
                   : <WorkerPanel />}
     </View>

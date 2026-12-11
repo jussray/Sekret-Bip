@@ -10,7 +10,7 @@ All providers must follow [`../GLOBAL_AI.md`](../GLOBAL_AI.md), [`../AI_COORDINA
 
 ## Coordinated provider lanes
 
-Providers share one founder-defined mission under `AI_COORDINATION.md`. Each provider must not duplicate another active implementation; hand off scoped proposals and evidence to the active writer instead. Provider or tool registration is a capability declaration, not proof that an adapter is deployed. Social provisioning remains a rehearsal ending at `human_required`; only separately authorized and observed provider evidence can establish a live connection.
+Providers share one founder-defined mission and must not duplicate another active implementation. Provider or tool registration is a capability declaration, not proof that an adapter is deployed. Use the existing coordination contract for handoffs; provider output cannot establish consent, runtime proof, or authority to contact external users.
 
 ## Shared release-truth rule
 

@@ -17,7 +17,7 @@
 
 ## Coordinated multi-AI contract
 
-Follow `AI_COORDINATION.md` and `GLOBAL_AI.md`. Apply the **one-writer rule**: Do not silently duplicate or overwrite work owned by another lane. Confirm the active writer and exact branch before editing; reviewers return bounded proposals. When a referenced skill is required, verify that skill exists on the active branch before relying on it. Missing skills or authorization remain explicit blockers, not implied capabilities.
+Apply the **one-writer rule** in [`AI_COORDINATION.md`](./AI_COORDINATION.md). Do not silently duplicate or overwrite work owned by another lane. Before invoking a repository skill, verify that skill exists on the active branch before relying on it. Provider registration and source artifacts do not establish runtime activation or grant authority. Social-account rehearsals stop at human approval and never create accounts, collect credentials, or contact other users.
 
 ## Mandatory Sauce Guard — founder-owned canonical skill
 

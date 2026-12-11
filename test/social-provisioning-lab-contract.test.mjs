@@ -16,15 +16,15 @@ const deepSeek = read('DeepSeek/deepseek-chat.md');
 test('founder Control Room exposes the social provisioning lab', () => {
   assert.match(screen, /SocialProvisioningLabPanel/);
   assert.match(screen, /'social-lab'/);
-  assert.match(screen, /\['social-lab', 'Social'\]/);
-  assert.match(screen, /profile\?\.can_manage_app \? \(\[\['social-lab', 'Social'\]\]/);
-  assert.match(screen, /surface === 'social-lab' && profile\?\.can_manage_app/);
-  assert.match(screen, /<SocialProvisioningLabPanel authorizedUserId=\{userId\} \/>/);
-  assert.match(panel, /profile\.user_id === authorizedUserId/);
-  assert.match(panel, /\.catch\(\(\) => \{\s*if \(active\) setAuthorized\(false\)/);
+  assert.match(screen, />Social</);
+  assert.match(screen, /profile\?\.can_manage_app === true && \(/);
+  assert.match(screen, /surface === 'social-lab' && profile\?\.can_manage_app === true\s*\? <SocialProvisioningLabPanel authorizedUserId=\{userId\} \/>/);
+  assert.ok(screen.indexOf('if (!isFounderProfile(profile))') < screen.indexOf('>Social</'));
   assert.match(panel, /getCurrentFounderProfile/);
   assert.match(panel, /isFounderProfile/);
   assert.match(panel, /profile\.can_manage_app/);
+  assert.match(panel, /profile\.user_id === authorizedUserId/);
+  assert.match(panel, /\.catch\(\(\) => \{\s*if \(active\) setAuthorized\(false\)/);
 });
 
 test('the dry-run set covers every uncreated target platform', () => {
