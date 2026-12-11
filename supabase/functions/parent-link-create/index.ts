@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { getSupabasePublishableKey } from "../_shared/supabase-api-keys.ts";
 
 type ParentInviteRequest = {
   parentEmail?: string;
@@ -111,11 +112,8 @@ async function sendInviteEmail(parentEmail: string, code: string, expiresAt: str
   });
 
   if (!response.ok) {
-    const payload = await response.json().catch(() => null);
-    console.error("[parent-link-create] invite email failed", {
-      status: response.status,
-      provider_error: payload && typeof payload === "object" ? "present" : "unavailable",
-    });
+    await response.json().catch(() => null);
+    console.error("PARENT_LINK_INVITE_EMAIL_FAILED");
     return { status: "failed", error_code: "provider_rejected" };
   }
 
@@ -130,7 +128,7 @@ Deno.serve(async (req: Request) => {
   if (!authorization?.startsWith("Bearer ")) return json({ error: "unauthorized" }, 401);
 
   const url = Deno.env.get("SUPABASE_URL");
-  const key = Deno.env.get("SUPABASE_ANON_KEY");
+  const key = getSupabasePublishableKey();
   if (!url || !key) return json({ error: "server_config" }, 500);
 
   const db = createClient(url, key, {
@@ -144,9 +142,16 @@ Deno.serve(async (req: Request) => {
 
   let input: ParentInviteRequest = {};
   try {
-    input = await req.json();
+    const raw = await req.text();
+    if (raw.trim()) {
+      const parsed: unknown = JSON.parse(raw);
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        return json({ error: "invalid_request_body" }, 400);
+      }
+      input = parsed as ParentInviteRequest;
+    }
   } catch {
-    input = {};
+    return json({ error: "invalid_request_body" }, 400);
   }
 
   const parentEmail = normalizeParentEmail(input.parentEmail);
@@ -162,9 +167,15 @@ Deno.serve(async (req: Request) => {
       return json({ error: "invalid_invite_code_response" }, 502);
     }
 
-    const email = parentEmail
-      ? await sendInviteEmail(parentEmail, code, invite.expires_at)
-      : { status: "not_requested", error_code: null };
+    let email = { status: "not_requested", error_code: null as string | null };
+    if (parentEmail) {
+      try {
+        email = await sendInviteEmail(parentEmail, code, invite.expires_at);
+      } catch {
+        console.error("PARENT_LINK_INVITE_EMAIL_TRANSPORT_FAILED");
+        email = { status: "failed", error_code: "provider_transport_failed" };
+      }
+    }
 
     return json({
       ok: true,
@@ -176,11 +187,8 @@ Deno.serve(async (req: Request) => {
       },
       email,
     });
-  } catch (error) {
-    console.error(
-      "[parent-link-create] failed",
-      error instanceof Error ? error.message : String(error),
-    );
+  } catch {
+    console.error("PARENT_LINK_CREATE_FAILED");
     return json({ error: "parent_link_create_failed" }, 500);
   }
 });
