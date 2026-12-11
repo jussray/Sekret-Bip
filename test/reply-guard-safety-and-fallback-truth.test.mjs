@@ -38,8 +38,9 @@ test('Pages reply recovers resources from an upstream fallback before the reply 
 
 test('Pages reply keeps client substitutions truthfully labeled as local fallbacks', async () => {
   const pages = await read('src/utils/sekretReply.ts');
-  assert.match(pages, /const fallbackUsed = guardBlocked \|\| safetyRecovery\.substituted;/);
-  assert.match(pages, /replySource: fallbackUsed \? 'local-fallback' : 'worker'/);
+  assert.match(pages, /const localFallbackUsed = guardBlocked \|\| safetyRecovery\.substituted \|\| response\.localFallbackUsed === true;/);
+  assert.match(pages, /const fallbackUsed = localFallbackUsed \|\| response\.replySource === 'fallback';/);
+  assert.match(pages, /replySource: localFallbackUsed \? 'local-fallback' : 'worker'/);
   assert.match(pages, /Upstream fallback lacked crisis resources; local safety fallback used/);
   assert.doesNotMatch(pages, /replySource: 'worker',\s*fallbackUsed: false/);
 });
