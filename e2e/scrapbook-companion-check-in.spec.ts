@@ -191,17 +191,20 @@ test('wall sayings change with real room phase without replacing scene or charac
   await expect(page.getByTestId('room-production-art')).toBeVisible();
 });
 
-test('a mounted scrapbook refreshes its wall phase when local time changes', async ({ page }) => {
-  test.setTimeout(60_000);
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.addInitScript(() => {
-    Object.defineProperty(Date.prototype, 'getHours', { configurable: true, value: () => 12 });
+test.describe('mounted scrapbook phase refresh', () => {
+  test.describe.configure({ timeout: 60_000 });
+
+  test('a mounted scrapbook refreshes its wall phase when local time changes', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.addInitScript(() => {
+      Object.defineProperty(Date.prototype, 'getHours', { configurable: true, value: () => 12 });
+    });
+    await page.goto('/scrapbook-check-in?bipDevSide=teen&companion=sy', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByTestId('room-wall-phase')).toHaveText('MIDDAY CHECK-IN');
+    await page.evaluate(() => {
+      Object.defineProperty(Date.prototype, 'getHours', { configurable: true, value: () => 18 });
+    });
+    await expect(page.getByTestId('room-wall-phase')).toHaveText('EVENING CHECK-IN', { timeout: 35_000 });
+    await expect(page.getByTestId('scrapbook-sy-actor')).toBeVisible();
   });
-  await page.goto('/scrapbook-check-in?bipDevSide=teen&companion=sy', { waitUntil: 'domcontentloaded' });
-  await expect(page.getByTestId('room-wall-phase')).toHaveText('MIDDAY CHECK-IN');
-  await page.evaluate(() => {
-    Object.defineProperty(Date.prototype, 'getHours', { configurable: true, value: () => 18 });
-  });
-  await expect(page.getByTestId('room-wall-phase')).toHaveText('EVENING CHECK-IN', { timeout: 35_000 });
-  await expect(page.getByTestId('scrapbook-sy-actor')).toBeVisible();
 });
