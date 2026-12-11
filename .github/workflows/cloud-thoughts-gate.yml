@@ -102,12 +102,10 @@ jobs:
 
       - name: Prove unauthenticated Cloud route remains private
         shell: bash
-        env:
-          BIP_PLAYWRIGHT_EXPORTED_WEB: '1'
         run: |
           set -o pipefail
-          npx playwright test e2e/cloud-thoughts-boundary.spec.ts \
-            --config=playwright.config.ts --trace on 2>&1 | tee gate-evidence/playwright.log
+          BIP_PLAYWRIGHT_USE_WEB_EXPORT=1 npx playwright test --config playwright.config.ts e2e/cloud-thoughts-boundary.spec.ts \
+            --trace on 2>&1 | tee gate-evidence/playwright.log
 
       - name: Upload exact-head Cloud evidence
         if: always()
