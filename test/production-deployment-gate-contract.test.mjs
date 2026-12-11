@@ -377,3 +377,15 @@ test('release probe uses a cryptographic cache-busting nonce without Math.random
   assert.notEqual(seen[0],seen[1]);
   assert.doesNotMatch(releaseProbe,/Math\.random\s*\(/);
 });
+
+test('Cloud Thoughts and Comfort browser gates serve the exact export rather than Metro', () => {
+  for (const gate of ['cloud-thoughts', 'comfort-mode']) {
+    const steps = readFileSync(`.github/workflows/${gate}-gate.yml`, 'utf8');
+    const build = steps.indexOf('npm run build:web');
+    const test = steps.indexOf('BIP_PLAYWRIGHT_USE_WEB_EXPORT=1 npx playwright test');
+    assert.ok(build >= 0 && test > build);
+  }
+  const config = readFileSync('playwright.config.ts', 'utf8');
+  assert.match(config, /useExportedWeb[\s\S]+serve-playwright-web-export\.mjs/);
+  assert.match(config, /reuseExistingServer: !useExportedWeb/);
+});
