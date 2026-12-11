@@ -361,3 +361,19 @@ test('malformed frontend URL preserves independent backend observation', async (
   assert.equal(evidence.backend.releaseSha, expectedSha);
   assert.equal(evidence.backend.healthOk, true);
 });
+
+
+test('release probe uses a cryptographic cache-busting nonce without Math.random', async () => {
+  const seen = [];
+  const fetchImpl = async (url) => {
+    seen.push(new URL(url).searchParams.get('probe'));
+    return new Response('{}', {status: 200, headers: {'content-type':'application/json'}});
+  };
+  for (let i=0;i<2;i++) {
+    await probeJsonEndpoint('https://example.invalid/release', {fetchImpl,accessAuth:{headers:{}}});
+  }
+  assert.equal(seen.length,2);
+  for (const nonce of seen) assert.match(nonce,/^\d+-[a-f0-9]{32}$/);
+  assert.notEqual(seen[0],seen[1]);
+  assert.doesNotMatch(releaseProbe,/Math\.random\s*\(/);
+});
