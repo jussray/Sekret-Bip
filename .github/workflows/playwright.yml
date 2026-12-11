@@ -4,8 +4,8 @@ on:
   workflow_dispatch:
     inputs:
       target_sha:
-        description: Exact candidate commit SHA to verify
-        required: true
+        description: Optional exact candidate SHA; blank uses the selected ref at dispatch
+        required: false
         type: string
 
 permissions:
@@ -13,7 +13,7 @@ permissions:
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
-  EXPECTED_HEAD_SHA: ${{ inputs.target_sha }}
+  EXPECTED_HEAD_SHA: ${{ inputs.target_sha || github.sha }}
   PLAYWRIGHT_ARTIFACT_DIR: artifacts/playwright-smoke
 
 jobs:
@@ -22,6 +22,15 @@ jobs:
     timeout-minutes: 20
 
     steps:
+      - name: Validate exact SHA input before checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$EXPECTED_HEAD_SHA" =~ ^[0-9a-f]{40}$ ]] || {
+            echo 'Resolved candidate must be a lowercase 40-character commit SHA.' >&2
+            exit 1
+          }
+
       - name: Check out exact candidate
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -33,10 +42,6 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          [[ "$EXPECTED_HEAD_SHA" =~ ^[0-9a-f]{40}$ ]] || {
-            echo 'target_sha must be a lowercase 40-character commit SHA.' >&2
-            exit 1
-          }
           actual="$(git rev-parse HEAD)"
           printf 'expected=%s\nactual=%s\n' "$EXPECTED_HEAD_SHA" "$actual"
           test "$actual" = "$EXPECTED_HEAD_SHA"
