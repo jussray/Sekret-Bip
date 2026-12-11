@@ -1,3 +1,4 @@
+import {randomBytes} from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -86,7 +87,7 @@ export async function probeJsonEndpoint(rawUrl, {fetchImpl = fetch, accessAuth} 
 
   try {
     const requestedUrl = new URL(rawUrl);
-    requestedUrl.searchParams.set('probe', `${Date.now()}-${Math.random().toString(16).slice(2)}`);
+    requestedUrl.searchParams.set('probe', `${Date.now()}-${randomBytes(16).toString('hex')}`);
     const response = await fetchImpl(requestedUrl, {
       headers: {
         Accept: 'application/json',
