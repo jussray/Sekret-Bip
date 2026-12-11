@@ -54,8 +54,8 @@ async function runBipEnergyFade(): Promise<BipEnergyAdjustment | null> {
     }
 
     return result;
-  } catch (error) {
-    if (__DEV__) console.warn('[bip-energy] inactivity adjustment failed', error);
+  } catch {
+    if (__DEV__) console.warn('BIP_ENERGY_INACTIVITY_ADJUSTMENT_FAILED');
     return null;
   }
 }
