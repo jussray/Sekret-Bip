@@ -189,10 +189,7 @@ export async function synthesizeRoutedVoice(
     return { ...result, usedFallback: false, primaryProvider: route.provider };
   } catch (primaryError) {
     if (!route.fallbackProvider) throw primaryError;
-    console.error('[voice-provider:primary]', {
-      provider: route.provider,
-      error: primaryError instanceof Error ? primaryError.message : 'unknown',
-    });
+    console.error('VOICE_PROVIDER_PRIMARY_FAILED');
     const result = await synthesizeProvider(route.fallbackProvider, text, route.canonicalCharacterId, env);
     return { ...result, usedFallback: true, primaryProvider: route.provider };
   }

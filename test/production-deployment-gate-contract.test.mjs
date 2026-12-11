@@ -31,16 +31,15 @@ test('production verification runs after relevant main pushes', () => {
 });
 
 test('Attack 2000 observes independent production planes before long release convergence', () => {
-  const schema = workflowStep('Verify exact Supabase production schema contract');
+  const supabaseRuntime = workflowStep('Verify exact Supabase runtime and schema contracts');
   const transport = workflowStep('Record safe frontend and backend transport evidence');
   const backend = workflowStep('Verify backend health');
-  const supabaseRuntime = workflowStep('Verify Supabase runtime contracts');
   const chromium = workflowStep('Install Chromium');
   const browserObservation = workflowStep('Observe public production browser journeys independently');
   const cloudflareRelease = workflowStep('Wait for exact frontend and backend Worker checks plus release marker');
   const exactPlaywright = workflowStep('Verify exact deployed release identity with Playwright');
 
-  for (const step of [schema, transport, backend, supabaseRuntime, chromium]) {
+  for (const step of [supabaseRuntime, transport, backend, chromium]) {
     assert.match(step, /steps\.trusted_current_main\.outcome == 'success'/);
   }
 
@@ -66,6 +65,24 @@ test('Attack 2000 observes independent production planes before long release con
   assert.match(exactPlaywright, /steps\.chromium\.outcome == 'success'/);
   assert.match(exactPlaywright, /steps\.cloudflare_release\.outcome == 'success'/);
   assert.match(exactPlaywright, /--grep "production exposes the exact expected Pages and Worker release commit"/);
+});
+
+test('security disclosure cannot run before release convergence', () => {
+  const releaseTest = "test('production exposes the exact expected Pages and Worker release commit'";
+  const firstTest = productionSmoke.indexOf("test(");
+  assert.equal(firstTest, productionSmoke.indexOf(releaseTest), 'release identity test must own the disclosure proof');
+  assert.equal((productionSmoke.match(/\.well-known\/security\.txt/g) ?? []).length, 1);
+  assert.doesNotMatch(productionSmoke, /test\('public vulnerability disclosure/);
+  const releaseStart = productionSmoke.indexOf(releaseTest);
+  const releaseEnd = productionSmoke.indexOf("\ntest(", releaseStart + releaseTest.length);
+  const releaseScope = productionSmoke.slice(releaseStart, releaseEnd < 0 ? undefined : releaseEnd);
+  const identityIndex = releaseScope.indexOf('releaseSha: expectedReleaseSha');
+  const disclosureIndex = releaseScope.indexOf("/.well-known/security.txt");
+  assert.match(releaseScope, /\['https:\/\/sekretbip\.net', 'https:\/\/app\.sekretbip\.net'\]/);
+  assert.ok(releaseScope.includes('Canonical: ${url}'), 'each directly serving URL must declare itself canonical');
+  assert.match(releaseScope, /expect\(documents\[0\]\)\.toBe\(documents\[1\]\)/);
+  assert.ok(identityIndex >= 0 && disclosureIndex > identityIndex, 'disclosure must run after the exact backend release proof');
+  assert.match(workflowStep('Verify exact deployed release identity with Playwright'), /steps\.cloudflare_release\.outcome == 'success'/);
 });
 
 test('production release proof targets the application frontend and preserves backend authority', () => {
