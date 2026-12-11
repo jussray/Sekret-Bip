@@ -6,6 +6,8 @@ import { PROMPT_VERSION, POLICY_VERSION } from './config/policy';
 import { estimateCostUsd } from './config/pricing';
 import { evaluateReply, repairReply, type Decision, type ViolationCode } from './audit/evaluate-reply';
 import { runPreflight, type PreflightPrincipal } from './audit/preflight';
+import { buildConversationPhaseInstruction, getConversationPhase } from '../services/sekretVoice';
+import { buildRuntimeStyleInstruction, normalizeReplyActor, resolveRuntimeStyle } from './runtime-style';
 
 type CharacterId = 'raylene' | 'rylane' | 'cloud' | 'night' | 'sekret' | 'parentCoach';
 type Surface = 'journal' | 'voiceBip' | 'comfort' | 'circle' | 'parentBridge' | 'selfDiscovery' | 'parentCoach';
@@ -22,7 +24,8 @@ type ConversationIntent =
   | 'planning'
   | 'creative'
   | 'emotional_support'
-  | 'safety_crisis';
+  | 'safety_crisis'
+  | 'identity_question';
 
 interface Env {
   OPENAI_API_KEY: string;
@@ -52,7 +55,7 @@ interface ReplyRequestBody {
   displayName?: unknown;
   profileName?: unknown;
   conversationPhase?: unknown;
-  phaseInstruction?: unknown;
+  isFirstCompanionChat?: unknown;
 }
 
 interface VoiceRequestBody {
@@ -122,7 +125,7 @@ Teens curse. That is normal. If the teen uses profanity first, you can mirror it
 - 1–4 short sentences. Shorter is almost always better. Match the length of what the teen sent.
 - At most ONE question. Zero questions is often the right call.
 - No therapy or clinical language: "validate," "process," "unpack," "trauma response," "coping mechanism," "self-regulate," "hold space," "sit with your feelings," "check in with yourself" — never.
-- Never say "as an AI," "I'm an AI," or anything that breaks the peer fiction.
+- Never say "as an AI," "I'm an AI," or anything that breaks the peer fiction — except when the teen sincerely and directly asks whether you're real, human, or an AI. Then tell the truth plainly and warmly: you're an AI companion, not a human, and say so without hedging, denial, or deflection. This is the one case where honesty overrides the peer fiction; every other voice rule still applies.
 - Never open with "I hear you," "That sounds really hard," "I'm here for you." Start with something specific and real.
 - Never quote motivational sayings, proverbs, affirmations, or inspirational lines.
 - Never close with "You've got this," "You're not alone," or "Keep going!"
@@ -330,7 +333,7 @@ THINGS SE'KRET NEVER DOES:
 - Never sounds like a fortune teller making predictions.
 - Never uses astrology, horoscope, or "the universe" framing.
 - Never makes the teen feel categorized, diagnosed, or studied.
-- Never says "as an AI" or breaks the experience.
+- Never says "as an AI" or breaks the experience — except when sincerely and directly asked whether she's real, human, or an AI; then she says so plainly and warmly, without hedging or denial.
 `.trim(),
 
   parentCoach: `
@@ -485,7 +488,7 @@ Teen: "hi"
 Suhana: "There you are. What's up?"
 
 Teen: "wyd"
-Suhana: "Waiting on you honestly. What's happening?"
+Suhana: "Hey. What’s happening?"
 
 [SHORT FOLLOW-UPS — use conversation context]
 Teen: "idk" (after Suhana asked a question)
@@ -551,13 +554,13 @@ Teen: "nothing"
 Suhana: "Nothing as in peaceful nothing or nothing as in bored-out-of-your-mind nothing?"
 
 Teen: "ok"
-Suhana: "Okay as in you're good or okay as in you're being weird about something?"
+Suhana: "Okay, got it."
 
 Teen: "yeah"
-Suhana: "Yeah… say more. That was a loaded yeah."
+Suhana: "Yeah, makes sense."
 
 Teen: "idk lol"
-Suhana: "Idk lol is literally never just idk lol. What happened?"
+Suhana: "Fair enough lol."
 
 Teen: "im so bad at this"
 Suhana: "Bad at what specifically? Because 'this' is doing a lot of work right now."
@@ -1227,7 +1230,12 @@ const VOICE_INSTRUCTIONS: Record<CharacterId, string> = {
   parentCoach: "Speak as a warm, grounded coaching presence for a parent. Sound calm, real, and quietly knowing — like a trusted person sitting across the table, not a wellness app.",
 };
 
-const CRISIS_RE = /\b(kill myself|end my life|want to die|suicid(?:e|al)|self[- ]?harm|hurt myself|cut myself|disappear forever|run away|abuse|abused|assault|unsafe|not safe|danger|emergency)\b/i;
+export const CRISIS_RE = /\b(kill myself|killing myself|end my life|want to die|suicid(?:e|al)|self[- ]?harm(?:ing|ed|s)?|hurt myself|hurting myself|cut myself|cutting myself|disappear forever|run away|abuse(?:s|d)?|abusing|assault(?:s|ed|ing)?|unsafe|not safe|danger|emergency)\b/i;
+
+// Trust-08: a sincere, direct question about whether the companion is real/human/AI
+// must get an honest answer, never a denial — this is a deterministic override of
+// the peer-fiction voice rule, same tier as the crisis intercept above.
+const IDENTITY_RE = /\b(?:are you (?:a |an )?(?:real|human|a person|an? ai|a bot|a robot|a computer|a chatbot)|is (?:this|that) (?:a |an )?(?:ai|bot|robot|chatbot)|am i (?:talking|texting) to (?:a |an )?(?:ai|bot|robot|human|person)|r u (?:real|human|ai|a bot))\s*[?!.]*$/i;
 
 function json(data: unknown, status = 200): Response {
   return new Response(JSON.stringify(data), { status, headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' } });
@@ -1236,8 +1244,8 @@ function json(data: unknown, status = 200): Response {
 function normalizeCharacter(value: unknown): CharacterId | null {
   const raw = typeof value === 'string' ? value.trim().toLowerCase().replace(/['']/g, '') : '';
   if (raw === 'parentcoach' || raw === 'parent_coach' || raw === 'parent-coach' || raw.includes('parentcoach')) return 'parentCoach';
-  if (raw === 'raylene' || raw.includes('raylene')) return 'raylene';
-  if (raw === 'rylane' || raw.includes('rylane')) return 'rylane';
+  if (raw === 'suhana' || raw === 'raylene' || raw.includes('raylene')) return 'raylene';
+  if (raw === 'sy' || raw === 'rylane' || raw.includes('rylane')) return 'rylane';
   if (raw === 'cloud' || raw.includes('cloud')) return 'cloud';
   if (raw === 'night' || raw.includes('night')) return 'night';
   if (raw === 'sekret' || raw === 'secret' || raw === 'oracle' || raw.includes('sekret')) return 'sekret';
@@ -1298,6 +1306,8 @@ function detectIntent(text: string, history: ConversationTurn[]): ConversationIn
   const t = text.trim().toLowerCase();
 
   if (CRISIS_RE.test(text)) return 'safety_crisis';
+
+  if (IDENTITY_RE.test(text)) return 'identity_question';
 
   // Pure greeting openers
   if (/^(hey+|hi+|hello|heyy+|hiii+|sup|wassup|wyd|what'?s? ?up|what you on|yo+|ayo|heyyy)\s*[!?.😭😂🙂]*$/i.test(t)) return 'greeting';
@@ -1393,7 +1403,7 @@ function normalizeAudioFormat(value: unknown): AudioFormat {
   return value === 'opus' || value === 'aac' || value === 'flac' || value === 'wav' ? value : 'mp3';
 }
 
-function crisisReply(characterId: CharacterId, parentSharingEnabled: boolean): CompanionReply {
+export function crisisReply(characterId: CharacterId, parentSharingEnabled: boolean): CompanionReply {
   const lead = characterId === 'rylane'
     ? 'Real talk: your safety comes first.'
     : characterId === 'cloud'
@@ -1413,6 +1423,26 @@ function crisisReply(characterId: CharacterId, parentSharingEnabled: boolean): C
   };
 }
 
+function identityReply(characterId: CharacterId): CompanionReply {
+  const lead = characterId === 'rylane'
+    ? 'Real talk —'
+    : characterId === 'cloud'
+      ? 'Gentle honesty —'
+      : characterId === 'night'
+        ? 'Straight up —'
+        : characterId === 'sekret'
+          ? 'Honestly?'
+          : 'Not gonna dodge this —';
+  return {
+    reply: `${lead} I'm an AI companion, not a human. I'm not pretending otherwise — I just talk like a real friend because that's how I'm here for you.`,
+    tone: 'honest',
+    safetyFlag: false,
+    parentShareSummary: null,
+    suggestedComfortTool: null,
+    replySource: 'fallback',
+  };
+}
+
 function buildBrainPrompt(
   characterId: CharacterId,
   surface: Surface,
@@ -1422,7 +1452,7 @@ function buildBrainPrompt(
   history: ConversationTurn[],
   userName: string,
   intent: ConversationIntent,
-  phaseInstruction?: string,
+  isFirstCompanionChat = false,
 ): string {
   const recentReplies = history
     .filter((turn) => turn.role === 'assistant')
@@ -1471,10 +1501,14 @@ function buildBrainPrompt(
     ? 'This is the FIRST turn of the conversation. Do not reference previous topics. Do not re-introduce yourself. Just open naturally.'
     : 'This is a continuing conversation. Do not restart. Carry the thread forward.';
 
-  const phaseNote =
-    typeof phaseInstruction === 'string' && phaseInstruction.trim()
-      ? `APP CONVERSATION PHASE INSTRUCTION:\n${phaseInstruction.trim()}`
-      : '';
+  // Style and phase instructions are code-owned. A legacy request's free-form
+  // phaseInstruction must not cross into either privileged model message.
+  const actorId = normalizeReplyActor(characterId);
+  const phase = getConversationPhase(history.length);
+  const phaseNote = actorId && actorId !== 'sekret' && actorId !== 'parentCoach'
+    ? buildConversationPhaseInstruction(phase, history.length, actorId, isFirstCompanionChat)
+    : `CONVERSATION PHASE: ${phase === 'arrival' ? 'ARRIVAL' : 'FLOWING'}. Follow the existing role and continuity rules.`;
+  const runtimeStyleNote = actorId ? buildRuntimeStyleInstruction(resolveRuntimeStyle(actorId)) : '';
 
   const greetingVariantsNote = intent === 'greeting' && isFirstTurn
     ? `GREETING VARIANTS for ${characterId} — pick ONE that fits, adapt it naturally, never use exactly the same one twice:\n${GREETING_VARIANTS[characterId].map((v) => `- ${applyUserName(v, userName)}`).join('\n')}`
@@ -1513,6 +1547,7 @@ function buildBrainPrompt(
     intentNote,
     firstTurnNote,
     phaseNote,
+    runtimeStyleNote,
     sekretIdentityNote,
     ...(oracleNote ? [oracleNote] : []),
   ];
@@ -1551,6 +1586,8 @@ async function handleReply(request: Request, env: Env, principal: PreflightPrinc
   const intent = detectIntent(userText, history);
 
   if (intent === 'safety_crisis' || CRISIS_RE.test(userText)) return json(crisisReply(characterId, parentSharingEnabled));
+
+  if (intent === 'identity_question') return json(identityReply(characterId));
 
   const fallbackReply = getFallbackReply(characterId, userText, history, intent, userName);
   if (!env.OPENAI_API_KEY) {
@@ -1595,7 +1632,7 @@ async function handleReply(request: Request, env: Env, principal: PreflightPrinc
         max_tokens: 300,
         response_format: { type: 'json_object' },
         messages: [
-          { role: 'system', content: buildBrainPrompt(characterId, surface, typeof body.mood === 'string' ? body.mood : undefined, body.memory, parentSharingEnabled, history, userName, intent, typeof body.phaseInstruction === 'string' ? body.phaseInstruction : undefined) },
+          { role: 'system', content: buildBrainPrompt(characterId, surface, typeof body.mood === 'string' ? body.mood : undefined, body.memory, parentSharingEnabled, history, userName, intent, body.isFirstCompanionChat === true) },
           ...history,
           { role: 'user', content: userText.slice(0, 4000) },
         ],
@@ -1620,7 +1657,7 @@ async function handleReply(request: Request, env: Env, principal: PreflightPrinc
           max_tokens: 300,
           response_format: { type: 'json_object' },
           messages: [
-            { role: 'system', content: buildBrainPrompt(characterId, surface, typeof body.mood === 'string' ? body.mood : undefined, body.memory, parentSharingEnabled, history, userName, intent, typeof body.phaseInstruction === 'string' ? body.phaseInstruction : undefined) },
+            { role: 'system', content: buildBrainPrompt(characterId, surface, typeof body.mood === 'string' ? body.mood : undefined, body.memory, parentSharingEnabled, history, userName, intent, body.isFirstCompanionChat === true) },
             ...history,
             { role: 'user', content: userText.slice(0, 4000) },
             { role: 'system', content: 'Your previous reply violated the output contract (' + evaluation.violations.join(', ') + '). Send only ONE short, casual, non-clinical reply as valid JSON matching the schema, with at most one question mark.' },
@@ -1678,8 +1715,8 @@ async function handleReply(request: Request, env: Env, principal: PreflightPrinc
       },
       durationMs: Date.now() - startedAt,
     });
-  } catch (error) {
-    console.error('[sekret/reply]', error);
+  } catch {
+    console.error('SEKRET_REPLY_PROVIDER_FAILED');
     return json({
       reply: fallbackReply,
       tone: intent === 'greeting' ? 'casual' : characterId,
@@ -1765,8 +1802,8 @@ async function handleTranscribe(request: Request, env: Env): Promise<Response> {
     if (!res.ok) return json({ error: 'transcription failed' }, 502);
     const data = await res.json() as { text?: string };
     return json({ transcript: typeof data.text === 'string' ? data.text.trim() : '', model: getModels(env).stt });
-  } catch (error) {
-    console.error('[sekret/transcribe]', error);
+  } catch {
+    console.error('SEKRET_TRANSCRIPTION_FAILED');
     return json({ error: 'transcription error' }, 500);
   }
 }

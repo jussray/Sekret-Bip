@@ -18,9 +18,9 @@ test('Worker rejects anonymous Supabase JWTs before creating a user principal', 
   assert.match(authSource, /return \{ ok: false, status: 403, error: 'anonymous user token not permitted' \};/);
 });
 
-test('explicit shared guest credential remains a separate allowed principal', () => {
+test('explicit loopback credential remains a separate development principal', () => {
   const jwtBranch = authSource.indexOf('if (token && hasJwtVerifier && looksLikeJwt(token))');
-  const sharedBranch = authSource.indexOf('if (token && sharedToken && timingSafeEqual(token, sharedToken))');
+  const sharedBranch = authSource.indexOf('if (devOpen && token && sharedToken && timingSafeEqual(token, sharedToken))');
 
   assert.ok(jwtBranch >= 0, 'Supabase JWT branch must exist');
   assert.ok(sharedBranch > jwtBranch, 'shared guest-token path must remain separate from JWT authentication');
