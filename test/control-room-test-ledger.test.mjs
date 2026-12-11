@@ -387,6 +387,21 @@ test('rejects an otherwise successful Supabase check whose project is unresolved
   assert.throws(() => assertLedgerMergeReady(ledger), /Supabase check target is unresolved/);
 });
 
+test('rejects noncanonical Supabase URL origins and embedded userinfo', () => {
+  const route = `/dashboard/project/${BIP_SUPABASE}`;
+  for (const details_url of [
+    `http://supabase.com${route}`,
+    `ftp://supabase.com${route}`,
+    `https://supabase.com:8443${route}`,
+    `https://example@supabase.com${route}`,
+  ]) {
+    const checks = selectLatestChecks([check({name: 'Supabase Preview', app: {slug: 'supabase'}, details_url})], SHA);
+    assert.equal(checks[0].providerAuthority, 'unknown-target');
+    assert.throws(() => assertLedgerMergeReady(buildTestLedger({repository: 'jussray/Sekret-Bip', sha: SHA, branch: 'main', checks, observerState: 'stable'})), /Supabase check target is unresolved/);
+  }
+  assert.equal(classifyProviderAuthority(check({app: {slug: 'supabase'}, details_url: `https://supabase.com:443${route}/branches`})).providerAuthority, 'canonical-target');
+});
+
 test('accepts an otherwise successful Supabase check bound to the canonical project', () => {
   const checks = selectLatestChecks([
     check({

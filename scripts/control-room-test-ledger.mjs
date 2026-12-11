@@ -56,7 +56,7 @@ function supabaseProjectRef(detailsUrl) {
   if (!value) return null;
   try {
     const url = new URL(value);
-    if (url.hostname !== 'supabase.com') return null;
+    if (url.origin !== 'https://supabase.com' || url.username || url.password) return null;
     const match = url.pathname.match(/^\/dashboard\/project\/([a-z0-9]+)(?:\/|$)/i);
     return match?.[1]?.toLowerCase() ?? null;
   } catch {
