@@ -81,3 +81,20 @@ test('valid non-object JSON is rejected before invite lookup or email delivery',
     assert.equal(r.lookups, 0);
   }
 });
+
+test('malformed nonempty JSON cannot create an invite or call email delivery', async () => {
+  for (const rawBody of ['{', '{"parentEmail":', '{"parentEmail":"parent@example.test",}']) {
+    const r = await invoke({ rawBody, transport: async () => { throw new Error('unexpected call'); } });
+    assert.equal(r.status, 400);
+    assert.deepEqual(r.body, { error: 'invalid_request_body' });
+    assert.equal(r.attempts, 0);
+    assert.equal(r.lookups, 0);
+  }
+});
+
+test('empty request body remains a manual-only invite', async () => {
+  const r = await invoke({ rawBody: '', transport: async () => { throw new Error('unexpected call'); } });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.email.status, 'not_requested');
+  assert.equal(r.attempts, 0);
+});
