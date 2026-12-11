@@ -16,9 +16,10 @@ const deepSeek = read('DeepSeek/deepseek-chat.md');
 test('founder Control Room exposes the social provisioning lab', () => {
   assert.match(screen, /SocialProvisioningLabPanel/);
   assert.match(screen, /'social-lab'/);
-  assert.match(screen, /\['social-lab', 'Social'\]/);
-  assert.match(screen, /id !== 'social-lab' \|\| profile\?\.can_manage_app/);
-  assert.match(screen, /surface === 'social-lab' && profile\?\.can_manage_app\s*\? <SocialProvisioningLabPanel/);
+  assert.match(screen, />Social</);
+  assert.match(screen, /profile\?\.can_manage_app === true && \(/);
+  assert.match(screen, /surface === 'social-lab' && profile\?\.can_manage_app === true\s*\? <SocialProvisioningLabPanel \/>/);
+  assert.ok(screen.indexOf('if (!isFounderProfile(profile))') < screen.indexOf('>Social</'));
   assert.match(panel, /getCurrentFounderProfile/);
   assert.match(panel, /isFounderProfile/);
   assert.match(panel, /profile\.can_manage_app/);

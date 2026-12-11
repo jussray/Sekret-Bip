@@ -6,8 +6,8 @@ import DevControlRoomWorkspace from './DevControlRoomWorkspace';
 import FounderOperatorPanel from '@/features/control-room/FounderOperatorPanel';
 import PromptOsPanel from '@/features/control-room/PromptOsPanel';
 import GuardianReviewsPanel from '@/features/control-room/GuardianReviewsPanel';
-import SocialProvisioningLabPanel from '@/features/control-room/SocialProvisioningLabPanel';
 import WorkerPanel from '@/features/control-room/WorkerPanel';
+import SocialProvisioningLabPanel from '@/features/control-room/SocialProvisioningLabPanel';
 import FallbackTelemetryPanel from '@/features/control-room/FallbackTelemetryPanel';
 import { getCurrentFounderProfile, isFounderProfile, type FounderProfile } from '@/services/founderAudit';
 
@@ -88,8 +88,7 @@ function FounderControlRoomSession({ userId }: { userId: string }) {
         ['guardian-reviews', 'Guardians'],
         ['prompt-os', 'Prompt OS'],
         ['worker', 'Worker'],
-        ['social-lab', 'Social'],
-      ] as const).filter(([id]) => id !== 'social-lab' || profile?.can_manage_app).map(([id, label]) => (
+      ] as const).map(([id, label]) => (
         <TouchableOpacity
           key={id}
           accessibilityRole="button"
@@ -101,6 +100,17 @@ function FounderControlRoomSession({ userId }: { userId: string }) {
           <Text style={[styles.label, surface === id && styles.activeLabel]}>{label}</Text>
         </TouchableOpacity>
       ))}
+      {profile?.can_manage_app === true && (
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel="Social"
+          accessibilityState={{ selected: surface === 'social-lab' }}
+          style={[styles.button, surface === 'social-lab' && styles.active]}
+          onPress={() => setSurface('social-lab')}
+        >
+          <Text style={[styles.label, surface === 'social-lab' && styles.activeLabel]}>Social</Text>
+        </TouchableOpacity>
+      )}
     </View>
     <View style={styles.content}>
       {surface === 'founder-operator'
@@ -113,7 +123,7 @@ function FounderControlRoomSession({ userId }: { userId: string }) {
               ? <GuardianReviewsPanel />
               : surface === 'prompt-os'
                 ? <PromptOsPanel />
-                : surface === 'social-lab' && profile?.can_manage_app
+                : surface === 'social-lab' && profile?.can_manage_app === true
                   ? <SocialProvisioningLabPanel />
                   : <WorkerPanel />}
     </View>
