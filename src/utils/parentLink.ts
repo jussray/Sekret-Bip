@@ -21,20 +21,37 @@ export interface RedeemedParentLink {
   linkId: string;
   teenUserId: string;
   parentUserId: string;
-  status: 'active';
-  activatedAt: string | null;
+  status: 'pending';
+  activatedAt: null;
 }
 
-export type ParentLinkStatus = 'pending' | 'active' | 'revoked' | 'expired';
-export type ParentLinkAccountSide = 'teen' | 'parent';
+export type ParentInviteEmailStatus = 'not_requested' | 'sent' | 'failed';
 
-export interface ParentLinkStatusSnapshot {
-  linkId: string;
-  status: ParentLinkStatus;
-  isActive: boolean;
-  updatedAt: string | null;
-  expiresAt: string | null;
-  canRevoke: boolean;
+export interface ParentInviteEmailDelivery {
+  status: ParentInviteEmailStatus;
+  errorCode?: string | null;
+}
+
+export interface GeneratedParentInvite {
+  code: string;
+  email: ParentInviteEmailDelivery;
+}
+
+export interface CreateParentInviteOptions {
+  parentEmail?: string | null;
+}
+
+interface ParentLinkCreateResponse {
+  ok?: unknown;
+  invite?: {
+    invite_code?: unknown;
+    expires_at?: unknown;
+  } | null;
+  email?: {
+    status?: unknown;
+    error_code?: unknown;
+  } | null;
+  error?: unknown;
 }
 
 interface RedeemParentLinkRow {
@@ -45,16 +62,7 @@ interface RedeemParentLinkRow {
   activated_at?: unknown;
 }
 
-interface ParentLinkStatusRow {
-  id?: unknown;
-  status?: unknown;
-  is_active?: unknown;
-  updated_at?: unknown;
-  expires_at?: unknown;
-}
-
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const PARENT_LINK_STATUSES = new Set<ParentLinkStatus>(['pending', 'active', 'revoked', 'expired']);
 
 async function auditParentLinkFailure(
   eventType: string,
@@ -71,6 +79,28 @@ async function auditParentLinkFailure(
 
 function rpcFailure(error: { message?: string | null; code?: string | null; hint?: string | null }): ParentLinkFailure {
   return mapParentLinkRpcError(error.message);
+}
+
+function normalizeOptionalEmail(value?: string | null): string | null {
+  const trimmed = value?.trim().toLowerCase() ?? '';
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+function parseEmailDelivery(
+  value: ParentLinkCreateResponse['email'],
+  requested: boolean,
+): ParentInviteEmailDelivery {
+  if (!requested) return { status: 'not_requested' };
+
+  if (value?.status === 'sent') return { status: 'sent' };
+  if (value?.status === 'failed') {
+    return {
+      status: 'failed',
+      errorCode: typeof value.error_code === 'string' ? value.error_code : null,
+    };
+  }
+
+  return { status: 'failed', errorCode: 'invalid_email_delivery_response' };
 }
 
 export function normalizeParentInviteCode(value: string): string {
@@ -91,48 +121,41 @@ export function validateRedeemedParentLink(
   if (typeof row.link_id !== 'string' || !UUID_PATTERN.test(row.link_id)) return null;
   if (typeof row.teen_user_id !== 'string' || !UUID_PATTERN.test(row.teen_user_id)) return null;
   if (typeof row.parent_user_id !== 'string' || row.parent_user_id !== expectedParentId) return null;
-  if (row.status !== 'active') return null;
+  if (row.status !== 'pending') return null;
   if (row.activated_at != null && typeof row.activated_at !== 'string') return null;
 
   return {
     linkId: row.link_id,
     teenUserId: row.teen_user_id,
     parentUserId: row.parent_user_id,
-    status: 'active',
-    activatedAt: row.activated_at ?? null,
+    status: 'pending',
+    activatedAt: null,
   };
 }
 
-async function currentUserIdResult(): Promise<ParentLinkResult<string>> {
+async function currentUserId(): Promise<string | null> {
   const sb = getSupabase();
-  if (!sb) {
-    return { ok: false, code: 'not_configured', message: 'The secure connection service is not configured.' };
-  }
+  if (!sb) return null;
   try {
     const { data, error } = await sb.auth.getUser();
     if (error) {
       await auditParentLinkFailure('auth_user_lookup_failed', new Error(error.message), {
         error_code: error.code ?? null,
       });
-      return { ok: false, code: 'server_error', message: 'Could not verify your account. Check your connection and try again.' };
+      return null;
     }
-    const userId = data?.user?.id;
-    if (!userId) {
-      return { ok: false, code: 'not_authenticated', message: 'Sign in to manage a parent relationship.' };
-    }
-    return { ok: true, value: userId };
+    const user = data?.user;
+    if (!user || user.is_anonymous === true) return null;
+    return user.id;
   } catch (error) {
     await auditParentLinkFailure('auth_user_lookup_threw', error);
-    return { ok: false, code: 'server_error', message: 'Could not verify your account. Check your connection and try again.' };
+    return null;
   }
 }
 
-async function currentUserId(): Promise<string | null> {
-  const result = await currentUserIdResult();
-  return result.ok ? result.value : null;
-}
-
-export async function generateInviteCodeResult(): Promise<ParentLinkResult<string>> {
+export async function generateInviteCodeWithDeliveryResult(
+  options: CreateParentInviteOptions = {},
+): Promise<ParentLinkResult<GeneratedParentInvite>> {
   const sb = getSupabase();
   if (!sb) {
     return { ok: false, code: 'not_configured', message: 'The secure connection service is not configured.' };
@@ -143,7 +166,42 @@ export async function generateInviteCodeResult(): Promise<ParentLinkResult<strin
     return { ok: false, code: 'not_authenticated', message: 'Sign in to create a parent invite code.' };
   }
 
+  const parentEmail = normalizeOptionalEmail(options.parentEmail);
+
   try {
+    if (parentEmail) {
+      const { data, error } = await sb.functions.invoke('parent-link-create', {
+        body: { parentEmail },
+      });
+
+      if (error) {
+        await auditParentLinkFailure('invite_generation_edge_failed', new Error(error.message), {
+          error_name: error.name,
+        });
+        return { ok: false, code: 'server_error', message: 'Could not create or email the invite code. Try again.' };
+      }
+
+      const payload = data as ParentLinkCreateResponse | null;
+      const rawCode = payload?.invite?.invite_code;
+      const code = typeof rawCode === 'string' ? normalizeParentInviteCode(rawCode) : '';
+      if (code.length !== PARENT_INVITE_CODE_LENGTH) {
+        await auditParentLinkFailure(
+          'invite_generation_edge_response_invalid',
+          new Error('Invalid parent-link-create response shape'),
+          { response_type: Array.isArray(data) ? 'array' : typeof data },
+        );
+        return { ok: false, code: 'invalid_response', message: 'The server returned an invalid invite code.' };
+      }
+
+      return {
+        ok: true,
+        value: {
+          code,
+          email: parseEmailDelivery(payload?.email, true),
+        },
+      };
+    }
+
     const { data, error } = await sb.rpc('create_parent_link_invite');
     if (error) {
       await auditParentLinkFailure('invite_generation_rpc_failed', new Error(error.message), {
@@ -164,11 +222,24 @@ export async function generateInviteCodeResult(): Promise<ParentLinkResult<strin
       return { ok: false, code: 'invalid_response', message: 'The server returned an invalid invite code.' };
     }
 
-    return { ok: true, value: code };
+    return {
+      ok: true,
+      value: {
+        code,
+        email: { status: 'not_requested' },
+      },
+    };
   } catch (error) {
     await auditParentLinkFailure('invite_generation_threw', error);
     return { ok: false, code: 'server_error', message: 'Could not create an invite code. Check your connection and try again.' };
   }
+}
+
+export async function generateInviteCodeResult(
+  options: CreateParentInviteOptions = {},
+): Promise<ParentLinkResult<string>> {
+  const result = await generateInviteCodeWithDeliveryResult(options);
+  return result.ok ? { ok: true, value: result.value.code } : result;
 }
 
 export async function generateInviteCode(): Promise<string | null> {
@@ -245,7 +316,7 @@ export async function redeemInviteCodeResult(
     if (Array.isArray(data) && data.length === 0) {
       await auditParentLinkFailure(
         'invite_redemption_expired',
-        new Error('Invite redemption returned no active link'),
+        new Error('Invite redemption returned no pending request'),
       );
       return {
         ok: false,
@@ -264,7 +335,7 @@ export async function redeemInviteCodeResult(
       return {
         ok: false,
         code: 'invalid_response',
-        message: 'The connection response could not be verified. Try again before entering Parent Side.',
+        message: 'The pending request could not be verified. Refresh and retry.',
       };
     }
 
@@ -275,83 +346,10 @@ export async function redeemInviteCodeResult(
   }
 }
 
+/** Legacy adapter: requesting a link never returns an active Teen ID. */
 export async function redeemInviteCode(code: string): Promise<string | null> {
-  const result = await redeemInviteCodeResult(code);
-  return result.ok ? result.value.teenUserId : null;
-}
-
-export async function fetchParentLinkStatuses(
-  accountSide: ParentLinkAccountSide,
-): Promise<ParentLinkResult<ParentLinkStatusSnapshot[]>> {
-  const sb = getSupabase();
-  if (!sb) {
-    return { ok: false, code: 'not_configured', message: 'The secure connection service is not configured.' };
-  }
-
-  const userResult = await currentUserIdResult();
-  if (!userResult.ok) return userResult;
-
-  try {
-    let query = sb
-      .from('parent_links')
-      .select('id,status,is_active,updated_at,expires_at')
-      .order('updated_at', { ascending: false });
-
-    query = accountSide === 'teen'
-      ? query.eq('teen_user_id', userResult.value)
-      : query.eq('parent_user_id', userResult.value);
-
-    const { data, error } = await query;
-    if (error) {
-      await auditParentLinkFailure('link_status_lookup_failed', new Error(error.message), {
-        account_side: accountSide,
-        error_code: error.code ?? null,
-      });
-      return { ok: false, code: 'server_error', message: 'Could not load relationship status. Check your connection and retry.' };
-    }
-
-    if (!Array.isArray(data)) {
-      await auditParentLinkFailure('link_status_response_invalid', new Error('Expected a relationship status list'), {
-        account_side: accountSide,
-        response_type: typeof data,
-      });
-      return { ok: false, code: 'invalid_response', message: 'The relationship status could not be verified. Retry before making changes.' };
-    }
-
-    const links: ParentLinkStatusSnapshot[] = [];
-    for (const value of data) {
-      const row = value as ParentLinkStatusRow;
-      if (
-        typeof row.id !== 'string'
-        || !UUID_PATTERN.test(row.id)
-        || typeof row.status !== 'string'
-        || !PARENT_LINK_STATUSES.has(row.status as ParentLinkStatus)
-        || typeof row.is_active !== 'boolean'
-        || (row.updated_at != null && typeof row.updated_at !== 'string')
-        || (row.expires_at != null && typeof row.expires_at !== 'string')
-      ) {
-        await auditParentLinkFailure('link_status_row_invalid', new Error('Unverified relationship status row'), {
-          account_side: accountSide,
-        });
-        return { ok: false, code: 'invalid_response', message: 'The relationship status could not be verified. Retry before making changes.' };
-      }
-
-      const status = row.status as ParentLinkStatus;
-      links.push({
-        linkId: row.id,
-        status,
-        isActive: row.is_active,
-        updatedAt: row.updated_at ?? null,
-        expiresAt: row.expires_at ?? null,
-        canRevoke: row.is_active && (status === 'pending' || status === 'active'),
-      });
-    }
-
-    return { ok: true, value: links };
-  } catch (error) {
-    await auditParentLinkFailure('link_status_lookup_threw', error, { account_side: accountSide });
-    return { ok: false, code: 'server_error', message: 'Could not load relationship status. Check your connection and retry.' };
-  }
+  await redeemInviteCodeResult(code);
+  return null;
 }
 
 export async function fetchLinkedTeenId(): Promise<string | null> {
@@ -416,46 +414,23 @@ export async function fetchLinkedParentId(): Promise<string | null> {
   }
 }
 
-export async function revokeParentLinkResult(
-  linkId?: string,
-): Promise<ParentLinkResult<boolean>> {
+export async function revokeParentLink(): Promise<boolean> {
   const sb = getSupabase();
-  if (!sb) {
-    return { ok: false, code: 'not_configured', message: 'The secure connection service is not configured.' };
-  }
-  if (linkId && !UUID_PATTERN.test(linkId)) {
-    return { ok: false, code: 'invalid_response', message: 'The selected relationship could not be verified. Refresh and try again.' };
-  }
-
-  const userResult = await currentUserIdResult();
-  if (!userResult.ok) return userResult;
+  if (!sb) return false;
+  if (!(await currentUserId())) return false;
 
   try {
-    const request = linkId
-      ? sb.rpc('revoke_parent_link', { p_link_id: linkId })
-      : sb.rpc('revoke_parent_link');
-    const { data, error } = await request;
+    const { data, error } = await sb.rpc('revoke_parent_link');
     if (error) {
       await auditParentLinkFailure('link_revocation_rpc_failed', new Error(error.message), {
         error_code: error.code ?? null,
       });
-      const failure = rpcFailure(error);
-      return { ok: false, ...failure };
+      return false;
     }
 
-    if (typeof data !== 'boolean') {
-      await auditParentLinkFailure('link_revocation_response_invalid', new Error('Invalid revocation response shape'));
-      return { ok: false, code: 'invalid_response', message: 'The server response could not be verified. Refresh relationship status before retrying.' };
-    }
-
-    return { ok: true, value: data };
+    return data === true;
   } catch (error) {
     await auditParentLinkFailure('link_revocation_threw', error);
-    return { ok: false, code: 'server_error', message: 'Could not unlink right now. Check your connection and try again.' };
+    return false;
   }
-}
-
-export async function revokeParentLink(linkId?: string): Promise<boolean> {
-  const result = await revokeParentLinkResult(linkId);
-  return result.ok && result.value;
 }
