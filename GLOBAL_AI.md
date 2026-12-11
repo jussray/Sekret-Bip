@@ -1,5 +1,13 @@
 # Se’kret Bip Global AI Contract
 
+## Mandatory Sauce Guard — founder-owned canonical skill
+
+Every contributor, AI agent (ChatGPT, Claude, Codex, Perplexity, and later assistants), reviewer, automation, or delegated writer touching this repository must follow the founder-owned `sauce-guard` skill **before any outward-facing communication** drawn from internal product work. Canonical source: `jussray/founder-control-room/.agents/skills/sauce-guard/SKILL.md`. Use the current canonical skill; this is a reference, not a replacement implementation or an approval to publish.
+
+Enforce: evidence before claims; classify each material claim CURRENT / HISTORICAL / STALE / SUPERSEDED / UNKNOWN; remove raw diffs, provider payloads, proprietary prompts/architecture, credentials, private teen/parent/customer content, and unapproved metrics; obtain **Current You**'s exact-copy approval; have FCR revalidate at publication; require provider readback for publication claims. Missing or inaccessible skill / absent approval means HOLD, never publish or share externally.
+
+**Separate machine-enforced log safety:** public posts and CI/job logs are different egress channels. Use the repository `scripts/audit-sauce-guard-logging.mjs` changed-line gate and fixed-event-code logs for any auth, account deletion, payment, teen, parent, safety, or provider interaction. Never log untrusted error messages, tokens, raw response bodies, identifiers, prompts, messages, or request payloads. A green log gate is not proof that Sauce Guard reviewed a public communication. Do not edit or bypass these rules to silence a scanner; resolve and review the finding.
+
 ## Parent and launch skills
 
 This repository inherits the private canonical `juss-founder-os` contract from `jussray/founder-control-room`.
@@ -31,6 +39,25 @@ Repeated `redteam` tokens are intentional.
 7. **OODA / truthmode** — re-observe, orient, decide one scoped path, act minimally, verify privacy and runtime behavior, separate fact from inference, and loop.
 
 Do not collapse the two redteam passes. The first attacks the product premise. The second attacks the chosen implementation.
+
+## Coordinated AI contract
+
+Every AI and provider must also read [`AI_COORDINATION.md`](./AI_COORDINATION.md).
+
+All agents serve one founder-defined mission through distinct lanes. Control Room assigns one active writer per artifact, preserves reviewer disagreement as evidence, and records every handoff. Agents may work in parallel only when their paths or external objects do not collide.
+
+The shared coordination sequence is:
+
+```text
+observe shared truth
+-> reserve a lane and artifact
+-> perform one bounded responsibility
+-> hand off evidence
+-> red-team the combined result
+-> founder approval at the next authority gate
+```
+
+No agent may silently duplicate another active implementation, overwrite another agent’s artifact, cross a human-required external-account gate, or convert a simulation into a live-success claim.
 
 ## Truth order
 
@@ -85,7 +112,7 @@ The root [`bip-os.md`](bip-os.md) and Control Room copy [`control-room/bip-os.md
 - `supabase/migrations/` is the schema source of truth.
 - Search for active importers before treating parallel screens, helpers, or services as canonical.
 - Preserve the current working path while isolating or clearly marking future and deprecated work.
-- The existing root `CLAUDE.md` is a verified design-system and Figma integration reference. This global contract governs cross-cutting product, security, provider, and execution behavior alongside it.
+- The existing root `CLAUDE.md` is a verified design-system and Figma integration reference. This global contract governs cross-cutting product, security, provider, execution, and coordination behavior alongside it.
 
 ## Provider roles
 
