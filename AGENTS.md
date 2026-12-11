@@ -425,3 +425,8 @@ never parked as a report. Never merge over a blocked mandatory gate or a
 red exact head. A credential- or founder-gated red gets a full diagnosis
 plus the one unblocking action named — never silence, never a faked fix.
 Full charter: `.github/agents/reds-implant.agent.md`.
+
+
+## Coordinated multi-AI contract
+
+Use [`AI_COORDINATION.md`](./AI_COORDINATION.md) for lane boundaries and handoffs. Apply the **one-writer rule**. Do not silently duplicate or overwrite work owned by another lane. Before loading a referenced skill, verify that skill exists on the active branch before relying on it. A simulated external-account rehearsal must stop at `human_required` and never implies live access or authorizes external action.

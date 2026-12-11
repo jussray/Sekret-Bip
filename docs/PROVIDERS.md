@@ -208,3 +208,8 @@ Every handoff must state:
 - rollback or fallback.
 
 A provider may produce a fluent response. It does not inherit permission to see, share, remember, or rewrite teen data because the prose sounded caring.
+
+
+## Coordinated provider lanes
+
+Providers share one founder-defined mission and must not duplicate another active implementation. Provider or tool registration is a capability declaration, not proof that an adapter is deployed. Use the coordination contract for handoffs; verify exact runtime evidence separately from registry or tool-schema presence.

@@ -6,11 +6,12 @@ import DevControlRoomWorkspace from './DevControlRoomWorkspace';
 import FounderOperatorPanel from '@/features/control-room/FounderOperatorPanel';
 import PromptOsPanel from '@/features/control-room/PromptOsPanel';
 import GuardianReviewsPanel from '@/features/control-room/GuardianReviewsPanel';
+import SocialProvisioningLabPanel from '@/features/control-room/SocialProvisioningLabPanel';
 import WorkerPanel from '@/features/control-room/WorkerPanel';
 import FallbackTelemetryPanel from '@/features/control-room/FallbackTelemetryPanel';
 import { getCurrentFounderProfile, isFounderProfile, type FounderProfile } from '@/services/founderAudit';
 
-type ControlRoomSurface = 'founder-operator' | 'operations' | 'fallbacks' | 'guardian-reviews' | 'prompt-os' | 'worker';
+type ControlRoomSurface = 'founder-operator' | 'operations' | 'fallbacks' | 'guardian-reviews' | 'prompt-os' | 'worker' | 'social-lab';
 
 export default function DevControlRoomScreen() {
   const { isAuthResolved, isAuthenticated, session } = useVerificationContext();
@@ -87,7 +88,8 @@ function FounderControlRoomSession({ userId }: { userId: string }) {
         ['guardian-reviews', 'Guardians'],
         ['prompt-os', 'Prompt OS'],
         ['worker', 'Worker'],
-      ] as const).map(([id, label]) => (
+        ['social-lab', 'Social'],
+      ] as const).filter(([id]) => id !== 'social-lab' || profile?.can_manage_app).map(([id, label]) => (
         <TouchableOpacity
           key={id}
           accessibilityRole="button"
@@ -111,7 +113,9 @@ function FounderControlRoomSession({ userId }: { userId: string }) {
               ? <GuardianReviewsPanel />
               : surface === 'prompt-os'
                 ? <PromptOsPanel />
-                : <WorkerPanel />}
+                : surface === 'social-lab' && profile?.can_manage_app
+                  ? <SocialProvisioningLabPanel />
+                  : <WorkerPanel />}
     </View>
   </View>;
 }
