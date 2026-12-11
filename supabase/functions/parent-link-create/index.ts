@@ -142,7 +142,11 @@ Deno.serve(async (req: Request) => {
 
   let input: ParentInviteRequest = {};
   try {
-    input = await req.json();
+    const parsed: unknown = await req.json();
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return json({ error: "invalid_request_body" }, 400);
+    }
+    input = parsed as ParentInviteRequest;
   } catch {
     input = {};
   }
