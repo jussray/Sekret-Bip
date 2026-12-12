@@ -90,6 +90,7 @@ test('reconciles a stale running GitHub Actions check from the completed Actions
         check_run_url: 'https://api.github.com/repos/jussray/Sekret-Bip/check-runs/119893375614',
         status: 'completed',
         conclusion: 'success',
+        steps: [{status: 'completed', conclusion: 'success'}],
         completed_at: '2026-10-22T14:58:05Z',
       };
     },
@@ -108,6 +109,7 @@ test('keeps a pending check when a completed Actions job has the wrong identity'
   });
   const exact = {
     id: 456, head_sha: SHA, status: 'completed', conclusion: 'success',
+    steps: [{status: 'completed', conclusion: 'success'}],
     check_run_url: 'https://api.github.com/repos/jussray/Sekret-Bip/check-runs/991',
   };
   for (const mismatch of [
@@ -124,6 +126,30 @@ test('keeps a pending check when a completed Actions job has the wrong identity'
     assert.equal(observed, stale);
     assert.equal(mapCheckState(observed), 'running');
   }
+});
+
+test('does not promote an exact success with absent, null, empty or skipped-only steps', async () => {
+  const stale = check({
+    id: 991, status: 'in_progress', conclusion: null,
+    details_url: 'https://github.com/jussray/Sekret-Bip/actions/runs/123/job/456',
+  });
+  const exact = {
+    id: 456, head_sha: SHA, status: 'completed', conclusion: 'success',
+    check_run_url: 'https://api.github.com/repos/jussray/Sekret-Bip/check-runs/991',
+  };
+  for (const steps of [undefined, null, [], [{status: 'completed', conclusion: 'skipped'}]]) {
+    const [observed] = await reconcileGithubActionsCheckRuns([stale], {
+      repository: 'jussray/Sekret-Bip', token: 'synthetic',
+      fetchJob: async () => ({...exact, steps}),
+    });
+    assert.equal(observed, stale);
+    assert.equal(mapCheckState(observed), 'running');
+  }
+  const [failed] = await reconcileGithubActionsCheckRuns([stale], {
+    repository: 'jussray/Sekret-Bip', token: 'synthetic',
+    fetchJob: async () => ({...exact, conclusion: 'startup_failure', steps: []}),
+  });
+  assert.equal(mapCheckState(failed), 'failed');
 });
 
 test('reconciliation fails closed when Actions job state is unavailable or still running', async () => {

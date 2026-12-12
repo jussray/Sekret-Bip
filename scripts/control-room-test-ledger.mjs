@@ -416,6 +416,10 @@ export async function reconcileGithubActionsCheckRuns(checkRuns, {repository, to
           clean(job?.check_run_url).toLowerCase() !== expectedCheck.toLowerCase()) return run;
       const conclusion = clean(job?.conclusion);
       if (!conclusion) return run;
+      // A successful conclusion without executed steps is not corroboration.
+      if (conclusion === 'success' && (!Array.isArray(job?.steps) ||
+          !job.steps.some((step) => clean(step?.status) === 'completed' &&
+            clean(step?.conclusion) === 'success'))) return run;
       return {
         ...run,
         status: 'completed',
