@@ -113,7 +113,7 @@ jobs:
       SUPABASE_RUNTIME_HEALTH_URL: https://tbsevonvegdnlyjgplmm.supabase.co/functions/v1/runtime-contract-health
       SUPABASE_RUNTIME_HEALTH_EVIDENCE_PATH: artifacts/supabase-runtime-contract-health.json
       SUPABASE_PROJECT_REF: tbsevonvegdnlyjgplmm
-      SUPABASE_SCHEMA_EVIDENCE_PATH: artifacts/supabase-production-schema.json
+      SUPABASE_SCHEMA_EVIDENCE_PATH: artifacts/supabase-management-api-schema.json
       EXPECTED_RELEASE_SHA: ${{ inputs.target_sha || github.sha }}
       RELEASE_OBSERVATION_ISSUE: '696'
     steps:

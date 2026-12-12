@@ -209,6 +209,30 @@ test('builds a separate blocked receipt without claiming verification', () => {
   assert.doesNotMatch(comment, /## VERIFIED:/);
 });
 
+test('blocked publication keeps failed runtime evidence separate from successful Management evidence', () => {
+  const runtimeEvidence = {
+    status: 'drift', verified: false, httpStatus: 503,
+    expected: {expectedLiveMaxVersion: '20261207121252'},
+    witness: {liveMaxVersion: '20261207121252'},
+  };
+  const schemaEvidence = {status: 'verified', verified: true};
+  const base = {expectedSha: SHA, repository: 'jussray/Sekret-Bip', runId: '123',
+    stepOutcomes: {supabase_schema: 'failure', supabase_management_identity: 'success'}};
+  const comment = buildReleaseBlockerComment({...base, runtimeEvidence, schemaEvidence});
+  assert.ok(comment.includes('Runtime evidence retained: `yes`'));
+  assert.ok(comment.includes('Runtime witness status: `drift`'));
+  assert.ok(comment.includes('Runtime witness verified: `no`'));
+  assert.ok(comment.includes('Management schema witness'));
+  assert.ok(comment.includes('Witness verified: `yes`'));
+  assert.doesNotMatch(comment, /## VERIFIED:/);
+  assert.ok(buildReleaseBlockerComment({...base, schemaEvidence}).includes('Runtime evidence retained: `no`'));
+  assert.ok(buildReleaseBlockerComment({...base, runtimeEvidence}).includes('Evidence retained: `no`'));
+  const inconsistent = {...runtimeEvidence, verified: true, status: 'verified', httpStatus: 200};
+  assert.ok(buildReleaseBlockerComment({...base, runtimeEvidence: inconsistent}).includes('Runtime witness verified: `no`'));
+  assert.match(workflow, /^      SUPABASE_SCHEMA_EVIDENCE_PATH: artifacts\/supabase-management-api-schema\.json$/m);
+  assert.match(workflow, /^      SUPABASE_RUNTIME_HEALTH_EVIDENCE_PATH: artifacts\/supabase-runtime-contract-health\.json$/m);
+});
+
 test('updates the existing marked release receipt instead of duplicating it', async () => {
   const calls = [];
   const fetchImpl = async (url, options = {}) => {

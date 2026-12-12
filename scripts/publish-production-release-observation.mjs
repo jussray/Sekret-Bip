@@ -142,6 +142,7 @@ This receipt is generated only after the exact-SHA Cloudflare observer, Pages re
 export function buildReleaseBlockerComment({
   evidence,
   schemaEvidence,
+  runtimeEvidence,
   expectedSha,
   repository,
   runId,
@@ -153,6 +154,11 @@ export function buildReleaseBlockerComment({
 
   const payload = objectOrEmpty(evidence);
   const schema = objectOrEmpty(schemaEvidence);
+  const runtime = objectOrEmpty(runtimeEvidence);
+  const runtimeRetained = Object.keys(runtime).length > 0;
+  const runtimeStatus = ['verified', 'drift', 'request-failed', 'invalid-json', 'evidence-invalid', 'initializing'].includes(runtime.status) ? runtime.status : 'unknown';
+  const httpStatus = Number.isInteger(runtime.httpStatus) && runtime.httpStatus >= 100 && runtime.httpStatus <= 599 ? String(runtime.httpStatus) : 'not observed';
+  const runtimeVersion = value => typeof value === 'string' && /^\d{14}$/.test(value) ? value : 'not observed';
   const pagesRelease = objectOrEmpty(payload.pagesRelease);
   const workerRuntime = objectOrEmpty(payload.workerRuntime);
   const checkSummary = objectOrEmpty(payload.checkSummary);
@@ -191,7 +197,15 @@ export function buildReleaseBlockerComment({
 ### Verification step outcomes
 ${stepLines}
 
-### Supabase production schema witness
+### Supabase runtime contract witness
+- Runtime evidence retained: \`${runtimeRetained ? 'yes' : 'no'}\`
+- Runtime witness status: \`${runtimeRetained ? runtimeStatus : 'not retained'}\`
+- Runtime HTTP status: \`${httpStatus}\`
+- Runtime expected migration head: \`${runtimeVersion(runtime.expected?.expectedLiveMaxVersion)}\`
+- Runtime observed migration head: \`${runtimeVersion(runtime.witness?.liveMaxVersion)}\`
+- Runtime witness verified: \`${runtime.verified === true && runtimeStatus === 'verified' && runtime.httpStatus >= 200 && runtime.httpStatus < 300 && stepOutcomes.supabase_schema === 'success' ? 'yes' : 'no'}\`
+
+### Supabase Management schema witness
 - Evidence retained: \`${schemaRetained ? 'yes' : 'no'}\`
 - Witness status: \`${schemaStatus}\`
 - Repository migration head: \`${safeValue(schema.expectedVersion, 'not observed')}\`
@@ -354,14 +368,16 @@ export async function publishProductionReleaseBlocker(env = process.env) {
   const expectedSha = env.EXPECTED_RELEASE_SHA || env.GITHUB_SHA;
   const stepOutcomes = parseStepOutcomes(env.RELEASE_STEP_OUTCOMES);
   const schemaEvidence = readOptionalEvidence(schemaEvidencePath);
+  const runtimeEvidencePath = env.SUPABASE_RUNTIME_HEALTH_EVIDENCE_PATH || 'artifacts/supabase-runtime-contract-health.json';
+  const runtimeEvidence = readOptionalEvidence(runtimeEvidencePath);
   const evidence = readEvidence(evidencePath, expectedSha, env.VERIFICATION_JOB_STATUS || 'failed');
 
   if (
     stepOutcomes.supabase_schema === 'failure'
-    && schemaEvidence
+    && runtimeEvidence
     && !fs.existsSync(evidencePath)
   ) {
-    evidence.readinessState = `supabase-${safeValue(schemaEvidence.status, 'blocked')}`;
+    evidence.readinessState = `supabase-${safeValue(runtimeEvidence.status, 'blocked')}`;
     evidence.observerError = null;
   }
 
@@ -369,6 +385,7 @@ export async function publishProductionReleaseBlocker(env = process.env) {
   const comment = buildReleaseBlockerComment({
     evidence,
     schemaEvidence,
+    runtimeEvidence,
     expectedSha,
     repository: env.GITHUB_REPOSITORY,
     runId: env.GITHUB_RUN_ID,
