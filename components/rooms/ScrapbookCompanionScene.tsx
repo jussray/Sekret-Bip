@@ -55,6 +55,7 @@ export function ScrapbookCompanionScene({ companion, weatherMode, onBack, onBipP
   const displayName = NAMES[character];
   const [previewNightActivity, setPreviewNightActivity] = useState(defaultNightActivity);
   const currentNightActivity = nightActivity ?? previewNightActivity;
+  const nightAnchors = Object.keys(NIGHT_ANCHORS) as NightAnchor[];
   const chooseNightAnchor = (anchor: NightAnchor) => {
     if (onNightAnchorChange) onNightAnchorChange(anchor);
     else setPreviewNightActivity(selectNightActivity(anchor));
@@ -114,7 +115,7 @@ export function ScrapbookCompanionScene({ companion, weatherMode, onBack, onBipP
             { height: companionHeight, width: companionWidth },
             character === 'rylane' && styles.syActor,
             character === 'cloud' && styles.cloudActor,
-            character === 'night' && { left: currentNightActivity.left },
+            character === 'night' && { left: currentNightActivity.left, bottom: compactViewport ? '36%' : '28%' },
           ]}
         >
           {character === 'cloud' && <View testID="scrapbook-cloud-aura" style={styles.cloudAura} />}
@@ -133,8 +134,10 @@ export function ScrapbookCompanionScene({ companion, weatherMode, onBack, onBipP
             <Text testID="night-current-anchor" style={styles.nightCurrent}>
               {currentNightActivity.label}
             </Text>
-            <View style={styles.nightAnchorRow}>
-              {(Object.keys(NIGHT_ANCHORS) as NightAnchor[]).map(anchor => (
+            <View style={styles.nightAnchorRows}>
+              {[nightAnchors.slice(0, 4), nightAnchors.slice(4)].map((row, index) => (
+                <View key={index} style={styles.nightAnchorRow}>
+                  {row.map(anchor => (
                 <Pressable
                   key={anchor}
                   testID={`night-anchor-${anchor}`}
@@ -146,6 +149,8 @@ export function ScrapbookCompanionScene({ companion, weatherMode, onBack, onBipP
                 >
                   <Text style={styles.nightAnchorText}>{NIGHT_ANCHORS[anchor].label}</Text>
                 </Pressable>
+                  ))}
+                </View>
               ))}
             </View>
           </View>
@@ -192,10 +197,11 @@ const styles = StyleSheet.create({
   syActor: { left: '19%' },
   nightControls: { alignSelf: 'center', width: '100%', maxWidth: 420, marginBottom: 8, padding: 6, borderRadius: 12, backgroundColor: 'rgba(27,12,46,0.9)' },
   nightCurrent: { color: '#f8efff', fontSize: 12, fontWeight: '700', textAlign: 'center', marginBottom: 3 },
+  nightAnchorRows: { gap: 4 },
   nightAnchorRow: { flexDirection: 'row', gap: 4 },
   nightAnchor: { flex: 1, minHeight: 44, justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderRadius: 8, borderColor: 'rgba(222,191,146,0.65)' },
   nightAnchorSelected: { backgroundColor: 'rgba(115,79,156,0.85)' },
-  nightAnchorText: { color: '#fff7f1', fontSize: 12, fontWeight: '700' },
+  nightAnchorText: { color: '#fff7f1', fontSize: 11, fontWeight: '700', textAlign: 'center' },
   cloudActor: { left: '22%', bottom: '24%' },
   avatar: { width: '100%', height: '100%' },
   cloudAura: { position: 'absolute', bottom: '12%', left: '4%', right: '4%', height: '75%', borderRadius: 999, backgroundColor: 'rgba(123, 216, 255, 0.27)', shadowColor: '#b7f4ff', shadowOpacity: 0.8, shadowRadius: 35 },

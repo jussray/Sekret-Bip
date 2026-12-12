@@ -261,3 +261,36 @@ test('Night scrapbook moves between three named anchors using the canonical comp
   await expect(actor).toBeVisible();
   await expect(page.getByTestId('scrapbook-bip-cta')).toHaveAccessibleName('Bip with Night');
 });
+ 
+for (const viewport of [{ width: 320, height: 640 }, { width: 390, height: 844 }]) {
+  test(`Night exposes eight distinct anchor positions at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.goto('/scrapbook-check-in?bipDevSide=teen&companion=night', { waitUntil: 'domcontentloaded' });
+    const actor = page.getByTestId('scrapbook-room-companion');
+    await expect(actor).toBeVisible({ timeout: 15_000 });
+    const positions = new Set<number>();
+    for (const [id, label] of [
+      ['window', 'Window'], ['desk', 'Desk'], ['moonChair', 'Moon chair'],
+      ['door', 'Door'], ['journal', 'Journal'], ['microphone', 'Microphone'],
+      ['recordPlayer', 'Record player'], ['floor', 'Floor'],
+    ]) {
+      const control = page.getByTestId('night-anchor-' + id);
+      await expect(control).toBeVisible();
+      await expect(control).toHaveAccessibleName('Move Night to ' + label);
+      const buttonBox = await control.boundingBox();
+      expect(buttonBox).not.toBeNull();
+      expect(buttonBox!.height).toBeGreaterThanOrEqual(44);
+      await control.click();
+      await expect(page.getByTestId('night-current-anchor')).toHaveText(label);
+      const actorBox = await actor.boundingBox();
+      expect(actorBox).not.toBeNull();
+      expect(actorBox!.x).toBeGreaterThanOrEqual(0);
+      expect(actorBox!.x + actorBox!.width).toBeLessThanOrEqual(viewport.width + 1);
+      positions.add(Math.round(actorBox!.x));
+    }
+    expect(positions.size).toBe(8);
+    await expect(actor).toHaveCount(1);
+    await expect(page.getByTestId('scrapbook-bip-cta')).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width + 1);
+  });
+}
