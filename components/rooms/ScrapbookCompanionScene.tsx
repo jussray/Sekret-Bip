@@ -4,6 +4,8 @@ import { AppState, Image, ImageBackground, Pressable, StyleSheet, Text, View, us
 import { LinearGradient } from 'expo-linear-gradient';
 import { IMAGES, getRoomPhase, type Character } from '../../constants/theme';
 import { getTeenCompanionAsset } from '../../src/utils/companions';
+import { getNightPoseAsset } from '../../src/config/nightRoomAssetRegistry';
+import { NIGHT_ANCHORS, defaultNightActivity, selectNightActivity, type NightActivity, type NightAnchor } from '../../src/features/rooms/nightRoomActivity';
 import { BareRoomRenderer } from './BareRoomRenderer';
 import { RoomWallScrapbook, getRoomWallCopy, type RoomWallIdentity } from './RoomWallScrapbook';
 
@@ -39,11 +41,24 @@ export function scrapbookCompanionDisplayName(value?: string | null): string {
   return NAMES[normalizeScrapbookCompanion(value)];
 }
 
-type SceneProps = { companion?: string | null; weatherMode?: 'rain'; onBack?: () => void; onBipPress: () => void };
+type SceneProps = {
+  companion?: string | null;
+  weatherMode?: 'rain';
+  onBack?: () => void;
+  onBipPress: () => void;
+  nightActivity?: NightActivity;
+  onNightAnchorChange?: (anchor: NightAnchor) => void;
+};
 
-export function ScrapbookCompanionScene({ companion, weatherMode, onBack, onBipPress }: SceneProps) {
+export function ScrapbookCompanionScene({ companion, weatherMode, onBack, onBipPress, nightActivity, onNightAnchorChange }: SceneProps) {
   const character = normalizeScrapbookCompanion(companion);
   const displayName = NAMES[character];
+  const [previewNightActivity, setPreviewNightActivity] = useState(defaultNightActivity);
+  const currentNightActivity = nightActivity ?? previewNightActivity;
+  const chooseNightAnchor = (anchor: NightAnchor) => {
+    if (onNightAnchorChange) onNightAnchorChange(anchor);
+    else setPreviewNightActivity(selectNightActivity(anchor));
+  };
   const [phase, setPhase] = useState(() => getRoomPhase(new Date(), weatherMode));
   useFocusEffect(useCallback(() => {
     const refresh = () => setPhase(getRoomPhase(new Date(), weatherMode));
@@ -99,12 +114,12 @@ export function ScrapbookCompanionScene({ companion, weatherMode, onBack, onBipP
             { height: companionHeight, width: companionWidth },
             character === 'rylane' && styles.syActor,
             character === 'cloud' && styles.cloudActor,
-            character === 'night' && styles.nightActor,
+            character === 'night' && { left: currentNightActivity.left },
           ]}
         >
           {character === 'cloud' && <View testID="scrapbook-cloud-aura" style={styles.cloudAura} />}
           <Image
-            source={AVATARS[character]}
+            source={character === 'night' ? getNightPoseAsset(currentNightActivity.pose).source : AVATARS[character]}
             resizeMode="contain"
             accessibilityLabel={displayName + ' companion inside their room'}
             testID={character === 'rylane' ? 'scrapbook-sy-actor' : 'scrapbook-room-companion'}
@@ -113,6 +128,28 @@ export function ScrapbookCompanionScene({ companion, weatherMode, onBack, onBipP
         </View>
       )}
       <View style={[styles.bottom, compactViewport && styles.bottomCompact]}>
+        {character === 'night' && (
+          <View style={styles.nightControls}>
+            <Text testID="night-current-anchor" style={styles.nightCurrent}>
+              {currentNightActivity.label}
+            </Text>
+            <View style={styles.nightAnchorRow}>
+              {(Object.keys(NIGHT_ANCHORS) as NightAnchor[]).map(anchor => (
+                <Pressable
+                  key={anchor}
+                  testID={`night-anchor-${anchor}`}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Move Night to ${NIGHT_ANCHORS[anchor].label}`}
+                  accessibilityState={{ selected: currentNightActivity.anchor === anchor }}
+                  onPress={() => chooseNightAnchor(anchor)}
+                  style={[styles.nightAnchor, currentNightActivity.anchor === anchor && styles.nightAnchorSelected]}
+                >
+                  <Text style={styles.nightAnchorText}>{NIGHT_ANCHORS[anchor].label}</Text>
+                </Pressable>
+              ))}
+            </View>
+          </View>
+        )}
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`Bip with ${displayName}`}
@@ -153,7 +190,12 @@ const styles = StyleSheet.create({
   roomName: { color: '#f8efff', fontSize: 14, fontWeight: '700', textShadowColor: '#0c051e', textShadowRadius: 6 },
   actor: { position: 'absolute', bottom: '12%', left: '3%', zIndex: 8, justifyContent: 'flex-end', alignItems: 'center' },
   syActor: { left: '19%' },
-  nightActor: { left: '6%' },
+  nightControls: { alignSelf: 'center', width: '100%', maxWidth: 420, marginBottom: 8, padding: 6, borderRadius: 12, backgroundColor: 'rgba(27,12,46,0.9)' },
+  nightCurrent: { color: '#f8efff', fontSize: 12, fontWeight: '700', textAlign: 'center', marginBottom: 3 },
+  nightAnchorRow: { flexDirection: 'row', gap: 4 },
+  nightAnchor: { flex: 1, minHeight: 44, justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderRadius: 8, borderColor: 'rgba(222,191,146,0.65)' },
+  nightAnchorSelected: { backgroundColor: 'rgba(115,79,156,0.85)' },
+  nightAnchorText: { color: '#fff7f1', fontSize: 12, fontWeight: '700' },
   cloudActor: { left: '22%', bottom: '24%' },
   avatar: { width: '100%', height: '100%' },
   cloudAura: { position: 'absolute', bottom: '12%', left: '4%', right: '4%', height: '75%', borderRadius: 999, backgroundColor: 'rgba(123, 216, 255, 0.27)', shadowColor: '#b7f4ff', shadowOpacity: 0.8, shadowRadius: 35 },

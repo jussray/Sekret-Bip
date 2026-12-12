@@ -239,3 +239,25 @@ test('Night scrapbook keeps User Room dashboard controls out of its companion sc
   await expect(intentions).toBeVisible({ timeout: 15_000 });
   await expect(customize).toBeVisible();
 });
+ 
+test('Night scrapbook moves between three named anchors using the canonical companion', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/scrapbook-check-in?bipDevSide=teen&companion=night', { waitUntil: 'domcontentloaded' });
+  const actor = page.getByTestId('scrapbook-room-companion');
+  const anchor = page.getByTestId('night-current-anchor');
+  await expect(actor).toBeVisible({ timeout: 15_000 });
+  await expect(anchor).toHaveText('Window');
+  const windowBox = await actor.boundingBox();
+  expect(windowBox).not.toBeNull();
+  await page.getByTestId('night-anchor-desk').click();
+  await expect(anchor).toHaveText('Desk');
+  await expect.poll(async () => (await actor.boundingBox())?.x ?? -1).toBeGreaterThan(windowBox!.x);
+  const deskBox = await actor.boundingBox();
+  expect(deskBox).not.toBeNull();
+  await page.getByTestId('night-anchor-moonChair').click();
+  await expect(anchor).toHaveText('Moon chair');
+  await expect.poll(async () => (await actor.boundingBox())?.x ?? Number.MAX_SAFE_INTEGER).toBeLessThan(deskBox!.x);
+  await expect(actor).toHaveCount(1);
+  await expect(actor).toBeVisible();
+  await expect(page.getByTestId('scrapbook-bip-cta')).toHaveAccessibleName('Bip with Night');
+});
