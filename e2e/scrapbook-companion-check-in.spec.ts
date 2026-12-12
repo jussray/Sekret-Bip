@@ -66,6 +66,8 @@ test('approved Sy evening scrapbook check-in renders at 390x844 and hands off to
 
   await cta.click();
   await expect(page).toHaveURL(/\/pages(?:\/|\?|$)/);
+  // Prove the selected companion, not merely the destination or card artwork.
+  await expect(page.getByTestId('pages-active-companion-name')).toHaveText('Sy');
   // Verify actual Pages artwork, not the inaccurate human Cloud in the mockup.
   await expect(page.getByTestId('pages-sy-boy-portrait')).toBeVisible();
   await expect(page.getByTestId('pages-cloud-sprite')).toBeVisible();
@@ -123,7 +125,7 @@ test('Ja alias reaches the existing Oracle-guided Pages tab without a duplicate 
 
   await page.getByTestId('scrapbook-bip-cta').click();
   await expect(page).toHaveURL(/\/pages(?:\/|\?|$)/);
-  await expect(page.getByText('Ja', { exact: true }).first()).toBeVisible();
+  await expect(page.getByTestId('pages-active-companion-name')).toHaveText('Ja');
 });
 
 
@@ -189,4 +191,137 @@ test('wall sayings change with real room phase without replacing scene or charac
   await expect(page.getByTestId('room-wall-phase')).toHaveText('MIDDAY CHECK-IN');
   await expect(page.getByTestId('room-wall-message')).toHaveText('you can reset the play.');
   await expect(page.getByTestId('room-production-art')).toBeVisible();
+});
+
+test.describe('mounted scrapbook phase refresh', () => {
+  test.describe.configure({ timeout: 60_000 });
+
+  test('a mounted scrapbook refreshes its wall phase when local time changes', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.addInitScript(() => {
+      Object.defineProperty(Date.prototype, 'getHours', { configurable: true, value: () => 12 });
+    });
+    await page.goto('/scrapbook-check-in?bipDevSide=teen&companion=sy', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByTestId('room-wall-phase')).toHaveText('MIDDAY CHECK-IN');
+    await page.evaluate(() => {
+      Object.defineProperty(Date.prototype, 'getHours', { configurable: true, value: () => 18 });
+    });
+    await expect(page.getByTestId('room-wall-phase')).toHaveText('EVENING CHECK-IN', { timeout: 35_000 });
+    await expect(page.getByTestId('scrapbook-sy-actor')).toBeVisible();
+  });
+});
+
+test('Night scrapbook keeps User Room dashboard controls out of its companion scene', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/room?bipDevSide=teen', { waitUntil: 'domcontentloaded' });
+
+  const intentions = page.getByTestId('daily-intentions-card');
+  const customize = page.getByRole('button', { name: 'Customize your room in VibeLab', exact: true });
+  const userRoomCompanion = page.getByTestId('room-companion-visual');
+
+  // Positive control: these are real User Room controls, not invented selectors.
+  await expect(intentions).toBeVisible({ timeout: 15_000 });
+  await expect(customize).toBeVisible();
+  await expect(userRoomCompanion).toBeVisible();
+
+  await page.goto('/scrapbook-check-in?bipDevSide=teen&companion=night', { waitUntil: 'domcontentloaded' });
+  await expect(page.getByTestId('scrapbook-companion-scene')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId('room-wall-scrapbook')).toBeVisible();
+  await expect(page.getByTestId('scrapbook-room-companion')).toBeVisible();
+  await expect(page.getByTestId('scrapbook-bip-cta')).toHaveAccessibleName('Bip with Night');
+  await expect(intentions).toBeHidden();
+  await expect(customize).toBeHidden();
+  await expect(userRoomCompanion).toBeHidden();
+
+  // The dashboard is excluded from the companion scene, not removed from Room.
+  await page.getByTestId('scrapbook-back').click();
+  await expect(page).toHaveURL(/\/room(?:\/|\?|$)/);
+  await expect(intentions).toBeVisible({ timeout: 15_000 });
+  await expect(customize).toBeVisible();
+});
+ 
+test('Night scrapbook moves between three named anchors using the canonical companion', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/scrapbook-check-in?bipDevSide=teen&companion=night', { waitUntil: 'domcontentloaded' });
+  const actor = page.getByTestId('scrapbook-room-companion');
+  const anchor = page.getByTestId('night-current-anchor');
+  const scene = page.getByTestId('scrapbook-companion-scene');
+  await expect(actor).toBeVisible({ timeout: 15_000 });
+  await expect(anchor).toHaveText('Window');
+  const windowBox = await actor.boundingBox();
+  expect(windowBox).not.toBeNull();
+  await page.getByTestId('night-anchor-desk').click();
+  await expect(anchor).toHaveText('Desk');
+  await expect.poll(async () => {
+    const [room, image] = await Promise.all([scene.boundingBox(), actor.boundingBox()]);
+    return room && image ? Math.abs(image.x - room.x - room.width * 0.20) : Infinity;
+  }).toBeLessThanOrEqual(2);
+  const deskBox = await actor.boundingBox();
+  expect(deskBox).not.toBeNull();
+  await page.getByTestId('night-anchor-moonChair').click();
+  await expect(anchor).toHaveText('Moon chair');
+  await expect.poll(async () => {
+    const [room, image] = await Promise.all([scene.boundingBox(), actor.boundingBox()]);
+    return room && image ? Math.abs(image.x - room.x - room.width * 0.13) : Infinity;
+  }).toBeLessThanOrEqual(2);
+  await expect(actor).toHaveCount(1);
+  await expect(actor).toBeVisible();
+  await expect(page.getByTestId('scrapbook-bip-cta')).toHaveAccessibleName('Bip with Night');
+});
+ 
+for (const viewport of [{ width: 320, height: 640 }, { width: 390, height: 844 }]) {
+  test(`Night exposes eight distinct anchor positions at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.goto('/scrapbook-check-in?bipDevSide=teen&companion=night', { waitUntil: 'domcontentloaded' });
+    const actor = page.getByTestId('scrapbook-room-companion');
+    await expect(actor).toBeVisible({ timeout: 15_000 });
+    const positions = new Set<number>();
+    const scene = page.getByTestId('scrapbook-companion-scene');
+    const expectedLeft = [6, 20, 13, 3, 9, 22, 1, 16];
+    let positionIndex = 0;
+    for (const [id, label] of [
+      ['window', 'Window'], ['desk', 'Desk'], ['moonChair', 'Moon chair'],
+      ['door', 'Door'], ['journal', 'Journal'], ['microphone', 'Microphone'],
+      ['recordPlayer', 'Record player'], ['floor', 'Floor'],
+    ]) {
+      const control = page.getByTestId('night-anchor-' + id);
+      await expect(control).toBeVisible();
+      await expect(control).toHaveAccessibleName('Move Night to ' + label);
+      const buttonBox = await control.boundingBox();
+      expect(buttonBox).not.toBeNull();
+      expect(buttonBox!.height).toBeGreaterThanOrEqual(44);
+      await control.click();
+      await expect(page.getByTestId('night-current-anchor')).toHaveText(label);
+      const target = expectedLeft[positionIndex++];
+      await expect.poll(async () => {
+        const [room, image] = await Promise.all([scene.boundingBox(), actor.boundingBox()]);
+        return room && image ? Math.abs(image.x - room.x - room.width * target / 100) : Infinity;
+      }).toBeLessThanOrEqual(1);
+      const actorBox = await actor.boundingBox();
+      expect(actorBox).not.toBeNull();
+      expect(actorBox!.x).toBeGreaterThanOrEqual(0);
+      expect(actorBox!.x + actorBox!.width).toBeLessThanOrEqual(viewport.width + 1);
+      positions.add(Math.round(actorBox!.x));
+    }
+    expect(positions.size).toBe(8);
+    await expect(actor).toHaveCount(1);
+    await expect(page.getByTestId('scrapbook-bip-cta')).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width + 1);
+  });
+}
+ 
+test('Night reaches the selected anchor with reduced motion enabled', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/scrapbook-check-in?bipDevSide=teen&companion=night', { waitUntil: 'domcontentloaded' });
+  const scene = page.getByTestId('scrapbook-companion-scene');
+  const actor = page.getByTestId('scrapbook-room-companion');
+  await expect(actor).toBeVisible({ timeout: 15_000 });
+  await page.getByTestId('night-anchor-desk').click();
+  await expect(page.getByTestId('night-current-anchor')).toHaveText('Desk');
+  await expect.poll(async () => {
+    const [room, image] = await Promise.all([scene.boundingBox(), actor.boundingBox()]);
+    return room && image ? Math.abs(image.x - room.x - room.width * 0.20) : Infinity;
+  }).toBeLessThanOrEqual(1);
+  await expect(actor).toHaveCount(1);
 });

@@ -60,9 +60,6 @@ test('Ja is the single visible alias of legacy Oracle, never a substitute actor'
   const legacyPages = readFileSync('screens/PagesScreen.tsx', 'utf8');
   assert.match(teenPages, /id: 'oracle',\s+name: 'Ja'/);
   assert.match(teenPages, /requested === 'ja' \? 'oracle' : requested/);
-  // A reused Pages route must honor a NEW explicit companion deep link.
-  assert.match(teenPages, /const incoming = COMPANIONS\.find\(c => c\.id === requestedTab\)\?\.id/);
-  assert.match(teenPages, /useEffect\(\(\) => \{[\s\S]*?setActiveTab\(incoming\);[\s\S]*?\}, \[requestedTab\]\)/);
   assert.match(legacyPages, /id: 'oracle', label: 'Ja'/);
   const history = readFileSync('app/(teen)/pages/history.tsx', 'utf8');
   const entry = readFileSync('app/(teen)/pages/[id].tsx', 'utf8');
@@ -97,7 +94,7 @@ test('Pages keeps Sy a boy and Cloud a glowing cloud, not a human substitute', (
 });
 
 test('room art is the screen, the shared scrapbook note is pinned to its wall', () => {
-  assert.match(component, /getRoomPhase\(new Date\(\)\)/);
+  assert.match(component, /getRoomPhase\(new Date\(\), weatherMode\)/);
   assert.match(component, /<BareRoomRenderer character=\{character as Character\} lightingMode=\{phase\}/);
   assert.match(component, /<RoomWallScrapbook character=\{character\} phase=\{phase\}/);
   assert.match(userRoom, /<BareRoomRenderer/);
@@ -142,6 +139,13 @@ test('Playwright witnesses the real room art, identity, wall note and Pages hand
   assert.match(e2e, /toHaveURL\(\/\\\/pages/);
 });
 
+test('browser handoff witnesses the active Pages companion for Sy and Ja', () => {
+  const pages = readFileSync('app/(teen)/pages/index.tsx', 'utf8');
+  assert.match(pages, /testID="pages-active-companion-name"[^>]*>\{companion\.name\}<\/Text>/);
+  assert.match(e2e, /getByTestId\('pages-active-companion-name'\)\)\.toHaveText\('Sy'\)/);
+  assert.match(e2e, /getByTestId\('pages-active-companion-name'\)\)\.toHaveText\('Ja'\)/);
+});
+
 test('Pages and immersive Room use the same approved separate actor art, not a flattened composite', () => {
   assert.match(component, /raylene: getTeenCompanionAsset\('raylene', 'neutral'\)/);
   assert.match(component, /rylane: getTeenCompanionAsset\('rylane', 'neutral'\)/);
@@ -154,4 +158,57 @@ test('Pages and immersive Room use the same approved separate actor art, not a f
   const bareRoom = readFileSync('components/rooms/BareRoomRenderer.tsx', 'utf8');
   assert.match(bareRoom, /room-production-art/);
   assert.match(bareRoom, /resized-bg|assets\/images\/archive/);
+});
+
+test('Pages consumes each deep link once and only persists actual AI companions', () => {
+  const pages = readFileSync('app/(teen)/pages/index.tsx', 'utf8');
+  const routeRead = pages.match(/  const \{ companion: companionParam \} = useLocalSearchParams[^\n]*\n([\s\S]*?)  const \[activeTab,/);
+  const focus = pages.match(/useFocusEffect\(useCallback\(\(\) => \{([\s\S]*?)\}, \[incoming, requested, setSelectedSekret\]\)\);/);
+  const ai = pages.match(/function isAiTab\(id: CompanionId\): id is AiCompanionId \{([\s\S]*?)\n\}/);
+  assert.ok(routeRead && focus && ai, 'one parameter read feeds the Pages focus handler');
+  assert.equal((pages.match(/useLocalSearchParams</g) ?? []).length, 1);
+  const run = new Function('companionParam', 'COMPANIONS', 'setActiveTab', 'setAvatarState', 'setSelectedSekret', 'router',
+    'function isAiTab(id) {' + ai[1] + '}\n' + routeRead[1] + focus[1]);
+  const ids = ['raylene', 'rylane', 'cloud', 'night', 'me', 'oracle'].map(id => ({ id }));
+  for (const [param, tab, pose, stored, clear] of [
+    ['ja', 'oracle', 'neutral', undefined, true],
+    ['oracle', 'oracle', 'neutral', undefined, true],
+    ['me', 'me', 'neutral', undefined, true],
+    [['night', 'me'], 'night', 'listening', 'night', true],
+    ['cloud', 'cloud', 'listening', 'cloud', true],
+    ['not-a-tab', undefined, undefined, undefined, true],
+    ['', undefined, undefined, undefined, false],
+    [undefined, undefined, undefined, undefined, false],
+  ]) {
+    const calls = [];
+    run(param, ids,
+      id => calls.push(['tab', id]),
+      value => calls.push(['avatar', value]),
+      id => calls.push(['store', id]),
+      { setParams: params => calls.push(['clear', params]) });
+    assert.deepEqual(calls, [
+      ...(tab ? [['tab', tab], ['avatar', pose]] : []),
+      ...(stored ? [['store', stored]] : []),
+      ...(clear ? [['clear', { companion: '' }]] : []),
+    ], JSON.stringify(param));
+  }
+});
+
+test('scrapbook phase follows focus, active app state, elapsed time and rain theme', () => {
+  assert.match(route, /weatherMode=\{theme === 'rain' \? 'rain' : undefined\}/);
+  assert.match(component, /useState\(\(\) => getRoomPhase\(new Date\(\), weatherMode\)\)/);
+  assert.match(component, /useFocusEffect\(useCallback\(\(\) => \{/);
+  assert.match(component, /const refresh = \(\) => setPhase\(getRoomPhase\(new Date\(\), weatherMode\)\);/);
+  assert.match(component, /refresh\(\);\s*const timer = setInterval\(refresh, 30_000\)/);
+  assert.match(component, /AppState.addEventListener\('change', state => \{\s*if \(state === 'active'\) refresh\(\);/);
+  assert.match(component, /clearInterval\(timer\);\s*subscription.remove\(\);/);
+  assert.match(component, /\}, \[weatherMode\]\)\);/);
+});
+
+test('Night anchor motion follows the shared accessibility setting and cancels on cleanup', () => {
+  assert.match(component, /const reduceMotion = useReducedMotion\(\)/);
+  assert.match(component, /if \(reduceMotion\) \{\s*nightLeft\.setValue\(target\);/);
+  assert.match(component, /Animated\.timing\(nightLeft, \{[\s\S]*?toValue: target,[\s\S]*?useNativeDriver: false/);
+  assert.match(component, /return \(\) => movement\.stop\(\)/);
+  assert.match(component, /character === 'night' && \{ left: reduceMotion \? currentNightActivity\.left : animatedNightLeft/);
 });

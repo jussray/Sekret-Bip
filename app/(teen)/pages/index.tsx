@@ -279,50 +279,27 @@ export default function TeenPagesRoute() {
     teenGender,
   } = useAppContext();
   const { companion: companionParam } = useLocalSearchParams<{ companion?: string | string[] }>();
-  const requestedCompanion = Array.isArray(companionParam) ? companionParam[0] : companionParam;
-
-  // ── Companion state ────────────────────────────────────────────────────────
-  const { companion: entryCompanion } = useLocalSearchParams<{ companion?: string | string[] }>();
-  const requested = Array.isArray(entryCompanion) ? entryCompanion[0] : entryCompanion;
+  const requested = Array.isArray(companionParam) ? companionParam[0] : companionParam;
   const requestedTab = requested === 'ja' ? 'oracle' : requested;
+  const incoming = COMPANIONS.find(c => c.id === requestedTab)?.id;
   const [activeTab, setActiveTab] = useState<CompanionId>(() =>
-    (COMPANIONS.some(c => c.id === requestedTab) ? requestedTab
-      : COMPANIONS.some(c => c.id === selectedSekret) ? selectedSekret : 'raylene') as CompanionId,
+    incoming ?? (COMPANIONS.find(c => c.id === selectedSekret)?.id ?? 'raylene'),
   );
-
-  // Pages is a mounted tab route, so scrapbook handoff must apply when Pages
-  // regains focus. Consume the query parameter immediately after applying it so
-  // normal companion tab changes are not permanently overridden by stale URL state.
-  useFocusEffect(useCallback(() => {
-    if (!requestedCompanion) return;
-    const nextCompanion = COMPANIONS.some(c => c.id === requestedCompanion)
-      ? requestedCompanion as CompanionId
-      : null;
-    if (!nextCompanion) {
-      router.setParams({ companion: '' });
-      return;
-    }
-
-    setActiveTab(nextCompanion);
-    setSelectedSekret(nextCompanion);
-    router.setParams({ companion: '' });
-  }, [requestedCompanion, setSelectedSekret]));
-
   const [avatarState, setAvatarState] = useState<SekretAvatarState>('neutral');
   const { total: totalPoints } = usePoints();
 
-  // A Pages screen can stay mounted while navigation changes its companion
-  // query. Apply a new explicit deep link without overriding subsequent
-  // manual tab choices when the query stays unchanged.
-  useEffect(() => {
-    if (!requestedTab) return;
-    const incoming = COMPANIONS.find(c => c.id === requestedTab)?.id;
-    if (!incoming) return;
-    setActiveTab(incoming);
-    setAvatarState(isAiTab(incoming) ? 'listening' : 'neutral');
-  }, [requestedTab]);
-
-
+  // Pages stays mounted between tab visits. Consume a deep link on focus
+  // and do not let it override subsequent manual choices or persist "Me"/Ja.
+  useFocusEffect(useCallback(() => {
+    if (!requested) return;
+    if (incoming) {
+      const ai = isAiTab(incoming);
+      setActiveTab(incoming);
+      setAvatarState(ai ? 'listening' : 'neutral');
+      if (ai) setSelectedSekret(incoming);
+    }
+    router.setParams({ companion: '' });
+  }, [incoming, requested, setSelectedSekret]));
 
   // ── Composer state ─────────────────────────────────────────────────────────
   const [locked, setLocked]     = useState(false);
@@ -1056,7 +1033,7 @@ export default function TeenPagesRoute() {
         )}
         <View style={s.companionMeta}>
           <Text style={[s.kicker, { color: companion.accent }]}>SE&apos;KRET PAGES</Text>
-          <Text style={s.title}>{companion.name}</Text>
+          <Text testID="pages-active-companion-name" accessibilityRole="header" style={s.title}>{companion.name}</Text>
           <Text style={s.companionVibe}>{companion.vibe}</Text>
         </View>
       </View>

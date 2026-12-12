@@ -9,7 +9,7 @@ import {
 } from '../../components/rooms/ScrapbookCompanionScene';
 
 export default function ScrapbookCheckInRoute() {
-  const { selectedSekret } = useAppContext();
+  const { selectedSekret, theme, nightRoomActivity, setNightRoomAnchor } = useAppContext();
   const { companion } = useLocalSearchParams<{ companion?: string | string[] }>();
   const requestedCompanion = Array.isArray(companion) ? companion[0] : companion;
   const activeCompanion = requestedCompanion ?? selectedSekret;
@@ -27,7 +27,11 @@ export default function ScrapbookCheckInRoute() {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: '#09031c' }} edges={['top', 'bottom']}>
       <ScrapbookCompanionScene
+        key={nightRoomActivity ? 'session-room' : 'preview-room'}
         companion={activeCompanion}
+        nightActivity={nightRoomActivity ?? undefined}
+        onNightAnchorChange={nightRoomActivity ? setNightRoomAnchor : undefined}
+        weatherMode={theme === 'rain' ? 'rain' : undefined}
         onBack={() => router.replace(TEEN_ROUTES.room as never)}
         onBipPress={openPages}
       />
