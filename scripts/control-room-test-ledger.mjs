@@ -499,9 +499,10 @@ function writeLedger(outputPath, ledger) {
 }
 
 // Workflow startup failures may have no job or check-run record. Preserve the
-// latest failed startup separately by workflow identity and event; never infer a pass.
+// failed startup by workflow identity and event until that same lane succeeds.
 export function workflowStartupFailureChecks(runs, sha, repository) {
   const latest = new Map();
+  const latestStartupFailure = new Map();
   for (const run of runs) {
     if (run?.head_sha !== sha) continue;
     if (String(run.path ?? '').split('@')[0] === '.github/workflows/control-room-test-ledger.yml') continue;
@@ -512,19 +513,32 @@ export function workflowStartupFailureChecks(runs, sha, repository) {
     const key = JSON.stringify([String(run.workflow_id), run.event, run.head_branch]);
     const old = latest.get(key);
     if (!old || BigInt(run.id) > BigInt(old.id)) latest.set(key, run);
+    const oldFailure = latestStartupFailure.get(key);
+    if (run.status === 'completed' && run.conclusion === 'startup_failure' &&
+        (!oldFailure || BigInt(run.id) > BigInt(oldFailure.id))) {
+      latestStartupFailure.set(key, run);
+    }
   }
-  return [...latest.values()].filter(run => run.status === 'completed' && run.conclusion === 'startup_failure')
-    .map(run => ({
+  return [...latest].flatMap(([key, newest]) => {
+    if (newest.status === 'completed' && newest.conclusion === 'success') return [];
+    // GitHub may return only the newer state of the same run ID on a rerun.
+    // A rerun pending before its first job must not vanish from the ledger.
+    const pendingRetry = Number.isSafeInteger(newest.run_attempt) && newest.run_attempt > 1 &&
+      ['queued', 'running'].includes(mapCheckState(newest));
+    const run = latestStartupFailure.get(key) ?? (pendingRetry ? newest : null);
+    if (!run) return [];
+    return [{
       id: String(run.id),
       name: `Workflow startup: ${run.name} (${run.event}, workflow ${run.workflow_id})`,
       app: {slug: 'github-actions-workflow'},
       head_sha: sha,
-      status: 'completed',
-      conclusion: 'startup_failure',
+      status: run.status,
+      conclusion: run.conclusion ?? null,
       started_at: run.created_at,
       completed_at: run.updated_at,
       details_url: `https://github.com/${repository}/actions/runs/${run.id}`,
-    }));
+    }];
+  });
 }
 
 export async function fetchExactHeadEvidence({repository, sha, token, getJson = githubJson, sleepImpl = sleep}) {

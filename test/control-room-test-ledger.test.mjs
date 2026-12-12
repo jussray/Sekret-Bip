@@ -912,3 +912,32 @@ test('retries a foreign-head snapshot and returns only the corrected complete re
   assert.equal(calls, 2);
   assert.deepEqual(delays, [250]);
 });
+
+test('queued, skipped or cancelled retries do not erase an exact-head startup failure', () => {
+  const failed = {id: 501, workflow_id: 10, name: 'PR Continuity', event: 'pull_request_target',
+    path: '.github/workflows/pr-continuity.yml', head_branch: 'fix/ledger', head_sha: SHA,
+    status: 'completed', conclusion: 'startup_failure'};
+  for (const next of [
+    {...failed, id: 502, status: 'queued', conclusion: null},
+    {...failed, id: 503, conclusion: 'skipped'},
+    {...failed, id: 504, conclusion: 'cancelled'},
+  ]) {
+    const checks = workflowStartupFailureChecks([next, failed], SHA, 'jussray/Sekret-Bip');
+    assert.equal(checks.length, 1);
+    assert.notEqual(mapCheckState(checks[0]), 'passed');
+    assert.notEqual(mapCheckState(checks[0]), 'skipped');
+    assert.match(checks[0].details_url, /\/501$/);
+  }
+  assert.deepEqual(workflowStartupFailureChecks([failed, {...failed, id: 505, conclusion: 'success'}],
+    SHA, 'jussray/Sekret-Bip'), []);
+});
+
+test('a pending workflow retry remains visible before any check-run is scheduled', () => {
+  const retry = {id: 600, workflow_id: 30, name: 'Merge Membrane', event: 'pull_request_target',
+    path: '.github/workflows/github-merge-membrane.yml', head_branch: 'fix/ledger', head_sha: SHA,
+    run_attempt: 2, status: 'in_progress', conclusion: null};
+  const [result] = workflowStartupFailureChecks([retry], SHA, 'jussray/Sekret-Bip');
+  assert.ok(result);
+  assert.equal(mapCheckState(result), 'running');
+  assert.match(result.details_url, /\/600$/);
+});
