@@ -495,8 +495,69 @@ function writeLedger(outputPath, ledger) {
   fs.writeFileSync(outputPath, `${JSON.stringify(ledger, null, 2)}\n`, 'utf8');
 }
 
+// Workflow startup failures may have no job or check-run record. Preserve the
+// latest failed startup separately by workflow identity and event; never infer a pass.
+export function workflowStartupFailureChecks(runs, sha, repository) {
+  const latest = new Map();
+  for (const run of runs) {
+    if (run?.head_sha !== sha) continue;
+    if (String(run.path ?? '').split('@')[0] === '.github/workflows/control-room-test-ledger.yml') continue;
+    if (!/^\d+$/.test(String(run.id ?? '')) || !/^\d+$/.test(String(run.workflow_id ?? '')) ||
+        !run.event || !run.name || !run.head_branch) {
+      throw new Error('Invalid exact-head workflow-run identity.');
+    }
+    const key = JSON.stringify([String(run.workflow_id), run.event, run.head_branch]);
+    const old = latest.get(key);
+    if (!old || BigInt(run.id) > BigInt(old.id)) latest.set(key, run);
+  }
+  return [...latest.values()].filter(run => run.status === 'completed' && run.conclusion === 'startup_failure')
+    .map(run => ({
+      id: String(run.id),
+      name: `Workflow startup: ${run.name} (${run.event}, workflow ${run.workflow_id})`,
+      app: {slug: 'github-actions-workflow'},
+      head_sha: sha,
+      status: 'completed',
+      conclusion: 'startup_failure',
+      started_at: run.created_at,
+      completed_at: run.updated_at,
+      details_url: `https://github.com/${repository}/actions/runs/${run.id}`,
+    }));
+}
+
+export async function fetchExactHeadEvidence({repository, sha, token, getJson = githubJson, sleepImpl = sleep}) {
+  const [owner, repo] = repository.split('/');
+  const [checks, workflows] = await Promise.all([
+    fetchAllCheckRuns({repository, sha, token, getJson, sleepImpl}),
+    (async () => {
+      const runs = [];
+      let total = null;
+      for (let page = 1; page <= 10; page += 1) {
+        const url = new URL(`https://api.github.com/repos/${owner}/${repo}/actions/runs`);
+        url.searchParams.set('head_sha', sha);
+        url.searchParams.set('per_page', '100');
+        url.searchParams.set('page', String(page));
+        const payload = await getJson(url, token);
+        if (!Array.isArray(payload?.workflow_runs) || !Number.isSafeInteger(payload.total_count) ||
+            payload.total_count < 0 || (total !== null && total !== payload.total_count)) {
+          throw new CheckSnapshotUnstableError('Incomplete or moving exact-head workflow-run snapshot.');
+        }
+        total = payload.total_count;
+        runs.push(...payload.workflow_runs);
+        if (payload.workflow_runs.length < 100) break;
+      }
+      const ids = runs.map(run => String(run?.id ?? ''));
+      if (runs.length !== total || ids.some(id => !/^\d+$/.test(id)) ||
+          new Set(ids).size !== ids.length || runs.some(run => run.head_sha !== sha)) {
+        throw new CheckSnapshotUnstableError('Incomplete, duplicate or mismatched exact-head workflow-run snapshot.');
+      }
+      return runs;
+    })(),
+  ]);
+  return [...checks, ...workflowStartupFailureChecks(workflows, sha, repository)];
+}
+
 export async function observeExactHeadChecks(env = process.env, {
-  now = Date.now, sleepImpl = sleep, fetchRuns = fetchAllCheckRuns,
+  now = Date.now, sleepImpl = sleep, fetchRuns = fetchExactHeadEvidence,
   reconcileRuns = reconcileGithubActionsCheckRuns, writeLedgerImpl = writeLedger,
 } = {}) {
   const repository = clean(env.GITHUB_REPOSITORY);

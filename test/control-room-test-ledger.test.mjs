@@ -4,6 +4,8 @@ import {
   aggregateTestLedger,
   CheckSnapshotUnstableError,
   fetchAllCheckRuns,
+  fetchExactHeadEvidence,
+  workflowStartupFailureChecks,
   observeExactHeadChecks,
   assertLedgerMergeReady,
   buildTestLedger,
@@ -859,4 +861,30 @@ test('reconciliation failure invalidates the previous snapshot before propagatin
     assert.deepEqual(receipts.at(-1).checks, []);
     assert.throws(() => assertLedgerMergeReady(receipts.at(-1)));
   }
+});
+
+test('a jobless workflow startup failure remains visible despite a green check lane on another event', async () => {
+  const startup = {id: 101, workflow_id: 10, name: 'PR Continuity', event: 'pull_request_target',
+    path: '.github/workflows/pr-continuity.yml', head_branch: 'fix/ledger', head_sha: SHA,
+    status: 'completed', conclusion: 'startup_failure'};
+  const green = {...startup, id: 102, event: 'pull_request', conclusion: 'success'};
+  const rows = await fetchExactHeadEvidence({repository: 'jussray/Sekret-Bip', sha: SHA,
+    token: 'synthetic', getJson: async url => url.pathname.endsWith('/check-runs')
+      ? {total_count: 1, check_runs: [check()]}
+      : {total_count: 2, workflow_runs: [startup, green]}});
+  const checks = selectLatestChecks(rows, SHA);
+  assert.equal(checks.find(row => row.app === 'github-actions-workflow').state, 'failed');
+  assert.throws(() => assertLedgerMergeReady(buildTestLedger({repository: 'jussray/Sekret-Bip',
+    sha: SHA, checks, observerState: 'stable'})), /check failures remain/);
+  assert.deepEqual(workflowStartupFailureChecks([startup, {...startup, id: 103, conclusion: 'success'}],
+    SHA, 'jussray/Sekret-Bip'), []);
+  assert.deepEqual(workflowStartupFailureChecks([{...startup, path: '.github/workflows/control-room-test-ledger.yml'}],
+    SHA, 'jussray/Sekret-Bip'), []);
+});
+
+test('an incomplete workflow-run snapshot cannot corroborate green checks', async () => {
+  await assert.rejects(fetchExactHeadEvidence({repository: 'jussray/Sekret-Bip', sha: SHA,
+    token: 'synthetic', getJson: async url => url.pathname.endsWith('/check-runs')
+      ? {total_count: 1, check_runs: [check()]}
+      : {total_count: 1, workflow_runs: []}}), /Incomplete, duplicate or mismatched/);
 });
