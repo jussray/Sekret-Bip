@@ -477,9 +477,12 @@ export async function fetchAllCheckRuns({
     }
     const ids = runs.map((run) => String(run?.id ?? ''));
     const invalidIds = ids.some((id) => !/^\d+$/.test(id)) || new Set(ids).size !== runs.length;
-    if (!invalidIds && !countMoved && providerTotal === runs.length) return runs;
+    const mismatchedHead = runs.some((run) => normalizeSha(run?.head_sha) !== normalizeSha(sha));
+    if (!invalidIds && !mismatchedHead && !countMoved && providerTotal === runs.length) return runs;
 
-    lastError = invalidIds
+    lastError = mismatchedHead
+      ? new CheckSnapshotUnstableError('GitHub check-run snapshot returned missing or mismatched head SHA; refusing partial ledger.')
+      : invalidIds
       ? new CheckSnapshotUnstableError('GitHub check-run pagination returned missing or duplicate IDs; refusing partial ledger.')
       : new CheckSnapshotUnstableError(`GitHub check-run enumeration incomplete: fetched ${runs.length} of ${providerTotal}; refusing partial ledger.`);
     if (attempt < CHECK_SNAPSHOT_RETRY_DELAYS_MS.length) {

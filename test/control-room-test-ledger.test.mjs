@@ -784,7 +784,7 @@ test('non-retryable snapshot failure also overwrites previous evidence before pr
 
 test('enumerates a complete provider snapshot and refuses incomplete, duplicate or malformed pages', async () => {
   const args = {repository: 'jussray/Sekret-Bip', sha: SHA, token: 'synthetic', sleepImpl: async () => {}};
-  const row = (id) => ({id});
+  const row = (id) => ({id, head_sha: SHA});
   assert.deepEqual(await fetchAllCheckRuns({...args, getJson: async () => ({
     total_count: 2, check_runs: [row(1), row(2)],
   })}), [row(1), row(2)]);
@@ -800,7 +800,7 @@ test('enumerates a complete provider snapshot and refuses incomplete, duplicate 
 });
 
 test('re-enumerates moving page boundaries rather than deduplicating partial proof', async () => {
-  const row = (id) => ({id});
+  const row = (id) => ({id, head_sha: SHA});
   const firstPage = Array.from({length: 100}, (_, i) => row(i + 1));
   let calls = 0;
   const result = await fetchAllCheckRuns({
@@ -887,4 +887,28 @@ test('an incomplete workflow-run snapshot cannot corroborate green checks', asyn
     token: 'synthetic', getJson: async url => url.pathname.endsWith('/check-runs')
       ? {total_count: 1, check_runs: [check()]}
       : {total_count: 1, workflow_runs: []}}), /Incomplete, duplicate or mismatched/);
+});
+
+test('rejects a complete count with foreign or missing check-run SHA', async () => {
+  const base = {repository: 'jussray/Sekret-Bip', sha: SHA, token: 'synthetic', sleepImpl: async () => {}};
+  for (const invalid of [check({id: 2, head_sha: 'a'.repeat(40)}), check({id: 2, head_sha: undefined})]) {
+    await assert.rejects(fetchAllCheckRuns({...base, getJson: async () => ({
+      total_count: 2, check_runs: [check({id: 1}), invalid],
+    })}), CheckSnapshotUnstableError);
+  }
+});
+
+test('retries a foreign-head snapshot and returns only the corrected complete response', async () => {
+  let calls = 0;
+  const delays = [];
+  const result = await fetchAllCheckRuns({
+    repository: 'jussray/Sekret-Bip', sha: SHA, token: 'synthetic',
+    sleepImpl: async ms => delays.push(ms),
+    getJson: async () => ({
+      total_count: 2, check_runs: [check({id: 1}), check({id: 2, head_sha: ++calls === 1 ? 'a'.repeat(40) : SHA})],
+    }),
+  });
+  assert.deepEqual(result, [check({id: 1}), check({id: 2})]);
+  assert.equal(calls, 2);
+  assert.deepEqual(delays, [250]);
 });
