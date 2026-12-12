@@ -58,11 +58,33 @@ export function evaluateRuntimeContractHealth(payload) {
     pgjwtVersion: witness.pgjwtVersion === RUNTIME_SCHEMA_WITNESS.expectedPgjwtVersion,
     schemaVerified: witness.verified === true,
     noMissingContracts: Array.isArray(payload?.missing) && payload.missing.length === 0,
+    requiredContractVersion: Array.isArray(payload?.contracts) &&
+      payload.contracts.filter(row => row?.contractKey === 'consent_deletion_runtime_truth').length === 1 &&
+      payload.contracts.some(row => row?.contractKey === 'consent_deletion_runtime_truth' &&
+        row.expectedVersion === '20260715060000' && row.actualVersion === '20260715060000'),
   };
 
+  const verified = Object.values(checks).every(Boolean);
+  // Report the runtime's configured expectations independently from the
+  // schema values it reports observing. Neither alone authorizes release.
+  const expectedPinsMatch = [
+    'contractVersion', 'authorityFloorVersion', 'expectedHistorySha256',
+    'expectedLiveMaxVersion', 'expectedHistoryCount',
+    'expectedPgjwtInstalled', 'expectedPgjwtVersion',
+  ].every(key => checks[key] === true);
+  const reportedObservedPinsMatch = [
+    'historySha256', 'liveMaxVersion', 'historyCount',
+    'pgjwtInstalled', 'pgjwtVersion',
+  ].every(key => checks[key] === true);
+  const classification = verified ? 'verified'
+    : !expectedPinsMatch && reportedObservedPinsMatch ? 'runtime-expected-pins-mismatch'
+    : !reportedObservedPinsMatch ? 'reported-observed-pins-mismatch-or-missing'
+    : 'runtime-contract-unverified';
+
   return {
-    verified: Object.values(checks).every(Boolean),
+    verified,
     checks,
+    diagnosis: { classification, expectedPinsMatch, reportedObservedPinsMatch },
     witness,
     contracts: Array.isArray(payload?.contracts) ? payload.contracts : [],
     missing: Array.isArray(payload?.missing) ? payload.missing : null,
@@ -81,6 +103,7 @@ export async function verifySupabaseRuntimeContractHealth(options = {}) {
     expected: RUNTIME_SCHEMA_WITNESS,
     httpStatus: null,
     checks: null,
+    diagnosis: null,
     witness: null,
     contracts: [],
     missing: null,
@@ -116,6 +139,7 @@ export async function verifySupabaseRuntimeContractHealth(options = {}) {
 
   const evaluated = evaluateRuntimeContractHealth(payload);
   evidence.checks = evaluated.checks;
+  evidence.diagnosis = evaluated.diagnosis;
   evidence.witness = evaluated.witness;
   evidence.contracts = evaluated.contracts;
   evidence.missing = evaluated.missing;
@@ -130,7 +154,7 @@ export async function verifySupabaseRuntimeContractHealth(options = {}) {
       .map(([name]) => name)
       .join(',');
     throw new Error(
-      `SUPABASE_RUNTIME_SCHEMA_WITNESS_DRIFT: http=${response.status}; failed=${failedChecks || 'unknown'}`,
+      `SUPABASE_RUNTIME_SCHEMA_WITNESS_DRIFT: http=${response.status}; failed=${failedChecks || 'unknown'}; diagnosis=${evaluated.diagnosis.classification}`,
     );
   }
 

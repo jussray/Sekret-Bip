@@ -214,3 +214,42 @@ test('blocked release receipt names Supabase preflight failure without inventing
   assert.match(published, /Observer error: `none reported`/);
   assert.doesNotMatch(published, /Evidence file was not found at .*cloudflare-native-deploy/);
 });
+
+
+test('modern blocker never substitutes Management schema evidence for a missing runtime witness', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sekret-modern-schema-receipt-'));
+  const schemaPath = path.join(tmp, 'supabase-management-api-schema.json');
+  const runtimePath = path.join(tmp, 'supabase-runtime-contract-health.json');
+  const originalFetch = globalThis.fetch;
+  const comments = [];
+  try {
+    fs.writeFileSync(schemaPath, JSON.stringify({schemaVersion: 3, verified: true,
+      status: 'verified', expectedVersion: SCHEMA_HEAD}), 'utf8');
+    globalThis.fetch = async (url, options = {}) => {
+      if (String(url).includes('?per_page=100')) return jsonResponse([]);
+      comments.push(JSON.parse(options.body).body);
+      return jsonResponse({id: 1234}, 201);
+    };
+    const env = {
+      GITHUB_TOKEN: 'synthetic-test-token', GITHUB_REPOSITORY: 'jussray/Sekret-Bip',
+      GITHUB_RUN_ID: '123', EXPECTED_RELEASE_SHA: SHA, RELEASE_OBSERVATION_ISSUE: '696',
+      VERIFICATION_JOB_STATUS: 'failure',
+      RELEASE_STEP_OUTCOMES: JSON.stringify({supabase_schema: 'failure', supabase_management_identity: 'success'}),
+      CLOUDFLARE_EVIDENCE_PATH: path.join(tmp, 'missing-cloudflare.json'),
+      SUPABASE_SCHEMA_EVIDENCE_PATH: schemaPath,
+      SUPABASE_RUNTIME_HEALTH_EVIDENCE_PATH: runtimePath,
+    };
+    await publishProductionReleaseBlocker(env);
+    assert.match(comments[0], /Readiness state: `evidence-missing`/);
+    assert.match(comments[0], /Runtime evidence retained: `no`/);
+    assert.match(comments[0], /Witness verified: `yes`/);
+    fs.writeFileSync(runtimePath, JSON.stringify({status: 'drift', verified: false, httpStatus: 503}), 'utf8');
+    await publishProductionReleaseBlocker(env);
+    assert.match(comments[1], /Readiness state: `supabase-drift`/);
+    assert.match(comments[1], /Runtime witness verified: `no`/);
+    assert.doesNotMatch(comments[1], /## VERIFIED:/);
+  } finally {
+    globalThis.fetch = originalFetch;
+    fs.rmSync(tmp, {recursive: true, force: true});
+  }
+});

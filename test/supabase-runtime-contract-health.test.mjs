@@ -45,6 +45,56 @@ test('runtime schema witness accepts only the exact bounded fingerprint', () => 
   assert.equal(Object.values(evaluated.checks).every(Boolean), true);
 });
 
+test('requires one exact consent and deletion runtime contract even when other health fields pass', () => {
+  const valid = healthyPayload().contracts[0];
+  for (const contracts of [
+    undefined,
+    [],
+    [{...valid, contractKey: 'unrelated'}],
+    [{...valid, actualVersion: '20260715060001'}],
+    [valid, valid],
+    [{...valid, expectedVersion: 'wrong'}],
+  ]) {
+    const result = evaluateRuntimeContractHealth(healthyPayload({contracts}));
+    assert.equal(result.checks.requiredContractVersion, false);
+    assert.equal(result.verified, false);
+  }
+  assert.equal(evaluateRuntimeContractHealth(healthyPayload()).checks.requiredContractVersion, true);
+});
+
+test('distinguishes stale runtime expectations from reported observed schema fields without granting verification', () => {
+  const payload = healthyPayload();
+  payload.healthy = false;
+  Object.assign(payload.schemaWitness, {
+    expectedHistorySha256: '0'.repeat(64),
+    expectedLiveMaxVersion: '20261020075835',
+    expectedHistoryCount: 35,
+    verified: false,
+  });
+  const result = evaluateRuntimeContractHealth(payload);
+  assert.equal(result.verified, false);
+  assert.deepEqual(result.diagnosis, {
+    classification: 'runtime-expected-pins-mismatch',
+    expectedPinsMatch: false,
+    reportedObservedPinsMatch: true,
+  });
+});
+
+test('missing or mismatched reported schema fields are not classified as matching', () => {
+  for (const witness of [undefined, { ...healthyPayload().schemaWitness, historySha256: '0'.repeat(64) }]) {
+    const result = evaluateRuntimeContractHealth(healthyPayload({ schemaWitness: witness }));
+    assert.equal(result.verified, false);
+    assert.equal(result.diagnosis.reportedObservedPinsMatch, false);
+    assert.equal(result.diagnosis.classification, 'reported-observed-pins-mismatch-or-missing');
+  }
+});
+
+test('matching pins do not override unhealthy runtime or missing contract proof', () => {
+  const result = evaluateRuntimeContractHealth(healthyPayload({ healthy: false }));
+  assert.equal(result.verified, false);
+  assert.equal(result.diagnosis.classification, 'runtime-contract-unverified');
+});
+
 test('runtime schema witness fails closed when production migration history drifts', () => {
   const payload = healthyPayload();
   payload.schemaWitness.historySha256 = '0'.repeat(64);
@@ -80,6 +130,8 @@ test('runtime verifier writes inspectable evidence and rejects stale Edge Functi
   assert.equal(evidence.verified, false);
   assert.equal(evidence.status, 'drift');
   assert.equal(evidence.checks.contractVersion, false);
+  assert.equal(evidence.diagnosis.classification, 'runtime-expected-pins-mismatch');
+  assert.equal(evidence.diagnosis.reportedObservedPinsMatch, true);
 });
 
 test('runtime witness rejects the prior 35-record snapshot even when marked healthy', () => {
