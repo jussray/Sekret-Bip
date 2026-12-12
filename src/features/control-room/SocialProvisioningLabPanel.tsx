@@ -84,7 +84,7 @@ function buildChecks(platform: PlatformDefinition): string[] {
   ];
 }
 
-export default function SocialProvisioningLabPanel() {
+export default function SocialProvisioningLabPanel({ authorizedUserId }: { authorizedUserId: string }) {
   const [authorized, setAuthorized] = useState<boolean | null>(null);
   const [results, setResults] = useState<Record<PlatformId, RehearsalResult>>(() => emptyResults());
 
@@ -92,12 +92,14 @@ export default function SocialProvisioningLabPanel() {
     let active = true;
     void getCurrentFounderProfile().then(profile => {
       if (!active) return;
-      setAuthorized(Boolean(profile && isFounderProfile(profile) && profile.can_manage_app));
+      setAuthorized(Boolean(profile && profile.user_id === authorizedUserId && isFounderProfile(profile) && profile.can_manage_app));
+    }).catch(() => {
+      if (active) setAuthorized(false);
     });
     return () => {
       active = false;
     };
-  }, []);
+  }, [authorizedUserId]);
 
   const completedCount = useMemo(
     () => Object.values(results).filter(result => result.status === 'human_required').length,
