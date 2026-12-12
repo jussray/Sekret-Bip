@@ -58,6 +58,10 @@ export function evaluateRuntimeContractHealth(payload) {
     pgjwtVersion: witness.pgjwtVersion === RUNTIME_SCHEMA_WITNESS.expectedPgjwtVersion,
     schemaVerified: witness.verified === true,
     noMissingContracts: Array.isArray(payload?.missing) && payload.missing.length === 0,
+    requiredContractVersion: Array.isArray(payload?.contracts) &&
+      payload.contracts.filter(row => row?.contractKey === 'consent_deletion_runtime_truth').length === 1 &&
+      payload.contracts.some(row => row?.contractKey === 'consent_deletion_runtime_truth' &&
+        row.expectedVersion === '20260715060000' && row.actualVersion === '20260715060000'),
   };
 
   const verified = Object.values(checks).every(Boolean);

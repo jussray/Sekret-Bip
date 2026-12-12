@@ -45,6 +45,23 @@ test('runtime schema witness accepts only the exact bounded fingerprint', () => 
   assert.equal(Object.values(evaluated.checks).every(Boolean), true);
 });
 
+test('requires one exact consent and deletion runtime contract even when other health fields pass', () => {
+  const valid = healthyPayload().contracts[0];
+  for (const contracts of [
+    undefined,
+    [],
+    [{...valid, contractKey: 'unrelated'}],
+    [{...valid, actualVersion: '20260715060001'}],
+    [valid, valid],
+    [{...valid, expectedVersion: 'wrong'}],
+  ]) {
+    const result = evaluateRuntimeContractHealth(healthyPayload({contracts}));
+    assert.equal(result.checks.requiredContractVersion, false);
+    assert.equal(result.verified, false);
+  }
+  assert.equal(evaluateRuntimeContractHealth(healthyPayload()).checks.requiredContractVersion, true);
+});
+
 test('distinguishes stale runtime expectations from reported observed schema fields without granting verification', () => {
   const payload = healthyPayload();
   payload.healthy = false;
