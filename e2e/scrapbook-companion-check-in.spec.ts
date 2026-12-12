@@ -210,3 +210,32 @@ test.describe('mounted scrapbook phase refresh', () => {
     await expect(page.getByTestId('scrapbook-sy-actor')).toBeVisible();
   });
 });
+
+test('Night scrapbook keeps User Room dashboard controls out of its companion scene', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/room?bipDevSide=teen', { waitUntil: 'domcontentloaded' });
+
+  const intentions = page.getByTestId('daily-intentions-card');
+  const customize = page.getByRole('button', { name: 'Customize your room in VibeLab', exact: true });
+  const userRoomCompanion = page.getByTestId('room-companion-visual');
+
+  // Positive control: these are real User Room controls, not invented selectors.
+  await expect(intentions).toBeVisible({ timeout: 15_000 });
+  await expect(customize).toBeVisible();
+  await expect(userRoomCompanion).toBeVisible();
+
+  await page.goto('/scrapbook-check-in?bipDevSide=teen&companion=night', { waitUntil: 'domcontentloaded' });
+  await expect(page.getByTestId('scrapbook-companion-scene')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId('room-wall-scrapbook')).toBeVisible();
+  await expect(page.getByTestId('scrapbook-room-companion')).toBeVisible();
+  await expect(page.getByTestId('scrapbook-bip-cta')).toHaveAccessibleName('Bip with Night');
+  await expect(intentions).toBeHidden();
+  await expect(customize).toBeHidden();
+  await expect(userRoomCompanion).toBeHidden();
+
+  // The dashboard is excluded from the companion scene, not removed from Room.
+  await page.getByTestId('scrapbook-back').click();
+  await expect(page).toHaveURL(/\/room(?:\/|\?|$)/);
+  await expect(intentions).toBeVisible({ timeout: 15_000 });
+  await expect(customize).toBeVisible();
+});
