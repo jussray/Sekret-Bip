@@ -243,7 +243,8 @@ export function buildCloudflareAccessBlockerEvidence(evidence) {
       : 'cloudflare-access-intercepted';
   return {
     version: 5,
-    commitSha: expectedSha,
+    // A transport blocker has no independently observed release identity.
+    commitSha: null,
     expectedSha,
     status: 'failed',
     complete: false,
@@ -285,7 +286,8 @@ export function buildFrontendRuntimeBlockerEvidence(evidence) {
   const expectedSha = safeString(evidence?.expectedSha)?.toLowerCase() ?? null;
   return {
     version: 5,
-    commitSha: expectedSha,
+    // A transport blocker has no independently observed release identity.
+    commitSha: null,
     expectedSha,
     status: 'failed',
     complete: false,

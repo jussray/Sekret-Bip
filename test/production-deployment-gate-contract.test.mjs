@@ -211,6 +211,9 @@ test('frontend runtime mismatch preserves healthy backend identity in a separate
   const blocker = buildFrontendRuntimeBlockerEvidence(evidence);
   assert.equal(blocker.version, 5);
   assert.equal(blocker.readinessState, 'frontend-runtime-mismatch');
+  assert.equal(blocker.commitSha, null);
+  assert.equal(blocker.expectedSha, expectedSha);
+  assert.equal(blocker.complete, false);
   assert.deepEqual(blocker.transportBlocker.blockedSurfaces, ['frontend']);
   assert.equal(blocker.transportBlocker.frontendStatus, 405);
   assert.equal(blocker.workerRuntime.releaseSha, expectedSha);
@@ -294,7 +297,8 @@ test('Access interception is promoted into the retained v5 blocker receipt evide
   });
 
   assert.equal(blocker.version, 5);
-  assert.equal(blocker.commitSha, expectedSha);
+  assert.equal(blocker.commitSha, null);
+  assert.equal(blocker.expectedSha, expectedSha);
   assert.equal(blocker.status, 'failed');
   assert.equal(blocker.complete, false);
   assert.equal(blocker.readinessState, 'cloudflare-access-intercepted');
