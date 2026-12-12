@@ -4,6 +4,8 @@ import {
   aggregateTestLedger,
   CheckSnapshotUnstableError,
   fetchAllCheckRuns,
+  fetchExactHeadEvidence,
+  workflowStartupFailureChecks,
   observeExactHeadChecks,
   assertLedgerMergeReady,
   buildTestLedger,
@@ -90,6 +92,7 @@ test('reconciles a stale running GitHub Actions check from the completed Actions
         check_run_url: 'https://api.github.com/repos/jussray/Sekret-Bip/check-runs/119893375614',
         status: 'completed',
         conclusion: 'success',
+        steps: [{status: 'completed', conclusion: 'success'}],
         completed_at: '2026-10-22T14:58:05Z',
       };
     },
@@ -108,6 +111,7 @@ test('keeps a pending check when a completed Actions job has the wrong identity'
   });
   const exact = {
     id: 456, head_sha: SHA, status: 'completed', conclusion: 'success',
+    steps: [{status: 'completed', conclusion: 'success'}],
     check_run_url: 'https://api.github.com/repos/jussray/Sekret-Bip/check-runs/991',
   };
   for (const mismatch of [
@@ -124,6 +128,30 @@ test('keeps a pending check when a completed Actions job has the wrong identity'
     assert.equal(observed, stale);
     assert.equal(mapCheckState(observed), 'running');
   }
+});
+
+test('does not promote an exact success with absent, null, empty or skipped-only steps', async () => {
+  const stale = check({
+    id: 991, status: 'in_progress', conclusion: null,
+    details_url: 'https://github.com/jussray/Sekret-Bip/actions/runs/123/job/456',
+  });
+  const exact = {
+    id: 456, head_sha: SHA, status: 'completed', conclusion: 'success',
+    check_run_url: 'https://api.github.com/repos/jussray/Sekret-Bip/check-runs/991',
+  };
+  for (const steps of [undefined, null, [], [{status: 'completed', conclusion: 'skipped'}]]) {
+    const [observed] = await reconcileGithubActionsCheckRuns([stale], {
+      repository: 'jussray/Sekret-Bip', token: 'synthetic',
+      fetchJob: async () => ({...exact, steps}),
+    });
+    assert.equal(observed, stale);
+    assert.equal(mapCheckState(observed), 'running');
+  }
+  const [failed] = await reconcileGithubActionsCheckRuns([stale], {
+    repository: 'jussray/Sekret-Bip', token: 'synthetic',
+    fetchJob: async () => ({...exact, conclusion: 'startup_failure', steps: []}),
+  });
+  assert.equal(mapCheckState(failed), 'failed');
 });
 
 test('reconciliation fails closed when Actions job state is unavailable or still running', async () => {
@@ -368,6 +396,53 @@ test('fails closed when a stable terminal exact-head check failed', () => {
     () => assertLedgerMergeReady(ledger),
     /Exact-head check failures remain/,
   );
+});
+
+test('rejects an otherwise successful Supabase check whose project is unresolved', () => {
+  const checks = selectLatestChecks([
+    check({
+      name: 'Supabase Preview',
+      app: {slug: 'supabase'},
+      details_url: 'https://supabase.com/dashboard',
+    }),
+  ], SHA);
+  const ledger = buildTestLedger({
+    repository: 'jussray/Sekret-Bip', sha: SHA, branch: 'main',
+    checks, observerState: 'stable',
+  });
+  assert.equal(ledger.aggregate.counts.passed, 1);
+  assert.equal(checks[0].authorityDisposition, 'blocked');
+  assert.throws(() => assertLedgerMergeReady(ledger), /Supabase check target is unresolved/);
+});
+
+test('rejects noncanonical Supabase URL origins and embedded userinfo', () => {
+  const route = `/dashboard/project/${BIP_SUPABASE}`;
+  for (const details_url of [
+    `http://supabase.com${route}`,
+    `ftp://supabase.com${route}`,
+    `https://supabase.com:8443${route}`,
+    `https://example@supabase.com${route}`,
+  ]) {
+    const checks = selectLatestChecks([check({name: 'Supabase Preview', app: {slug: 'supabase'}, details_url})], SHA);
+    assert.equal(checks[0].providerAuthority, 'unknown-target');
+    assert.throws(() => assertLedgerMergeReady(buildTestLedger({repository: 'jussray/Sekret-Bip', sha: SHA, branch: 'main', checks, observerState: 'stable'})), /Supabase check target is unresolved/);
+  }
+  assert.equal(classifyProviderAuthority(check({app: {slug: 'supabase'}, details_url: `https://supabase.com:443${route}/branches`})).providerAuthority, 'canonical-target');
+});
+
+test('accepts an otherwise successful Supabase check bound to the canonical project', () => {
+  const checks = selectLatestChecks([
+    check({
+      name: 'Supabase Preview',
+      app: {slug: 'supabase'},
+      details_url: `https://supabase.com/dashboard/project/${BIP_SUPABASE}`,
+    }),
+  ], SHA);
+  const ledger = buildTestLedger({
+    repository: 'jussray/Sekret-Bip', sha: SHA, branch: 'main',
+    checks, observerState: 'stable',
+  });
+  assert.equal(assertLedgerMergeReady(ledger), ledger);
 });
 
 test('allows stable terminal success with intentionally skipped checks', () => {
@@ -709,7 +784,7 @@ test('non-retryable snapshot failure also overwrites previous evidence before pr
 
 test('enumerates a complete provider snapshot and refuses incomplete, duplicate or malformed pages', async () => {
   const args = {repository: 'jussray/Sekret-Bip', sha: SHA, token: 'synthetic', sleepImpl: async () => {}};
-  const row = (id) => ({id});
+  const row = (id) => ({id, head_sha: SHA});
   assert.deepEqual(await fetchAllCheckRuns({...args, getJson: async () => ({
     total_count: 2, check_runs: [row(1), row(2)],
   })}), [row(1), row(2)]);
@@ -725,7 +800,7 @@ test('enumerates a complete provider snapshot and refuses incomplete, duplicate 
 });
 
 test('re-enumerates moving page boundaries rather than deduplicating partial proof', async () => {
-  const row = (id) => ({id});
+  const row = (id) => ({id, head_sha: SHA});
   const firstPage = Array.from({length: 100}, (_, i) => row(i + 1));
   let calls = 0;
   const result = await fetchAllCheckRuns({
@@ -786,4 +861,83 @@ test('reconciliation failure invalidates the previous snapshot before propagatin
     assert.deepEqual(receipts.at(-1).checks, []);
     assert.throws(() => assertLedgerMergeReady(receipts.at(-1)));
   }
+});
+
+test('a jobless workflow startup failure remains visible despite a green check lane on another event', async () => {
+  const startup = {id: 101, workflow_id: 10, name: 'PR Continuity', event: 'pull_request_target',
+    path: '.github/workflows/pr-continuity.yml', head_branch: 'fix/ledger', head_sha: SHA,
+    status: 'completed', conclusion: 'startup_failure'};
+  const green = {...startup, id: 102, event: 'pull_request', conclusion: 'success'};
+  const rows = await fetchExactHeadEvidence({repository: 'jussray/Sekret-Bip', sha: SHA,
+    token: 'synthetic', getJson: async url => url.pathname.endsWith('/check-runs')
+      ? {total_count: 1, check_runs: [check()]}
+      : {total_count: 2, workflow_runs: [startup, green]}});
+  const checks = selectLatestChecks(rows, SHA);
+  assert.equal(checks.find(row => row.app === 'github-actions-workflow').state, 'failed');
+  assert.throws(() => assertLedgerMergeReady(buildTestLedger({repository: 'jussray/Sekret-Bip',
+    sha: SHA, checks, observerState: 'stable'})), /check failures remain/);
+  assert.deepEqual(workflowStartupFailureChecks([startup, {...startup, id: 103, conclusion: 'success'}],
+    SHA, 'jussray/Sekret-Bip'), []);
+  assert.deepEqual(workflowStartupFailureChecks([{...startup, path: '.github/workflows/control-room-test-ledger.yml'}],
+    SHA, 'jussray/Sekret-Bip'), []);
+});
+
+test('an incomplete workflow-run snapshot cannot corroborate green checks', async () => {
+  await assert.rejects(fetchExactHeadEvidence({repository: 'jussray/Sekret-Bip', sha: SHA,
+    token: 'synthetic', getJson: async url => url.pathname.endsWith('/check-runs')
+      ? {total_count: 1, check_runs: [check()]}
+      : {total_count: 1, workflow_runs: []}}), /Incomplete, duplicate or mismatched/);
+});
+
+test('rejects a complete count with foreign or missing check-run SHA', async () => {
+  const base = {repository: 'jussray/Sekret-Bip', sha: SHA, token: 'synthetic', sleepImpl: async () => {}};
+  for (const invalid of [check({id: 2, head_sha: 'a'.repeat(40)}), check({id: 2, head_sha: undefined})]) {
+    await assert.rejects(fetchAllCheckRuns({...base, getJson: async () => ({
+      total_count: 2, check_runs: [check({id: 1}), invalid],
+    })}), CheckSnapshotUnstableError);
+  }
+});
+
+test('retries a foreign-head snapshot and returns only the corrected complete response', async () => {
+  let calls = 0;
+  const delays = [];
+  const result = await fetchAllCheckRuns({
+    repository: 'jussray/Sekret-Bip', sha: SHA, token: 'synthetic',
+    sleepImpl: async ms => delays.push(ms),
+    getJson: async () => ({
+      total_count: 2, check_runs: [check({id: 1}), check({id: 2, head_sha: ++calls === 1 ? 'a'.repeat(40) : SHA})],
+    }),
+  });
+  assert.deepEqual(result, [check({id: 1}), check({id: 2})]);
+  assert.equal(calls, 2);
+  assert.deepEqual(delays, [250]);
+});
+
+test('queued, skipped or cancelled retries do not erase an exact-head startup failure', () => {
+  const failed = {id: 501, workflow_id: 10, name: 'PR Continuity', event: 'pull_request_target',
+    path: '.github/workflows/pr-continuity.yml', head_branch: 'fix/ledger', head_sha: SHA,
+    status: 'completed', conclusion: 'startup_failure'};
+  for (const next of [
+    {...failed, id: 502, status: 'queued', conclusion: null},
+    {...failed, id: 503, conclusion: 'skipped'},
+    {...failed, id: 504, conclusion: 'cancelled'},
+  ]) {
+    const checks = workflowStartupFailureChecks([next, failed], SHA, 'jussray/Sekret-Bip');
+    assert.equal(checks.length, 1);
+    assert.notEqual(mapCheckState(checks[0]), 'passed');
+    assert.notEqual(mapCheckState(checks[0]), 'skipped');
+    assert.match(checks[0].details_url, /\/501$/);
+  }
+  assert.deepEqual(workflowStartupFailureChecks([failed, {...failed, id: 505, conclusion: 'success'}],
+    SHA, 'jussray/Sekret-Bip'), []);
+});
+
+test('a pending workflow retry remains visible before any check-run is scheduled', () => {
+  const retry = {id: 600, workflow_id: 30, name: 'Merge Membrane', event: 'pull_request_target',
+    path: '.github/workflows/github-merge-membrane.yml', head_branch: 'fix/ledger', head_sha: SHA,
+    run_attempt: 2, status: 'in_progress', conclusion: null};
+  const [result] = workflowStartupFailureChecks([retry], SHA, 'jussray/Sekret-Bip');
+  assert.ok(result);
+  assert.equal(mapCheckState(result), 'running');
+  assert.match(result.details_url, /\/600$/);
 });
