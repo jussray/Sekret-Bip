@@ -1,0 +1,23 @@
+{
+  "id": "figma-build-implementation-contract",
+  "name": "Se’kret Bip Figma build and implementation skill contract",
+  "status": "contract",
+  "ownerIssue": "https://github.com/jussray/Sekret-Bip/issues/924",
+  "acceptanceCriteria": [
+    "The Figma skill exists in the repository and defines all six 5W1H decision fields for the target experience.",
+    "The repository profile and agent entry point route design work through the existing Expo, privacy, and independent verification boundaries."
+  ],
+  "contractPaths": [
+    ".agents/skills/figma-build-implement/SKILL.md",
+    ".figma/repository-profile.json",
+    "AGENTS.md"
+  ],
+  "testPaths": [
+    "test/control-room-os.test.mjs",
+    "scripts/verify-implementation-ledger.mjs"
+  ],
+  "verification": {
+    "state": "partial",
+    "evidence": "Repository contract and local validator only. No Figma file, published library, Code Connect mapping, app runtime, device, or release evidence is claimed."
+  }
+}

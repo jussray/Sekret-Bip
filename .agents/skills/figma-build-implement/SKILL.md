@@ -7,6 +7,15 @@ description: Build, implement, and verify Se'kret Bip product UI through Figma w
 
 Load this skill for every Figma, design-system, screen-design, design-to-code, Code Connect, visual QA, or Figma handoff task in this repository.
 
+## 5W1H operating contract
+
+- **Who** owns the Figma file and approves publication, and which signed-in account role or age tier does the screen serve? Use synthetic fixtures for teens and families.
+- **What** screen, component, or state is requested, which canonical UI is preserved, and what proof will demonstrate the change?
+- **Where** are the exact Figma node, repository route, existing component, and privacy boundary? Keep teen, parent, and founder surfaces separate.
+- **When** is the design approved for handoff, and which independent gates precede implementation, publication, or rollout?
+- **Why** does this design change help the user without reducing privacy, accessibility, or consent? Record the evidence and unresolved risks.
+- **How** will the approved interaction map to Expo components, synthetic test fixtures, and exact web or device evidence? Record rollback and the next owner gate.
+
 ## Required tool skills
 
 - Load `figma-use` before every Figma write.
