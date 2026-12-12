@@ -26,7 +26,7 @@ export function AgeGate({ children, onResolved }: Props) {
     AsyncStorage.getItem(AGE_GATE_KEY)
       .then(value => {
         if (!mounted) return;
-        setStatus((value as AgeGateStatus) || 'unset');
+        setStatus(value === 'teen' || value === 'guardian' || value === 'blocked' ? value : 'unset');
       })
       .catch(() => {
         if (mounted) setStatus('unset');
@@ -47,7 +47,6 @@ export function AgeGate({ children, onResolved }: Props) {
   if (status === 'loading') {
     return (
       <View style={styles.unsetRoot}>
-        {children}
         <View style={styles.loadingCover} pointerEvents="auto">
           <Text style={styles.loadingMark}>SE’KRET BIP</Text>
         </View>
@@ -68,8 +67,8 @@ export function AgeGate({ children, onResolved }: Props) {
           If you're under 13, Se'kret Bip isn't the right fit yet — ask a parent
           or guardian to come in with you, or have them set up the parent side.
         </Text>
-        <TouchableOpacity style={styles.linkBtn} onPress={() => choose('teen')}>
-          <Text style={styles.linkText}>Actually, I'm between 13 and 19</Text>
+        <TouchableOpacity style={styles.linkBtn} onPress={() => setStatus('unset')}>
+          <Text style={styles.linkText}>Review age selection</Text>
         </TouchableOpacity>
       </View>
     );
@@ -77,7 +76,6 @@ export function AgeGate({ children, onResolved }: Props) {
 
   return (
     <View style={styles.unsetRoot}>
-      {children}
       <View style={styles.backdrop}>
         <View style={styles.sheet}>
           <Text style={styles.emoji}>👋</Text>
@@ -109,7 +107,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 28,
   },
-  unsetRoot: { flex: 1 },
+  unsetRoot: { flex: 1, backgroundColor: '#0d0820' },
   loadingCover: {
     position: 'absolute' as const, top: 0, left: 0, right: 0, bottom: 0,
     zIndex: 3000,

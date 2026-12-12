@@ -65,6 +65,19 @@ test('every broad route matching the app hostname is surfaced regardless of Work
   );
 });
 
+test('path-specific routes on the app hostname are visible but never selected for automatic removal', () => {
+  const routes = [
+    { id: 'admin', pattern: 'app.sekretbip.net/admin/*', script: 'legacy-worker' },
+    { id: 'marker', pattern: 'app.sekretbip.net/.well-known/sekret-release.json', script: 'sekret-backend' },
+    { id: 'wildcard', pattern: '*.sekretbip.net/onboarding/*', script: 'legacy-worker' },
+    { id: 'api', pattern: 'api.sekretbip.net/health', script: 'sekret-backend' },
+  ];
+  const result = classifyWorkerBindings({ routes }, config);
+  assert.deepEqual(result.broadRoutes.map(route => route.id), ['admin', 'marker', 'wildcard']);
+  assert.equal(result.ownedExactRoutes.length, 0);
+  assert.equal(result.foreignExactRoutes.length, 0);
+});
+
 test('Cloudflare Access login can never satisfy public frontend readiness', () => {
   assert.equal(
     isCloudflareAccessUrl('https://sekret.cloudflareaccess.com/cdn-cgi/access/login/app.sekretbip.net'),
