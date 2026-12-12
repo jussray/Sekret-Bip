@@ -64,7 +64,10 @@ test('Attack 2000 observes independent production planes before long release con
 
   assert.match(exactPlaywright, /steps\.chromium\.outcome == 'success'/);
   assert.match(exactPlaywright, /steps\.cloudflare_release\.outcome == 'success'/);
-  assert.match(exactPlaywright, /--grep "production exposes the exact expected Pages and Worker release commit"/);
+  assert.match(exactPlaywright, /run: >-\n\s+npx playwright test\n\s+--config=playwright\.production\.config\.ts\s*$/u);
+  assert.doesNotMatch(exactPlaywright, /\s--grep(?:-invert)?\s/u);
+  assert.match(productionConfig, /'production-smoke\.spec\.ts'/u);
+  assert.ok(productionSmoke.includes("test('production exposes the exact expected Pages and Worker release commit'"));
 });
 
 test('security disclosure cannot run before release convergence', () => {

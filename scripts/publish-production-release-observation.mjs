@@ -364,20 +364,25 @@ export async function publishProductionReleaseObservation(env = process.env) {
 
 export async function publishProductionReleaseBlocker(env = process.env) {
   const evidencePath = env.CLOUDFLARE_EVIDENCE_PATH || 'artifacts/cloudflare-native-deploy.json';
-  const schemaEvidencePath = env.SUPABASE_SCHEMA_EVIDENCE_PATH || 'artifacts/supabase-production-schema.json';
+  const schemaEvidencePath = env.SUPABASE_SCHEMA_EVIDENCE_PATH || 'artifacts/supabase-management-api-schema.json';
   const expectedSha = env.EXPECTED_RELEASE_SHA || env.GITHUB_SHA;
   const stepOutcomes = parseStepOutcomes(env.RELEASE_STEP_OUTCOMES);
   const schemaEvidence = readOptionalEvidence(schemaEvidencePath);
   const runtimeEvidencePath = env.SUPABASE_RUNTIME_HEALTH_EVIDENCE_PATH || 'artifacts/supabase-runtime-contract-health.json';
   const runtimeEvidence = readOptionalEvidence(runtimeEvidencePath);
   const evidence = readEvidence(evidencePath, expectedSha, env.VERIFICATION_JOB_STATUS || 'failed');
+  // Legacy workflows used the management schema file as their required witness.
+  // Never substitute that artifact for a missing modern runtime witness.
+  const legacySchemaOnly = !Object.hasOwn(stepOutcomes, 'supabase_management_identity') &&
+    path.basename(schemaEvidencePath) === 'supabase-production-schema.json';
+  const readinessEvidence = runtimeEvidence ?? (legacySchemaOnly ? schemaEvidence : null);
 
   if (
     stepOutcomes.supabase_schema === 'failure'
-    && runtimeEvidence
+    && readinessEvidence
     && !fs.existsSync(evidencePath)
   ) {
-    evidence.readinessState = `supabase-${safeValue(runtimeEvidence.status, 'blocked')}`;
+    evidence.readinessState = `supabase-${safeValue(readinessEvidence.status, 'blocked')}`;
     evidence.observerError = null;
   }
 
