@@ -141,11 +141,19 @@ test('production verification preserves independent evidence after current-main 
   );
 });
 
+test('post-convergence browser proof exercises all required journeys, not only release identity', () => {
+  const release = workflowStepBlock('Verify exact deployed release identity with Playwright');
+  assert.match(release, /steps\.cloudflare_release\.outcome == 'success'/u);
+  assert.match(release, /--config=playwright\.production\.config\.ts/u);
+  assert.doesNotMatch(release, /\s--grep(?:-invert)?\s/u);
+  assert.doesNotMatch(release, /continue-on-error:\s*true/u);
+});
+
 test('all production steps are bounded with reserved time for evidence publication', () => {
-  const jobTimeoutMinutes = 180;
+  const jobTimeoutMinutes = 240;
   assert.match(
     workflow,
-    /verify-native-deployment:[\s\S]*?timeout-minutes: 180/u,
+    /verify-native-deployment:[\s\S]*?timeout-minutes: 240/u,
     'the job budget must leave explicit headroom after every bounded step',
   );
 
@@ -157,16 +165,23 @@ test('all production steps are bounded with reserved time for evidence publicati
     ['Install repository dependencies', 10],
     ['Revalidate current main before Production secret use', 5],
     ['Verify exact Supabase runtime and schema contracts', 5],
+    ['Audit Supabase Management API identity without gating release', 5],
     ['Record safe frontend and backend transport evidence', 5],
     ['Verify backend health', 5],
     ['Install Chromium', 15],
     ['Observe public production browser journeys independently', 30],
     ['Wait for exact frontend and backend Worker checks plus release marker', 35],
-    ['Verify exact deployed release identity with Playwright', 10],
+    ['Verify exact deployed release identity with Playwright', 35],
+    ['Retain independent firewall evidence status', 5],
     ['Upload deployment evidence', 5],
     ['Publish exact production release observation', 5],
     ['Publish blocked exact production observation', 5],
   ]);
+
+  const verificationJob = workflow.slice(workflow.indexOf('  verify-native-deployment:'));
+  const allSteps = [...verificationJob.matchAll(/^      - name: (.+)$/gm)].map(match => match[1]);
+  assert.deepEqual([...stepBudgets.keys()].sort(), allSteps.sort(),
+    'budget must include every verification step');
 
   let boundedMinutes = 0;
   for (const [name, minutes] of stepBudgets) {

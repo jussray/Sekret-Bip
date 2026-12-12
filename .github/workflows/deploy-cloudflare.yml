@@ -94,7 +94,7 @@ jobs:
     if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.classify-production-impact.result != 'success' || needs.classify-production-impact.outputs.production_impact != 'false') }}
     runs-on: ubuntu-latest
     environment: Production
-    timeout-minutes: 180
+    timeout-minutes: 240
     permissions:
       contents: read
       checks: read
@@ -290,11 +290,10 @@ jobs:
       - name: Verify exact deployed release identity with Playwright
         id: production_playwright
         if: ${{ !cancelled() && steps.chromium.outcome == 'success' && steps.cloudflare_release.outcome == 'success' }}
-        timeout-minutes: 10
+        timeout-minutes: 35
         run: >-
           npx playwright test
           --config=playwright.production.config.ts
-          --grep "production exposes the exact expected Pages and Worker release commit"
 
       - name: Retain independent firewall evidence status
         id: firewall_fingerprint
