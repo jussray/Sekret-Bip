@@ -204,3 +204,11 @@ test('scrapbook phase follows focus, active app state, elapsed time and rain the
   assert.match(component, /clearInterval\(timer\);\s*subscription.remove\(\);/);
   assert.match(component, /\}, \[weatherMode\]\)\);/);
 });
+
+test('Night anchor motion follows the shared accessibility setting and cancels on cleanup', () => {
+  assert.match(component, /const reduceMotion = useReducedMotion\(\)/);
+  assert.match(component, /if \(reduceMotion\) \{\s*nightLeft\.setValue\(target\);/);
+  assert.match(component, /Animated\.timing\(nightLeft, \{[\s\S]*?toValue: target,[\s\S]*?useNativeDriver: false/);
+  assert.match(component, /return \(\) => movement\.stop\(\)/);
+  assert.match(component, /character === 'night' && \{ left: reduceMotion \? currentNightActivity\.left : animatedNightLeft/);
+});

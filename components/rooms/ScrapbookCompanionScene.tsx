@@ -1,6 +1,7 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
-import { AppState, Image, ImageBackground, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Animated, AppState, Easing, Image, ImageBackground, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { LinearGradient } from 'expo-linear-gradient';
 import { IMAGES, getRoomPhase, type Character } from '../../constants/theme';
 import { getTeenCompanionAsset } from '../../src/utils/companions';
@@ -56,6 +57,33 @@ export function ScrapbookCompanionScene({ companion, weatherMode, onBack, onBipP
   const [previewNightActivity, setPreviewNightActivity] = useState(defaultNightActivity);
   const currentNightActivity = nightActivity ?? previewNightActivity;
   const nightAnchors = Object.keys(NIGHT_ANCHORS) as NightAnchor[];
+  const reduceMotion = useReducedMotion();
+  const nightLeft = useRef(new Animated.Value(Number.parseFloat(currentNightActivity.left))).current;
+  const animatedNightLeft = nightLeft.interpolate({
+    inputRange: [0, 24],
+    outputRange: ['0%', '24%'],
+    extrapolate: 'clamp',
+  });
+  useEffect(() => {
+    nightLeft.stopAnimation();
+    const target = Number.parseFloat(currentNightActivity.left);
+    if (character !== 'night') {
+      nightLeft.setValue(target);
+      return;
+    }
+    if (reduceMotion) {
+      nightLeft.setValue(target);
+      return;
+    }
+    const movement = Animated.timing(nightLeft, {
+      toValue: target,
+      duration: 300,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: false, // percentage layout position is not a native-driver property
+    });
+    movement.start();
+    return () => movement.stop();
+  }, [character, currentNightActivity.left, nightLeft, reduceMotion]);
   const chooseNightAnchor = (anchor: NightAnchor) => {
     if (onNightAnchorChange) onNightAnchorChange(anchor);
     else setPreviewNightActivity(selectNightActivity(anchor));
@@ -108,14 +136,14 @@ export function ScrapbookCompanionScene({ companion, weatherMode, onBack, onBipP
           <Text style={styles.jaName}>Ja</Text>
         </View>
       ) : (
-        <View
+        <Animated.View
           pointerEvents="none"
           style={[
             styles.actor,
             { height: companionHeight, width: companionWidth },
             character === 'rylane' && styles.syActor,
             character === 'cloud' && styles.cloudActor,
-            character === 'night' && { left: currentNightActivity.left, bottom: compactViewport ? '36%' : '28%' },
+            character === 'night' && { left: reduceMotion ? currentNightActivity.left : animatedNightLeft, bottom: compactViewport ? '36%' : '28%' },
           ]}
         >
           {character === 'cloud' && <View testID="scrapbook-cloud-aura" style={styles.cloudAura} />}
@@ -126,7 +154,7 @@ export function ScrapbookCompanionScene({ companion, weatherMode, onBack, onBipP
             testID={character === 'rylane' ? 'scrapbook-sy-actor' : 'scrapbook-room-companion'}
             style={styles.avatar}
           />
-        </View>
+        </Animated.View>
       )}
       <View style={[styles.bottom, compactViewport && styles.bottomCompact]}>
         {character === 'night' && (

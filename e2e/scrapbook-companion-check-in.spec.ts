@@ -245,18 +245,25 @@ test('Night scrapbook moves between three named anchors using the canonical comp
   await page.goto('/scrapbook-check-in?bipDevSide=teen&companion=night', { waitUntil: 'domcontentloaded' });
   const actor = page.getByTestId('scrapbook-room-companion');
   const anchor = page.getByTestId('night-current-anchor');
+  const scene = page.getByTestId('scrapbook-companion-scene');
   await expect(actor).toBeVisible({ timeout: 15_000 });
   await expect(anchor).toHaveText('Window');
   const windowBox = await actor.boundingBox();
   expect(windowBox).not.toBeNull();
   await page.getByTestId('night-anchor-desk').click();
   await expect(anchor).toHaveText('Desk');
-  await expect.poll(async () => (await actor.boundingBox())?.x ?? -1).toBeGreaterThan(windowBox!.x);
+  await expect.poll(async () => {
+    const [room, image] = await Promise.all([scene.boundingBox(), actor.boundingBox()]);
+    return room && image ? Math.abs(image.x - room.x - room.width * 0.20) : Infinity;
+  }).toBeLessThanOrEqual(2);
   const deskBox = await actor.boundingBox();
   expect(deskBox).not.toBeNull();
   await page.getByTestId('night-anchor-moonChair').click();
   await expect(anchor).toHaveText('Moon chair');
-  await expect.poll(async () => (await actor.boundingBox())?.x ?? Number.MAX_SAFE_INTEGER).toBeLessThan(deskBox!.x);
+  await expect.poll(async () => {
+    const [room, image] = await Promise.all([scene.boundingBox(), actor.boundingBox()]);
+    return room && image ? Math.abs(image.x - room.x - room.width * 0.13) : Infinity;
+  }).toBeLessThanOrEqual(2);
   await expect(actor).toHaveCount(1);
   await expect(actor).toBeVisible();
   await expect(page.getByTestId('scrapbook-bip-cta')).toHaveAccessibleName('Bip with Night');
@@ -269,6 +276,9 @@ for (const viewport of [{ width: 320, height: 640 }, { width: 390, height: 844 }
     const actor = page.getByTestId('scrapbook-room-companion');
     await expect(actor).toBeVisible({ timeout: 15_000 });
     const positions = new Set<number>();
+    const scene = page.getByTestId('scrapbook-companion-scene');
+    const expectedLeft = [6, 20, 13, 3, 9, 22, 1, 16];
+    let positionIndex = 0;
     for (const [id, label] of [
       ['window', 'Window'], ['desk', 'Desk'], ['moonChair', 'Moon chair'],
       ['door', 'Door'], ['journal', 'Journal'], ['microphone', 'Microphone'],
@@ -282,6 +292,11 @@ for (const viewport of [{ width: 320, height: 640 }, { width: 390, height: 844 }
       expect(buttonBox!.height).toBeGreaterThanOrEqual(44);
       await control.click();
       await expect(page.getByTestId('night-current-anchor')).toHaveText(label);
+      const target = expectedLeft[positionIndex++];
+      await expect.poll(async () => {
+        const [room, image] = await Promise.all([scene.boundingBox(), actor.boundingBox()]);
+        return room && image ? Math.abs(image.x - room.x - room.width * target / 100) : Infinity;
+      }).toBeLessThanOrEqual(1);
       const actorBox = await actor.boundingBox();
       expect(actorBox).not.toBeNull();
       expect(actorBox!.x).toBeGreaterThanOrEqual(0);
@@ -294,3 +309,19 @@ for (const viewport of [{ width: 320, height: 640 }, { width: 390, height: 844 }
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width + 1);
   });
 }
+ 
+test('Night reaches the selected anchor with reduced motion enabled', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/scrapbook-check-in?bipDevSide=teen&companion=night', { waitUntil: 'domcontentloaded' });
+  const scene = page.getByTestId('scrapbook-companion-scene');
+  const actor = page.getByTestId('scrapbook-room-companion');
+  await expect(actor).toBeVisible({ timeout: 15_000 });
+  await page.getByTestId('night-anchor-desk').click();
+  await expect(page.getByTestId('night-current-anchor')).toHaveText('Desk');
+  await expect.poll(async () => {
+    const [room, image] = await Promise.all([scene.boundingBox(), actor.boundingBox()]);
+    return room && image ? Math.abs(image.x - room.x - room.width * 0.20) : Infinity;
+  }).toBeLessThanOrEqual(1);
+  await expect(actor).toHaveCount(1);
+});
