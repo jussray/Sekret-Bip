@@ -66,6 +66,8 @@ test('approved Sy evening scrapbook check-in renders at 390x844 and hands off to
 
   await cta.click();
   await expect(page).toHaveURL(/\/pages(?:\/|\?|$)/);
+  // Prove the selected companion, not merely the destination or card artwork.
+  await expect(page.getByTestId('pages-active-companion-name')).toHaveText('Sy');
   // Verify actual Pages artwork, not the inaccurate human Cloud in the mockup.
   await expect(page.getByTestId('pages-sy-boy-portrait')).toBeVisible();
   await expect(page.getByTestId('pages-cloud-sprite')).toBeVisible();
@@ -123,7 +125,7 @@ test('Ja alias reaches the existing Oracle-guided Pages tab without a duplicate 
 
   await page.getByTestId('scrapbook-bip-cta').click();
   await expect(page).toHaveURL(/\/pages(?:\/|\?|$)/);
-  await expect(page.getByText('Ja', { exact: true }).first()).toBeVisible();
+  await expect(page.getByTestId('pages-active-companion-name')).toHaveText('Ja');
 });
 
 

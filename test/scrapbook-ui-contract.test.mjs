@@ -139,6 +139,13 @@ test('Playwright witnesses the real room art, identity, wall note and Pages hand
   assert.match(e2e, /toHaveURL\(\/\\\/pages/);
 });
 
+test('browser handoff witnesses the active Pages companion for Sy and Ja', () => {
+  const pages = readFileSync('app/(teen)/pages/index.tsx', 'utf8');
+  assert.match(pages, /testID="pages-active-companion-name"[^>]*>\{companion\.name\}<\/Text>/);
+  assert.match(e2e, /getByTestId\('pages-active-companion-name'\)\)\.toHaveText\('Sy'\)/);
+  assert.match(e2e, /getByTestId\('pages-active-companion-name'\)\)\.toHaveText\('Ja'\)/);
+});
+
 test('Pages and immersive Room use the same approved separate actor art, not a flattened composite', () => {
   assert.match(component, /raylene: getTeenCompanionAsset\('raylene', 'neutral'\)/);
   assert.match(component, /rylane: getTeenCompanionAsset\('rylane', 'neutral'\)/);

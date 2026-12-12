@@ -1033,7 +1033,7 @@ export default function TeenPagesRoute() {
         )}
         <View style={s.companionMeta}>
           <Text style={[s.kicker, { color: companion.accent }]}>SE&apos;KRET PAGES</Text>
-          <Text style={s.title}>{companion.name}</Text>
+          <Text testID="pages-active-companion-name" accessibilityRole="header" style={s.title}>{companion.name}</Text>
           <Text style={s.companionVibe}>{companion.vibe}</Text>
         </View>
       </View>
