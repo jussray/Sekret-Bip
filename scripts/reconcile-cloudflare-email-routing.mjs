@@ -4,6 +4,7 @@ import { cloudflareRequestFailure, safeCloudflareErrorReason } from './cloudflar
 
 const API_BASE = 'https://api.cloudflare.com/client/v4';
 const EVIDENCE_PATH = 'artifacts/cloudflare-email-routing-evidence.json';
+const PRE_APPLY_EVIDENCE_PATH = 'artifacts/cloudflare-email-routing-pre-apply-evidence.json';
 
 export const EMAIL_ALIASES = Object.freeze([
   'hello',
@@ -320,7 +321,11 @@ export function buildSafeEmailRoutingReceipt({
 async function writeEvidence(args) {
   await mkdir('artifacts', { recursive: true });
   const evidence = buildSafeEmailRoutingReceipt(args);
-  await writeFile(EVIDENCE_PATH, `${JSON.stringify(evidence, null, 2)}\n`, 'utf8');
+  const serialized = `${JSON.stringify(evidence, null, 2)}\n`;
+  if (args.phase === 'pre-apply') {
+    await writeFile(PRE_APPLY_EVIDENCE_PATH, serialized, 'utf8');
+  }
+  await writeFile(EVIDENCE_PATH, serialized, 'utf8');
   process.stdout.write('CLOUDFLARE_EMAIL_ROUTING_EVIDENCE_WRITTEN');
 }
 

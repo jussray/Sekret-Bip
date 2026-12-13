@@ -97,6 +97,7 @@ test('email routing workflow is manual, secrets-backed, token-type-aware, and re
   assert.match(workflow, /mutationState:\s*'not-reachable'/);
   assert.match(workflow, /actions\/upload-artifact@v4/);
   assert.match(workflow, /retention-days:\s*30/);
+  assert.match(workflow, /artifacts\/cloudflare-email-routing-pre-apply-evidence\.json/);
 
   const normalizedRunner = 'node scripts/run-with-normalized-cloudflare-token.mjs';
   assert.match(
@@ -211,6 +212,12 @@ test('uses provider routing status and does not re-enable already-ready DNS', as
   }
   assert.ok(calls.some(([, path]) => path.endsWith('/email/routing')));
   assert.ok(calls.every(([, path]) => !path.endsWith('/email/routing/dns')));
+  const pre = JSON.parse(fs.readFileSync('artifacts/cloudflare-email-routing-pre-apply-evidence.json', 'utf8'));
+  const post = JSON.parse(fs.readFileSync('artifacts/cloudflare-email-routing-evidence.json', 'utf8'));
+  assert.equal(pre.phase, 'pre-apply');
+  assert.equal(post.phase, 'post-apply');
+  assert.deepEqual(pre.catchAll, { enabled: false });
+  assert.deepEqual(post.catchAll, { enabled: false });
 });
 
 test('catch-all safety rejects absent or malformed provider state before reconciliation and on readback', async () => {
