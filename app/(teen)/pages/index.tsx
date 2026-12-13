@@ -1127,6 +1127,12 @@ export default function TeenPagesRoute() {
           <Text style={s.companionVibe}>{companion.vibe}</Text>
         </View>
       </View>
+      <Text
+        testID="pages-active-companion-prompt"
+        style={[s.activeCompanionPrompt, { color: companion.accent }]}
+      >
+        {companion.name === 'Me' ? 'Your private pages' : `Start talking to ${companion.name}`}
+      </Text>
     </View>
   );
 
@@ -1174,7 +1180,7 @@ export default function TeenPagesRoute() {
             <View style={s.emptyState}>
               <Text style={s.emptyEmoji}>{activeTab === 'me' ? '🪞' : activeTab === 'oracle' ? '🔮' : '💜'}</Text>
               <Text style={[s.emptyTitle, { color: companion.accent }]}>
-                {companion.name === 'Me' ? 'Your private pages' : `Start talking to ${companion.name}`}
+                {companion.name === 'Me' ? 'Your private pages' : 'Your conversation starts here'}
               </Text>
               <Text style={s.emptyBody}>{companion.vibe}</Text>
             </View>
@@ -1332,17 +1338,17 @@ const s = StyleSheet.create({
 
   tabRail: { gap: 7, paddingHorizontal: 14, paddingBottom: 7, paddingTop: 3, alignItems: 'flex-start' },
   tab: {
-    width: 92, height: 151, minHeight: 151, borderRadius: 18, borderWidth: 1,
+    width: 68, height: 132, minHeight: 132, borderRadius: 16, borderWidth: 1,
     borderColor: 'rgba(255, 235, 255, 0.36)',
     backgroundColor: 'rgba(35, 20, 54, 0.47)', alignItems: 'center',
     justifyContent: 'flex-start', paddingHorizontal: 3, paddingTop: 5, paddingBottom: 6,
     shadowColor: '#ec9dfb', shadowOpacity: 0.25, shadowRadius: 9,
     shadowOffset: { width: 0, height: 0 },
   },
-  tabImg: { width: 86, height: 95, resizeMode: 'contain' },
+  tabImg: { width: 62, height: 78, resizeMode: 'contain' },
   suhanaTabPortrait: { resizeMode: 'cover', borderRadius: 8 },
   tabEmoji: { fontSize: 29 },
-  tabName: { color: '#fff6ff', fontSize: 13, fontWeight: '800', marginTop: 1 },
+  tabName: { color: '#fff6ff', fontSize: 11, fontWeight: '800', marginTop: 1 },
   tabLocked: { opacity: 0.55 },
   tabLockBadge: { color: '#c2b2cd', fontSize: 8, fontWeight: '800', marginTop: 3 },
   companionTitle: { paddingHorizontal: 14, paddingVertical: 10, marginHorizontal: 10, borderTopLeftRadius: 20, borderTopRightRadius: 20, borderWidth: 1, borderBottomWidth: 0, borderColor: 'rgba(241,180,255,0.46)', backgroundColor: 'rgba(42,22,58,0.72)' },
@@ -1354,9 +1360,10 @@ const s = StyleSheet.create({
   talkChip: { borderRadius: 999, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 12, minHeight: 44, justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.05)' },
   talkChipText: { fontSize: 12, fontWeight: '700' },
   talkPrivacy: { color: '#aaa0b6', fontSize: 10, marginTop: 1 },
-  tabRailViewport: { flexGrow: 0, flexShrink: 0, height: 166, maxHeight: 166 },
+  activeCompanionPrompt: { fontSize: 17, fontWeight: '800', textAlign: 'center', marginHorizontal: 14, marginBottom: 10 },
+  tabRailViewport: { flexGrow: 0, flexShrink: 0, height: 146, maxHeight: 146 },
   tabArtwork: {
-    width: 86, height: 98, alignItems: 'center', justifyContent: 'center',
+    width: 62, height: 82, alignItems: 'center', justifyContent: 'center',
     position: 'relative', overflow: 'visible',
   },
   cloudCardAura: {
@@ -1369,7 +1376,7 @@ const s = StyleSheet.create({
     color: '#ffe6a4', fontSize: 50,
     textShadowColor: 'rgba(255, 201, 101, 0.96)', textShadowRadius: 24,
   },
-  tabCaption: { color: '#e4d4e9', fontSize: 9, marginTop: 2, textAlign: 'center' },
+  tabCaption: { color: '#e4d4e9', fontSize: 7.7, marginTop: 2, textAlign: 'center' },
 
 
   thread: { paddingHorizontal: 16, paddingTop: 6, paddingBottom: 20 },
