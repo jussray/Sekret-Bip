@@ -1059,7 +1059,7 @@ export default function TeenPagesRoute() {
 
       <View style={s.sectionRow}>
         <View style={s.sectionPaper}>
-          <Text style={s.sectionHand}>♡ My Pages</Text>
+          <Text style={s.sectionHand}>♡ My little universe</Text>
         </View>
         <TouchableOpacity
           onPress={() => router.push('/(teen)/pages/history' as any)}
