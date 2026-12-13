@@ -7,7 +7,9 @@ const photo = new URL('../assets/images/companions/teen/raylene/pages-suhana-ref
 
 test('Pages uses the founder-selected image for Suhana only', () => {
   assert.match(source, /const PAGES_SUHANA_PORTRAIT = require\('\.\.\/\.\.\/\.\.\/assets\/images\/companions\/teen\/raylene\/pages-suhana-reference\.jpg'\)/);
-  assert.match(source, /source=\{c\.id === 'raylene' \? PAGES_SUHANA_PORTRAIT : avatarImage\(c\.id as SekretCharacterId, active \? avatarState : 'neutral'\)\}/);
+  assert.match(source, /if \(character === 'suhana'\) return PAGES_SUHANA_PORTRAIT/);
+  assert.match(source, /if \(value === 'sekret'\) return 'sekret'/);
+  assert.match(source, /source=\{avatarImage\(c\.id as SekretCharacterId, active \? avatarState : 'neutral'\)\}/);
   assert.match(source, /c\.id === 'raylene' && s\.suhanaTabPortrait/);
   assert.ok(fs.statSync(photo).size > 1000, 'approved cropped JPEG asset exists');
 });

@@ -158,6 +158,7 @@ function normalizeAvatar(value?: string): SekretCharacterId {
   if (value === 'sy' || value === 'rylane') return 'sy';
   if (value === 'cloud') return 'cloud';
   if (value === 'night') return 'night';
+  if (value === 'sekret') return 'sekret';
   return 'suhana';
 }
 
@@ -194,7 +195,8 @@ const PAGES_COMPANION_POSES = {
 function avatarImage(character: SekretCharacterId, state: SekretAvatarState) {
   character = normalizeAvatar(character);
 
-  if (character === 'suhana' || character === 'sekret') {
+  if (character === 'suhana') return PAGES_SUHANA_PORTRAIT;
+  if (character === 'sekret') {
     return getTeenCompanionAsset('raylene', PAGES_COMPANION_POSES.raylene[state]) ?? IMAGES.rayleneNeutral;
   }
 
@@ -746,7 +748,7 @@ export default function TeenPagesRoute() {
               ) : null}
               {c.id !== 'me' && c.id !== 'oracle' ? (
                 <Image
-                  source={c.id === 'raylene' ? PAGES_SUHANA_PORTRAIT : avatarImage(c.id as SekretCharacterId, active ? avatarState : 'neutral')}
+                  source={avatarImage(c.id as SekretCharacterId, active ? avatarState : 'neutral')}
                   style={[s.tabImg, c.id === 'raylene' && s.suhanaTabPortrait, !unlocked && { opacity: 0.3 }]}
                   accessibilityLabel={c.id === 'cloud' ? 'Cloud, the glowing cloud'
                     : c.id === 'rylane' ? 'Sy, boy companion' : `${c.name} companion`}
