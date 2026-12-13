@@ -7,28 +7,45 @@
       "name": "public-entry",
       "kind": "browser",
       "origin": "https://sekretbip.net",
-      "allowedFinalOrigins": ["https://sekretbip.net"],
+      "allowedFinalOrigins": [
+        "https://sekretbip.net"
+      ],
       "required": true
     },
     {
       "name": "app",
       "kind": "browser",
       "origin": "https://app.sekretbip.net",
-      "allowedFinalOrigins": ["https://app.sekretbip.net"],
+      "allowedFinalOrigins": [
+        "https://app.sekretbip.net"
+      ],
       "required": true
     },
     {
       "name": "welcome",
       "kind": "browser",
       "origin": "https://welcome.sekretbip.net",
-      "allowedFinalOrigins": ["https://welcome.sekretbip.net"],
+      "allowedFinalOrigins": [
+        "https://welcome.sekretbip.net"
+      ],
       "required": false
     },
     {
-      "name": "api-version",
-      "kind": "version",
+      "name": "apex-release",
+      "kind": "frontend-marker",
+      "origin": "https://sekretbip.net",
+      "required": true
+    },
+    {
+      "name": "app-release",
+      "kind": "frontend-marker",
+      "origin": "https://app.sekretbip.net",
+      "required": true
+    },
+    {
+      "name": "api-release",
+      "kind": "api-health",
       "origin": "https://api.sekretbip.net",
-      "path": "/version",
       "required": true
     }
   ]

@@ -6,6 +6,7 @@ on:
     paths:
       - 'config/domain-authority.json'
       - 'domain-e2e/**'
+      - 'test/domain-release-identity.test.mjs'
       - 'playwright.domain.config.ts'
       - '.github/workflows/domain-authority-playwright.yml'
   workflow_dispatch:
@@ -51,8 +52,19 @@ jobs:
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
 
-      - name: Verify live production domains with Playwright
-        run: npx playwright test -c playwright.domain.config.ts
+      - name: Verify typed public release identity
+        run: node --test test/domain-release-identity.test.mjs
+
+      - name: Verify live production domains against current main
+        shell: bash
+        run: |
+          set -euo pipefail
+          live_main() { git ls-remote --exit-code origin refs/heads/main | cut -f1; }
+          DOMAIN_EXPECTED_SHA="$(live_main)"
+          [[ "$DOMAIN_EXPECTED_SHA" =~ ^[a-f0-9]{40}$ ]]
+          export DOMAIN_EXPECTED_SHA
+          npx playwright test -c playwright.domain.config.ts
+          test "$(live_main)" = "$DOMAIN_EXPECTED_SHA"
 
       - name: Upload domain proof artifacts
         if: always()
