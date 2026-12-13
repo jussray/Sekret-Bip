@@ -40,6 +40,25 @@ Repeated `redteam` tokens are intentional.
 
 Do not collapse the two redteam passes. The first attacks the product premise. The second attacks the chosen implementation.
 
+## Coordinated AI contract
+
+Every AI and provider must also read [`AI_COORDINATION.md`](./AI_COORDINATION.md).
+
+All agents serve one founder-defined mission through distinct lanes. Control Room assigns one active writer per artifact, preserves reviewer disagreement as evidence, and records every handoff. Agents may work in parallel only when their paths or external objects do not collide.
+
+The shared coordination sequence is:
+
+```text
+observe shared truth
+-> reserve a lane and artifact
+-> perform one bounded responsibility
+-> hand off evidence
+-> red-team the combined result
+-> founder approval at the next authority gate
+```
+
+No agent may silently duplicate another active implementation, overwrite another agent’s artifact, cross a human-required external-account gate, or convert a simulation into a live-success claim.
+
 ## Truth order
 
 1. Repository, branch, migrations, deployed configuration, and runtime actually inspected.
@@ -93,7 +112,7 @@ The root [`bip-os.md`](bip-os.md) and Control Room copy [`control-room/bip-os.md
 - `supabase/migrations/` is the schema source of truth.
 - Search for active importers before treating parallel screens, helpers, or services as canonical.
 - Preserve the current working path while isolating or clearly marking future and deprecated work.
-- The existing root `CLAUDE.md` is a verified design-system and Figma integration reference. This global contract governs cross-cutting product, security, provider, and execution behavior alongside it.
+- The existing root `CLAUDE.md` is a verified design-system and Figma integration reference. This global contract governs cross-cutting product, security, provider, execution, and coordination behavior alongside it.
 
 ## Provider roles
 
