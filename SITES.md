@@ -70,7 +70,7 @@ The ChatGPT Site may mirror sanitized status, receipts, decisions, and requests 
 
 ## Verified Site identity
 
-Repository evidence in `jussray/founder-control-room` currently identifies the peer Site origin as:
+The public audit mirror is reachable at the origin below. The matching Founder Control Room bridge update is pending in [FCR #1356](https://github.com/jussray/founder-control-room/pull/1356). A reachable mirror does not prove that FCR has merged or deployed its registration.
 
 `https://sekret-bip-audit.jussco.chatgpt.site`
 
