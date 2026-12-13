@@ -60,11 +60,11 @@ jobs:
         run: |
           set -euo pipefail
           live_main() { git ls-remote --exit-code origin refs/heads/main | cut -f1; }
-          DOMAIN_EXPECTED_SHA="$(live_main)"
-          [[ "$DOMAIN_EXPECTED_SHA" =~ ^[a-f0-9]{40}$ ]]
-          export DOMAIN_EXPECTED_SHA
+          DOMAIN_VERIFIED_COMMIT="$(live_main)"
+          [[ "$DOMAIN_VERIFIED_COMMIT" =~ ^[a-f0-9]{40}$ ]]
+          export DOMAIN_VERIFIED_COMMIT
           npx playwright test -c playwright.domain.config.ts
-          test "$(live_main)" = "$DOMAIN_EXPECTED_SHA"
+          test "$(live_main)" = "$DOMAIN_VERIFIED_COMMIT"
 
       - name: Upload domain proof artifacts
         if: always()
