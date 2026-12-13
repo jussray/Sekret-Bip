@@ -441,9 +441,13 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
 const invokedDirectly = process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url;
 if (invokedDirectly) {
   main().catch((error) => {
-    const reason = ['EMAIL_ROUTING_FOREIGN_APEX_MX', 'EMAIL_ROUTING_APEX_MX_UNVERIFIED'].includes(error?.message)
-      ? error.message : 'CLOUDFLARE_EMAIL_ROUTING_RECONCILIATION_FAILED';
-    process.stderr.write(reason);
+    if (error?.message === 'EMAIL_ROUTING_FOREIGN_APEX_MX') {
+      process.stderr.write('EMAIL_ROUTING_FOREIGN_APEX_MX');
+    } else if (error?.message === 'EMAIL_ROUTING_APEX_MX_UNVERIFIED') {
+      process.stderr.write('EMAIL_ROUTING_APEX_MX_UNVERIFIED');
+    } else {
+      process.stderr.write('CLOUDFLARE_EMAIL_ROUTING_RECONCILIATION_FAILED');
+    }
     process.exitCode = 1;
   });
 }
