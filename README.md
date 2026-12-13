@@ -1,249 +1,153 @@
-# Se'kret Bip 💜
+<!-- truth-mode: durable -->
+# Se’kret Bip 💜
 
-🌐 **Official site:** [sekretbip.net](https://sekretbip.net)
+**A private, age-aware space for reflection, self-expression, emotional growth, and healthier family communication.**
 
-> **Copyright © 2024–2026 Juss Ray. All rights reserved.**  
-> Proprietary software. No license to use, copy, modify, or distribute is granted. See [LICENSE](LICENSE).
+🌐 **Official site:** https://sekretbip.net
 
----
+Se’kret Bip is built for teens and the families who support them. It combines private reflection, journaling, voice, comfort tools, companions, relationship-aware family experiences, and expressive social spaces without turning parent access into surveillance. The product centers privacy-first emotional growth and self-expression while preserving clear family and safety boundaries.
 
-## The real story
+> **Boundary:** Se’kret Bip is not a medical, therapy, crisis, or emergency service. It does not diagnose users or replace professional or emergency care.
 
-Se'kret Bip is a privacy-first emotional growth and self-expression app for teens, built by a solo founder with React Native, Expo Router, TypeScript, Supabase, and Cloudflare.
+Copyright © 2024–2026 Juss Ray. All rights reserved. Proprietary software; see `LICENSE`.
 
-Se'kret Bip is the product. [Founder Control Room](https://github.com/jussray/founder-control-room) is the operating and evidence layer that governs approvals, changes, deployments, verification, and rollback.
+## What the product is trying to protect
 
-## Current repository truth
+The public Worker front door treats malformed rate-limiter results as a retryable
+503 protection outage. Only an explicit boolean success permits continuation;
+an explicit denial returns 429. Limiter exceptions emit a fixed event code
+without the raw exception payload. Deployment and real-account behavior require
+their own current evidence.
 
-**Last refreshed:** 2026-08-15  
-**Implementation baseline audited for this documentation:** `802dbcecfa58a9b00e3f2f5605d7161771fd0d81`  
-**Current status:** [`docs/CURRENT_STATUS.md`](docs/CURRENT_STATUS.md)  
-**Launch-status overlay:** [`docs/LAUNCH_GATE_STATUS_2026-07-31.md`](docs/LAUNCH_GATE_STATUS_2026-07-31.md)  
-**Current execution:** [`SPRINT.md`](SPRINT.md)
+Se’kret Bip is designed around a simple principle: connection should not require giving up privacy.
 
-The documentation repair itself may advance `main` beyond the audited implementation baseline without changing application behavior. Always resolve fresh current `main` before making a new exact-head claim.
+- Private reflections stay private unless the product explicitly says otherwise.
+- Teens choose what they share through supported sharing and relationship flows.
+- Parent and trusted-adult access is relationship-based, permission-aware, and intentionally separated from a teen’s private space.
+- Identity and access rules are enforced by runtime and database boundaries, not only by hidden UI.
+- Operational evidence must remain metadata-safe and must not become a back door into private teen content.
+- Public discovery pages and authenticated account content are separate layers.
 
-The older reviewed application baseline `824b4dcffb9e0ffc7468a002f0390cbba98d79ae` remains historical evidence for the scope reviewed at that time. It is **not current `main`** and must not be used as a substitute for a fresh repository lookup.
-
-Recent merged repository work includes:
-
-- fail-closed Cloudflare reconciliation for restoring Pages ownership of `app.sekretbip.net` while preserving `api.sekretbip.net` / `sekret-backend` authority;
-- retained sanitized Cloudflare preflight-failure receipts;
-- ChatGPT plugin-management contracts with privacy and live-state boundaries;
-- recursive hardening against nested live-state claims; and
-- an exact-current-main founder command that can dispatch only the existing bounded app-domain reconciler.
-
-### Immediate production gate
-
-The latest exact-main app-domain reconcile evidence on `802dbcecfa58a9b00e3f2f5605d7161771fd0d81` is GitHub Actions run `31857828587`, attempt 3.
-
-Repository-side and exact-main gates passed through credential-presence validation. The provider operation then failed at Cloudflare **`pages-domains-read`** with HTTP **403** / provider code **10000**.
-
-Its retained receipt records:
-
-```text
-phase: preflight-failed-before-mutation
-mutationState: not-reachable
-actions: []
-```
-
-So no Cloudflare route/domain deletion, Pages binding change, Worker binding change, or Supabase mutation occurred.
-
-Do not bypass the Pages ownership precondition. The next provider gate is reconciling the Cloudflare API token/account permission needed to read Pages domains, then rerunning the same bounded exact-main reconciliation path.
-
-### Release truth
-
-[P0 issue #696](https://github.com/jussray/Sekret-Bip/issues/696) remains open for exact-production release proof. Its older intended-release SHA and historical receipts do not override current `main`.
-
-Issue #646 is **closed/completed**. Its Cloudflare branch-control evidence remains useful historical/provider proof, but it is not a current open implementation-branch blocker.
-
-Do not infer public launch, deployed exact SHA, or browser readiness from a merge, a build badge, a Worker upload, or an HTTP success alone. Production claims still require the applicable release-marker, Worker, health, browser, device, account, privacy, database, and operational witnesses.
-
-## State → Evidence → Claim
-
-Completion is evidence-bearing, not optimistic UI or documentation copy.
-
-For a material claim, name:
-
-1. the state that changed;
-2. the evidence proving it;
-3. the authority that produced that evidence; and
-4. the boundaries the evidence actually covers.
-
-Keep repository, CI, Cloudflare, Supabase, browser, device, and account witnesses separate.
-
-## Founder Control Room README sync
-
-Founder Control Room owns the README sync decision for nontrivial incidents, fixes, merges, deployment changes, migration changes, validation changes, and authority changes. Record the README impact as `required`, `not_required`, or `deferred_with_reason`.
-
-A zero-step, `steps:null`, or no-log GitHub Actions failure remains `runner_startup_failure` infrastructure evidence, not a code regression and not a pass. Follow [`.control-room/README_SYNC_POLICY.md`](.control-room/README_SYNC_POLICY.md) before claiming the documentation impact is complete.
-
-## Product promise
-
-- Private reflections stay private.
-- Teens choose what they share.
-- Parent access is relationship-based, not surveillance-based.
-- Identity and permission rules are enforced by runtime checks, Supabase policies, and server boundaries rather than UI hiding.
-- Operational evidence remains metadata-safe and never becomes a back door into private teen content.
-
-## Product and UX direction
-
-Se'kret Bip is a real premium, living app experience. Cosmic and character art is visual DNA and atmosphere, not the product architecture.
-
-Prioritize:
-
-- interactive product states;
-- companions embedded into real flows;
-- responsive emotional feedback;
-- personalized home behavior;
-- clear Teen / Parent / Bip Jr journeys;
-- accessible motion and interaction; and
-- a coherent mobile design system.
-
-Do not regress the product into a static splash-art-led experience.
-
-## Product areas
+## Core experiences
 
 ### Teen
 
-- Room, Pages, journaling, and voice reflection
-- Suhana, Sy, Cloud, and Night companion experiences
-- Se'kret continuity presence and rules-based safety boundaries
-- Privacy-safe Daily Intentions with Basic, opt-in Personalized, and Off modes
-- Calm, Comfort, Mind + Body Reset, and Cloud Thoughts
-- Bippin 2, Growth, Insights, History, and Memories
-- Period Calendar, points, and rewards infrastructure
+The repository contains Teen experiences across reflection, journaling, voice, Se’kret companions, Daily Intentions, Calm / Comfort / Mind + Body Reset, Cloud Thoughts, Circle, Bip Crew, Growth / Insights / History / Memories, period tools, points, and rewards infrastructure.
 
-### Social and trusted connection
+These features exist at different evidence levels. **Code present in the repository is not the same thing as production-verified behavior.**
 
-- **Circle** — anonymous or circle-safe community posting
-- **Bip Crew** — trusted accountability relationships
-- **Bridge** — intentional teen-parent sharing and relationship support
-- **Parent Circle** — separate parent-to-parent community space
-- no open stranger direct messages
+### Parent and trusted relationships
 
-### Parent
+Parent routes, linking, Bridge contracts, relationship-aware permissions, Parent Circle, and guarded parent surfaces are part of the product architecture. Parent launch readiness is independently gated by privacy, linking, revocation, unlink, deletion, notification, account, browser, and device evidence.
 
-Parent routes, account linking, Bridge data contracts, and guarded parent surfaces exist. Parent launch-readiness remains evidence-gated across lifecycle, privacy, production, notification, device, and end-to-end relationship journeys.
+### Bip Jr
 
-Documentation and demos must not imply broader parent visibility than server and RLS layers enforce.
+Bip Jr experiences are part of the broader family product direction and remain subject to the app’s age, account, relationship, and release rules. Their existence in source does not override the product’s age-gating or launch requirements.
 
-## Current implementation state
+## Character world
 
-> **Release evidence warning:** repository capability does not equal production release. Read [`docs/CURRENT_STATUS.md`](docs/CURRENT_STATUS.md) before making current-state, routing, deployment, or launch claims.
+Se’kret Bip’s visual world is part of the experience, but character art is **not** the product architecture.
 
-### Integrated
+Cosmic and character art is visual DNA and atmosphere, not product architecture.
 
-- Expo Router auth, onboarding, Teen, Parent, and founder/internal route groups
-- Supabase Auth, synchronization, ordered migrations, RLS, Storage, and Edge Functions
-- canonical Cloudflare Worker API `sekret-backend`
-- canonical Cloudflare Pages project `sekret-bip`
-- shared typed frontend-to-Worker contracts and stable failure mapping
-- Se'kret identity boundary and versioned companion-style runtime wrapper
-- Privacy-safe Daily Intentions
-- Mind + Body Reset regulation and workout flows
-- Founder Control Room operational data sources and repository capability contracts
-- Bridge data model, consent contracts, and controlled rollout paths
-- exact production release-verification machinery
-- runtime-truth gates that separate repository claims from provider and production witnesses
-- fail-closed app-domain reconciliation machinery
-- governed plugin-management contracts that do not treat repository configuration as live provider truth
+The approved canonical character family currently includes:
 
-### Verified authorization and security slices
+- **Night** — The Watcher
+- **Suhana** — The Center
+- **Sy** — The Mind
+- **Cloud** — The Calm
 
-Repository history contains bounded proof for sampled owner/anonymous/cross-user denial, server-only configuration boundaries, service-role-only delivery state, permanent-account restrictions, selected negative-auth contracts, reduced-metadata safety outputs, and selected trigger behavior. Those slices do not imply global authorization or production completeness.
+Character identity is governed by `sekret-bip-character-canon/registry.json`. Ensemble art, world art, prompts, and design descriptions cannot silently redefine a canonical character.
 
-### Planned, not implemented
-
-Unless newer exact implementation proves otherwise:
-
-- durable L4 continuity memory;
-- persistent companion goals;
-- scheduled reflection jobs;
-- relationship phases derived from durable evidence;
-- inter-companion coordination;
-- L5 cross-companion synthesis and consented autonomous goal proposals.
-
-L5 remains blocked until L4 reaches `verified` under a separately approved consent and authority contract.
+The UX target is a living product: companions embedded into real flows, responsive emotional feedback, personalized home behavior, coherent Teen / Parent / Bip Jr journeys, accessible motion, and a consistent mobile design system.
 
 ## Architecture
 
-- **Frontend:** React Native, Expo Router, TypeScript
-- **Routes:** auth, onboarding, Teen, Parent, and founder/internal groups
-- **Local state:** React state, context, hooks, and AsyncStorage
-- **Cloud data:** Supabase Auth, Postgres, RLS, Storage, Edge Functions, and ordered migrations
-- **API layer:** canonical Cloudflare Worker `sekret-backend`
-- **Web deployment:** Cloudflare Pages project `sekret-bip`
-- **Production verification:** exact commit marker plus Worker check, health probe, production Playwright, and retained evidence
-- **Schema source of truth:** `supabase/migrations/`
+| Layer | Source of truth |
+| --- | --- |
+| App | React Native + Expo Router + TypeScript |
+| Targets | Web, iOS, Android |
+| Client state | React state, context, hooks, AsyncStorage |
+| Auth + data | Supabase Auth, Postgres, RLS, Storage, Edge Functions |
+| Schema | `supabase/migrations/` |
+| Web deployment target | Cloudflare Pages project `sekret-bip` |
+| Public API origin | `https://api.sekretbip.net` |
+| Checked-in Worker target | `sekret-backend` in `wrangler.toml` |
+| Companion Worker lineage | `sekret`, with exact live routing/bindings requiring provider readback |
+| Operating / evidence layer | Founder Control Room |
 
-Legacy compatibility files and historical provider identities are not a second production authority.
+### Worker purpose boundary
 
-## Launch posture
+The public client is intentionally single-homed to `api.sekretbip.net`.
 
-A controlled internal demo may use synthetic or non-sensitive data while unfinished areas are clearly labeled. Controlled alpha and public launch remain separate decisions.
+The durable target split is:
 
-Launch-critical evidence still includes, where applicable:
+- **`sekret`**: companion reply, voice, transcription, companion style/safety behavior, provider capability, and companion-scoped telemetry.
+- **`sekret-backend`**: public API/front-door work, authentication and rate-limit ingress, Bridge/data operations, privileged Supabase work, inbound email, and other backend business logic.
 
-- exact production routing and release proof;
-- founder access and complete real-account auth/onboarding/recovery journeys;
-- complete repository type/lint/test/bundle/audit/Playwright proof for the exact candidate;
-- remaining live database and high-risk behavior verification;
-- controlled production proof for Bridge and Parent relationship journeys;
-- account deletion across database, Auth, Storage, caches, relationships, retries, and receipts;
-- focused denial and behavior proof for remaining private surfaces;
-- physical-device, accessibility, offline, notification, moderation, and failure-state QA;
-- legal, safeguarding, app-store, support, incident-response, backup, restore, and rollback readiness.
+A preferred future topology delegates companion requests from `sekret-backend` to `sekret` through a Cloudflare Service Binding while preserving one public API URL. **That service binding must not be described as live until provider and exact-release evidence prove it.**
 
-L4 and L5 are preserved future lanes, not automatic public-launch dependencies.
+Privileged secrets such as `SUPABASE_SERVICE_ROLE_KEY` must not be duplicated into the companion Worker merely for convenience.
 
-## Project structure
+## Live truth boundary
+
+This README documents **durable product and architecture contracts**, not a live deployment verdict.
+
+This README does **not** declare the live release SHA.
+
+Do not use README prose alone to claim the current production SHA, Cloudflare routing, Supabase runtime state, open/closed issue state, or launch readiness. Resolve current truth from fresh evidence:
+
+1. GitHub `main`, PRs, issues, checks, reviews, jobs, and logs;
+2. the newest marked exact-production receipt on issue #696;
+3. Cloudflare Pages / Workers / Access readback for the same target;
+4. the intended Supabase project and live migration/runtime evidence;
+5. production Playwright plus controlled-account or physical-device evidence where required.
+
+Use **State → Evidence → Claim**. Older successful evidence remains historical when a newer authority supersedes it.
+
+See `docs/TRUTH_AUTHORITY.md` and `docs/CURRENT_STATUS.md` for the full freshness and supersession rules.
+
+## Repository map
 
 ```text
-app/                 Expo Router route groups
-screens/             compatibility screen implementations
-src/                 components, features, hooks, services, types, utilities
-worker/              Cloudflare Worker
-supabase/            ordered migrations and Edge Functions
-assets/              app artwork and media
-docs/                roadmap, architecture, operations, privacy, and evidence
-scripts/             audits and validation tools
-test/                automated tests
-e2e/                 Playwright smoke and guardrail tests
+app/                              Expo Router surfaces
+src/                              product features, contracts, services, utilities
+screens/                          retained screen implementations
+worker/                           Cloudflare Worker runtime
+supabase/migrations/              ordered database schema authority
+e2e/                              browser / journey proof
+test/                             unit and contract tests
+scripts/                          verification, audit, release, and operator tooling
+docs/                             architecture, truth, privacy, launch, and operating docs
+sekret-bip-character-canon/       canonical character identity registry
+implementation-ledger.json        machine-checked implementation state
 ```
 
-## Setup
+## Local development
 
 ```bash
 gh repo clone jussray/Sekret-Bip
 cd Sekret-Bip
 npm install --legacy-peer-deps
-cp .env.example .env.local
-npx expo start --web -c
-```
-
-Hydrate Git LFS assets before visual or archive validation:
-
-```bash
+cp .env.example .env
 git lfs pull
+npm run web
 ```
 
-### Supabase
+Use only local/development-safe values in `.env`. Never commit real provider secrets, service-role keys, or private credentials.
 
-```bash
-npx supabase login
-npx supabase link --project-ref <project-ref>
-npx supabase db push
-```
-
-Do not maintain a second schema bootstrap file. Use the ordered migration chain.
+Database migrations are authoritative under `supabase/migrations/`. Linking or pushing to a remote Supabase project is an explicit environment mutation and should only be done against the intended project with the appropriate authority and evidence.
 
 ## Validation
+
+Start with the cheapest relevant check and escalate only as needed.
 
 ```bash
 npm run type-check
 npm test
 npm run lint
+npm run verify:character-canon
+node scripts/audit-documentation-truth.mjs
 npm run verify:bundle
 npm run audit:control-room
 npm run validate:companions
@@ -252,41 +156,29 @@ npm run test:e2e:production
 npm run verify:prepush
 ```
 
-Production verification is documented in `DEPLOYMENT.md`. A Playwright test committed to the repository is not proof that it executed against deployed current `main`.
+A committed Playwright test is not proof that the deployed production path passed. Production claims require an executed run against the intended release plus the resulting evidence.
 
-## AI operating contracts
 
-- [`GLOBAL_AI.md`](GLOBAL_AI.md)
-- [`AGENTS.md`](AGENTS.md)
-- [`CLAUDE.md`](CLAUDE.md)
-- [`docs/PROVIDERS.md`](docs/PROVIDERS.md)
+### Read-only Cloudflare Access observation
 
-Shared founder stack:
+The control-room Access readback CLI, `scripts/access-policy-readback.mjs`, is evidence-only and requires two runtime inputs when it is explicitly executed:
 
-```text
-/elonmusk /garyvee lindymode redteam l99 redteam ooda /truthmode
-```
+- `CF_ACCOUNT_ID` — the target Cloudflare account identifier. It must match the 32-character account ID format expected by the adapter.
+- `CF_ACCESS_READ_TOKEN` — a dedicated Cloudflare API token scoped only to **read/list Access applications and Access policies** for that account. Do not grant edit/write permissions, reuse a broad administrative token, or expose the token in client code, logs, artifacts, issues, or receipts.
 
-Project-local instructions may become stricter, but they may not weaken teen privacy, consent, security, provenance, evidence, or rollback.
+These values are runtime configuration, not repository defaults. A missing or invalid value blocks the readback. A clean readback is still non-authorizing evidence: it cannot close an incident, mutate Access policy, merge code, or deploy a release.
 
-## Key guides
+## Canonical operating references
 
-- `docs/CURRENT_STATUS.md`
-- `SPRINT.md`
-- `docs/LAUNCH_GATE_STATUS_2026-07-31.md`
-- `docs/LAUNCH_ROADMAP.md`
-- `docs/DOCUMENTATION_MAP.md`
-- `docs/WIRING_STATUS.md`
-- `DEPLOYMENT.md`
-- `docs/security/SUPABASE_AUTHORIZATION_PHASE0.md`
-- `docs/legal/LAUNCH_COMPLIANCE_CHECKLIST.md`
-- `docs/FOUNDER_CONTROL_ROOM.md`
+- `docs/TRUTH_AUTHORITY.md` — claim freshness, expiry, and supersession
+- `docs/CURRENT_STATUS.md` — current-status resolution protocol
+- `docs/DOCUMENTATION_MAP.md` — documentation authority and archive rules
+- `docs/CLOUDFLARE_OWNERSHIP.md` — Worker identity and provider authority
+- `docs/CLOUDFLARE_WORKER_CONSOLIDATION.md` — Worker preservation, migration, and rollback
+- `docs/LAUNCH_ROADMAP.md` — launch phases and exit evidence
+- `docs/legal/COPPA_POSITION.md` — age/privacy product constraints
+- `DEPLOYMENT.md` — deployment and exact-production verification contract
+- `implementation-ledger.json` and validated extensions — machine-checked feature state
+- issue #696 — exact-production release packet and marked receipts
 
-Dated documents, historical PR bodies, and older SHAs remain evidence for the time they describe. They do not override a fresh current-main lookup.
-
-Documentation is an implementation guardrail. When code, production configuration, evidence, and docs disagree, fix the stale source and preserve the evidence trail.
-
-## License
-
-Copyright © 2024–2026 Juss Ray. All rights reserved.  
-Proprietary software — see [LICENSE](LICENSE).
+Historical snapshots, old PR descriptions, and old issue comments remain evidence for their observation window only. When documentation and fresh runtime authority disagree, preserve the history and repair the stale present-tense claim.

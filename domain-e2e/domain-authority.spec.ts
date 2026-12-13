@@ -1,63 +1,52 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { test, expect } from '@playwright/test';
+import { releaseProbeUrl, verifyReleaseIdentity } from './release-identity.mjs';
 
 type Surface = {
   name: string;
-  kind: 'browser' | 'version';
+  kind: 'browser' | 'frontend-marker' | 'api-health';
   origin: string;
-  path?: string;
   allowedFinalOrigins?: string[];
   required?: boolean;
 };
 
-type DomainContract = {
-  schemaVersion: number;
-  project: string;
-  mode: 'production';
-  surfaces: Surface[];
-};
+type DomainContract = { schemaVersion: number; project: string; mode: string; surfaces: Surface[] };
 
 const contract = JSON.parse(
   readFileSync(resolve(process.cwd(), 'config/domain-authority.json'), 'utf8'),
 ) as DomainContract;
+const surfaces = contract.surfaces.filter((s) => s.required !== false || process.env.DOMAIN_INCLUDE_OPTIONAL === '1');
+const expectedSha = process.env.DOMAIN_EXPECTED_SHA;
 
-const selectedSurfaces = contract.surfaces.filter(
-  (surface) => surface.required !== false || process.env.DOMAIN_INCLUDE_OPTIONAL === '1',
-);
-
-test('domain contract is explicit and production-scoped', () => {
+test('domain contract is exact-production scoped', () => {
   expect(contract.schemaVersion).toBe(1);
   expect(contract.project).toBe('sekret-bip');
   expect(contract.mode).toBe('production');
-  expect(selectedSurfaces.length).toBeGreaterThan(0);
+  expect(expectedSha).toMatch(/^[a-f0-9]{40}$/);
+  expect(surfaces.flatMap((s) => s.kind === 'browser' ? [] : [releaseProbeUrl(s.kind, s.origin)]))
+    .toEqual([
+      'https://sekretbip.net/.well-known/sekret-release.json',
+      'https://app.sekretbip.net/.well-known/sekret-release.json',
+      'https://api.sekretbip.net/health',
+    ]);
 });
 
-for (const surface of selectedSurfaces) {
+for (const surface of surfaces) {
   test(`${surface.name} matches declared domain authority`, async ({ page, request }) => {
     if (surface.kind === 'browser') {
       const response = await page.goto(surface.origin, { waitUntil: 'domcontentloaded' });
       expect(response, `${surface.origin} returned no navigation response`).not.toBeNull();
-      expect(response!.status(), `${surface.origin} returned a server error`).toBeLessThan(500);
-
-      const finalOrigin = new URL(page.url()).origin;
-      expect(surface.allowedFinalOrigins ?? [surface.origin]).toContain(finalOrigin);
-
-      const body = (await page.locator('body').innerText()).slice(0, 2_000);
-      expect(body).not.toMatch(/Error\s+5(?:00|02|03|04|20|21|22|23|24|25|26)/i);
+      expect(response?.ok(), `${surface.origin} must be reachable`).toBe(true);
+      expect(surface.allowedFinalOrigins ?? [surface.origin]).toContain(new URL(page.url()).origin);
+      expect((await page.locator('body').innerText()).slice(0, 2000))
+        .not.toMatch(/Error\s+5(?:00|02|03|04|20|21|22|23|24|25|26)/i);
       return;
     }
-
-    const versionUrl = new URL(surface.path ?? '/version', surface.origin).toString();
-    const response = await request.get(versionUrl);
-    expect(response.ok(), `${versionUrl} returned ${response.status()}`).toBeTruthy();
-
-    const payload = await response.text();
-    expect(payload.trim().length).toBeGreaterThan(0);
-
-    const expectedSha = process.env.DOMAIN_EXPECTED_SHA?.trim();
-    if (expectedSha) {
-      expect(payload, `${versionUrl} is not serving the expected exact SHA`).toContain(expectedSha);
-    }
+    const url = releaseProbeUrl(surface.kind, surface.origin);
+    const response = await request.get(url, { maxRedirects: 0 });
+    expect(response.ok(), `${url} returned ${response.status()}`).toBe(true);
+    verifyReleaseIdentity({ surface: surface.kind, origin: surface.origin, expectedSha,
+      payload: await response.json() });
   });
 }
