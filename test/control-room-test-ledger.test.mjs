@@ -967,3 +967,23 @@ test('startup failure and pending retry on distinct branches cannot collapse int
   assert.equal(recovered[0].id, '703');
   assert.equal(recovered[0].state, 'failed');
 });
+
+test('startup recovery follows attempt start chronology even when the successful rerun has a lower run ID', () => {
+  const repo = 'jussray/Sekret-Bip';
+  const failure = {id: 900, workflow_id: 10, name: 'PR Continuity', event: 'pull_request_target',
+    path: '.github/workflows/pr-continuity.yml', head_branch: 'fix/ledger', head_sha: SHA,
+    status: 'completed', conclusion: 'startup_failure', run_attempt: 1,
+    run_started_at: '2026-12-12T10:00:00Z'};
+  const recovery = {...failure, id: 899, run_attempt: 2, conclusion: 'success',
+    run_started_at: '2026-12-12T10:02:00Z'};
+  for (const runs of [[failure, recovery], [recovery, failure]]) {
+    assert.deepEqual(workflowStartupFailureChecks(runs, SHA, repo), []);
+  }
+  const skipped = {...failure, id: 901, conclusion: 'skipped', run_started_at: '2026-12-12T10:03:00Z'};
+  assert.deepEqual(workflowStartupFailureChecks([failure, recovery, skipped], SHA, repo), []);
+  const pending = {...skipped, status: 'in_progress', conclusion: null};
+  assert.equal(mapCheckState(workflowStartupFailureChecks([failure, recovery, pending], SHA, repo)[0]), 'running');
+  const freshFailure = {...skipped, conclusion: 'startup_failure'};
+  assert.equal(workflowStartupFailureChecks([failure, recovery, freshFailure], SHA, repo)[0].id, '901');
+  assert.equal(workflowStartupFailureChecks([failure, {...recovery, event: 'pull_request'}], SHA, repo)[0].id, '900');
+});

@@ -500,9 +500,23 @@ function writeLedger(outputPath, ledger) {
 
 // Workflow startup failures may have no job or check-run record. Preserve the
 // failed startup by workflow identity and event until that same lane succeeds.
+function compareWorkflowAttempts(left, right) {
+  const leftId = BigInt(left.id);
+  const rightId = BigInt(right.id);
+  if (leftId === rightId) {
+    const attempt = (left.run_attempt ?? 1) - (right.run_attempt ?? 1);
+    if (attempt) return attempt;
+  }
+  const leftTime = timestamp(left.run_started_at ?? left.created_at);
+  const rightTime = timestamp(right.run_started_at ?? right.created_at);
+  if (leftTime && rightTime && leftTime !== rightTime) return leftTime - rightTime;
+  return leftId > rightId ? 1 : leftId < rightId ? -1 : 0;
+}
+
 export function workflowStartupFailureChecks(runs, sha, repository) {
   const latest = new Map();
   const latestStartupFailure = new Map();
+  const latestSuccess = new Map();
   for (const run of runs) {
     if (run?.head_sha !== sha) continue;
     if (String(run.path ?? '').split('@')[0] === '.github/workflows/control-room-test-ledger.yml') continue;
@@ -512,10 +526,13 @@ export function workflowStartupFailureChecks(runs, sha, repository) {
     }
     const key = JSON.stringify([String(run.workflow_id), run.event, run.head_branch]);
     const old = latest.get(key);
-    if (!old || BigInt(run.id) > BigInt(old.id)) latest.set(key, run);
+    if (!old || compareWorkflowAttempts(run, old) > 0) latest.set(key, run);
+    const success = latestSuccess.get(key);
+    if (run.status === 'completed' && run.conclusion === 'success' &&
+        (!success || compareWorkflowAttempts(run, success) > 0)) latestSuccess.set(key, run);
     const oldFailure = latestStartupFailure.get(key);
     if (run.status === 'completed' && run.conclusion === 'startup_failure' &&
-        (!oldFailure || BigInt(run.id) > BigInt(oldFailure.id))) {
+        (!oldFailure || compareWorkflowAttempts(run, oldFailure) > 0)) {
       latestStartupFailure.set(key, run);
     }
   }
@@ -523,9 +540,13 @@ export function workflowStartupFailureChecks(runs, sha, repository) {
     if (newest.status === 'completed' && newest.conclusion === 'success') return [];
     // GitHub may return only the newer state of the same run ID on a rerun.
     // A rerun pending before its first job must not vanish from the ledger.
-    const pendingRetry = Number.isSafeInteger(newest.run_attempt) && newest.run_attempt > 1 &&
-      ['queued', 'running'].includes(mapCheckState(newest));
-    const run = latestStartupFailure.get(key) ?? (pendingRetry ? newest : null);
+    const lastFailure = latestStartupFailure.get(key);
+    const recovery = latestSuccess.get(key);
+    const unresolved = lastFailure && (!recovery || compareWorkflowAttempts(lastFailure, recovery) >= 0)
+      ? lastFailure : null;
+    const pendingRetry = ['queued', 'running'].includes(mapCheckState(newest)) &&
+      (lastFailure || (Number.isSafeInteger(newest.run_attempt) && newest.run_attempt > 1));
+    const run = unresolved ?? (pendingRetry ? newest : null);
     if (!run) return [];
     return [{
       id: String(run.id),
