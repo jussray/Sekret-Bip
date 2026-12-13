@@ -7,12 +7,8 @@ const currentOrigin = 'https://sekret-bip-audit.jussco.chatgpt.site';
 const retiredOrigin = 'https://sekret-bip-audit.p9s5nbwqyt.chatgpt.site';
 
 function frontmatterUrl(key) {
-  const match = binding.match(new RegExp(`^${key}:\\s*(https://\\S+)\\s*import test from 'node:test';
-import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-
-, 'm'));
-  assert.ok(match, `missing ${key}`);
+  const match = binding.match(new RegExp('^' + key + ':\\s*(https://\\S+)\\s*$', 'm'));
+  assert.ok(match, 'missing ' + key);
   return new URL(match[1]);
 }
 
