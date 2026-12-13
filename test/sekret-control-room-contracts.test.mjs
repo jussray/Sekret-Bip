@@ -45,16 +45,22 @@ const identityPath = compile(
   'identityContract.mjs',
   (source) => source
     .replace("from '@/features/identity/companionIds'", "from './companionIds.mjs'")
-    .replace("from '@/features/identity/legacyCompanionIdMigration'", "from './legacyCompanionIdMigration.mjs'"),
+    .replace(
+      "from '@/features/identity/legacyCompanionIdMigration'",
+      "from './legacyCompanionIdMigration.mjs'",
+    ),
 );
 const styleProfilesPath = compile(
   'src/features/sekret/styleProfiles.ts',
   'styleProfiles.mjs',
+  (source) => source.replace("from './identityContract'", "from './identityContract.mjs'"),
 );
 const styleEnginePath = compile(
   'src/features/sekret/companionStyleEngine.ts',
   'companionStyleEngine.mjs',
-  (source) => source.replace("from './styleProfiles'", "from './styleProfiles.mjs'"),
+  (source) => source
+    .replace("from './identityContract'", "from './identityContract.mjs'")
+    .replace("from './styleProfiles'", "from './styleProfiles.mjs'"),
 );
 const relationshipPath = compile(
   'src/features/sekret/relationshipPhase.ts',
