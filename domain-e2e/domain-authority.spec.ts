@@ -24,7 +24,7 @@ test('domain contract is exact-production scoped', () => {
   expect(contract.project).toBe('sekret-bip');
   expect(contract.mode).toBe('production');
   expect(expectedSha).toMatch(/^[a-f0-9]{40}$/);
-  expect(surfaces.filter((s) => s.kind !== 'browser').map((s) => releaseProbeUrl(s.kind, s.origin)))
+  expect(surfaces.flatMap((s) => s.kind === 'browser' ? [] : [releaseProbeUrl(s.kind, s.origin)]))
     .toEqual([
       'https://sekretbip.net/.well-known/sekret-release.json',
       'https://app.sekretbip.net/.well-known/sekret-release.json',
