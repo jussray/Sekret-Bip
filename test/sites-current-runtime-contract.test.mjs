@@ -17,3 +17,8 @@ test('audit mirror remains observer-only and continuity stays fail-closed', () =
   assert.match(binding, /continuity_status:\s*UNKNOWN/);
   assert.match(binding, /The Site does not become the production app/);
 });
+
+test('public origin readback does not imply deployed FCR registration', () => {
+  assert.match(binding, /The matching Founder Control Room bridge update is pending in \[FCR #1356\]/);
+  assert.match(binding, /A reachable mirror does not prove that FCR has merged or deployed its registration/);
+});
