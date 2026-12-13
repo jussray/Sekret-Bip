@@ -86,7 +86,10 @@ test('Pages keeps Sy a boy and Cloud a glowing cloud, not a human substitute', (
   assert.match(pages, /neutral:\s*IMAGES\.cloudAvatarNeutral/); 
   assert.match(pages, /pages-cloud-aura/);
   assert.match(pages, /tabRailViewport:/);
-  assert.match(pages, /height: 146, maxHeight: 146/);
+  // The expanded 151px companion cards need a 166px scroll viewport.
+  // Keep the viewport explicit so the character names/captions do not clip.
+  assert.match(pages, /width: 92, height: 151, minHeight: 151/);
+  assert.match(pages, /tabRailViewport: \\{[^\\n]*height: 166, maxHeight: 166/);
   assert.match(pages, /pages-night-journal-backdrop/);
   assert.match(pages, /Se’kret Pages ♡/);
   assert.match(pages, /pages-cloud-sprite/);
