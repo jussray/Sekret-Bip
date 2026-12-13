@@ -941,3 +941,29 @@ test('a pending workflow retry remains visible before any check-run is scheduled
   assert.equal(mapCheckState(result), 'running');
   assert.match(result.details_url, /\/600$/);
 });
+
+test('startup failure and pending retry on distinct branches cannot collapse into one check', () => {
+  const failed = {id: 701, workflow_id: 10, name: 'PR Continuity', event: 'pull_request_target',
+    path: '.github/workflows/pr-continuity.yml', head_branch: 'fix/one', head_sha: SHA,
+    status: 'completed', conclusion: 'startup_failure'};
+  const pending = {...failed, id: 702, head_branch: 'fix/two', run_attempt: 2,
+    status: 'in_progress', conclusion: null};
+  const rows = workflowStartupFailureChecks([failed, pending], SHA, 'jussray/Sekret-Bip');
+  const selected = selectLatestChecks(rows, SHA);
+  assert.equal(selected.length, 2);
+  assert.deepEqual(selected.map(row => row.state).sort(), ['failed', 'running']);
+  assert.throws(() => assertLedgerMergeReady(buildTestLedger({repository: 'jussray/Sekret-Bip',
+    sha: SHA, checks: selected, observerState: 'stable'})));
+  const bothFailed = selectLatestChecks(workflowStartupFailureChecks([
+    failed, {...failed, id: 703, head_branch: 'fix/two'},
+  ], SHA, 'jussray/Sekret-Bip'), SHA);
+  assert.equal(bothFailed.length, 2);
+  assert.ok(bothFailed.every(row => row.state === 'failed'));
+  const recovered = selectLatestChecks(workflowStartupFailureChecks([
+    failed, {...failed, id: 703, head_branch: 'fix/two'},
+    {...failed, id: 704, conclusion: 'success'},
+  ], SHA, 'jussray/Sekret-Bip'), SHA);
+  assert.equal(recovered.length, 1);
+  assert.equal(recovered[0].id, '703');
+  assert.equal(recovered[0].state, 'failed');
+});

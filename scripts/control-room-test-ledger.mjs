@@ -529,7 +529,7 @@ export function workflowStartupFailureChecks(runs, sha, repository) {
     if (!run) return [];
     return [{
       id: String(run.id),
-      name: `Workflow startup: ${run.name} (${run.event}, workflow ${run.workflow_id})`,
+      name: `Workflow startup: ${run.name} (${run.event}, workflow ${run.workflow_id}, branch ${JSON.stringify(run.head_branch)})`,
       app: {slug: 'github-actions-workflow'},
       head_sha: sha,
       status: run.status,
