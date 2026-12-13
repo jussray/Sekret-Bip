@@ -2,7 +2,9 @@ import { expect, test } from '@playwright/test';
 
 test.describe('auth security handoff routes', () => {
   test('forgot password route exposes reset request UI', async ({ page }) => {
-    await page.goto('/forgot-password');
+    // A cold Expo web build can take longer without changing browser timers.
+    test.slow();
+    await page.goto('/forgot-password', { waitUntil: 'domcontentloaded' });
     await expect(page.getByText('Forgot password?', { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: /send password reset email|send reset link/i })).toBeVisible();
   });

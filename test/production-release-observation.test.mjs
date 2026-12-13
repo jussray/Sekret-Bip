@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import {spawnSync} from 'node:child_process';
+import os from 'node:os';
+import path from 'node:path';
 import fs from 'node:fs';
 import test from 'node:test';
 import {
@@ -287,4 +290,51 @@ test('production workflow publishes blocked attempts after retaining evidence', 
   assert.match(workflow, /if: failure\(\)/);
   assert.match(workflow, /RELEASE_OBSERVATION_MODE: blocked/);
   assert.match(workflow, /RELEASE_STEP_OUTCOMES:/);
+});
+
+test('requires an explicit release commit identity rather than the expected SHA fallback', () => {
+  assert.throws(() => validateReleaseEvidence(releaseEvidence({commitSha: null}), SHA), /SHA mismatch/);
+});
+
+test('requires the actual observed Pages marker rather than the expected SHA fallback', () => {
+  assert.throws(() => validateReleaseEvidence(releaseEvidence({
+    pagesRelease: {...releaseEvidence().pagesRelease, commitSha: null},
+  }), SHA), /Pages release marker/);
+});
+
+test('rejects empty or unrelated required Cloudflare checks', () => {
+  for (const requiredChecks of [{}, {unrelated: {status: 'completed', conclusion: 'success'}}]) {
+    assert.throws(() => validateReleaseEvidence(releaseEvidence({requiredChecks}), SHA), /Required Cloudflare checks/);
+  }
+});
+
+test('rejects a mutable or malformed expected release identifier', () => {
+  const invalid = 'main';
+  const evidence = releaseEvidence({
+    commitSha: invalid,
+    expectedSha: invalid,
+    pagesRelease: {...releaseEvidence().pagesRelease, commitSha: invalid, expectedSha: invalid},
+    workerRuntime: {...releaseEvidence().workerRuntime, releaseSha: invalid, expectedSha: invalid},
+  });
+  assert.throws(() => validateReleaseEvidence(evidence, invalid), /Expected release SHA/);
+});
+
+test('trusted blocked publisher starts using only its pinned two-file import graph', () => {
+  const staging = fs.mkdtempSync(path.join(os.tmpdir(), 'sekret-release-blocked-'));
+  try {
+    for (const name of ['publish-production-release-observation.mjs', 'production-release-checks.mjs']) {
+      fs.copyFileSync(new URL('../scripts/' + name, import.meta.url), path.join(staging, name));
+    }
+    const result = spawnSync(process.execPath, [path.join(staging, 'publish-production-release-observation.mjs')], {
+      cwd: staging,
+      env: { RELEASE_OBSERVATION_MODE: 'blocked', EXPECTED_RELEASE_SHA: SHA },
+      encoding: 'utf8',
+    });
+    assert.equal(result.status, 1);
+    // No token or network request is permitted; reaching this guard proves the blocked path initialized.
+    assert.match(result.stderr, /GITHUB_TOKEN is required/);
+    assert.doesNotMatch(result.stderr, /ERR_MODULE_NOT_FOUND/);
+  } finally {
+    fs.rmSync(staging, { recursive: true, force: true });
+  }
 });

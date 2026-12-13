@@ -63,9 +63,20 @@ function assertLedger(ledger) {
     throw new Error('Control Room ledger aggregate counts are required.');
   }
   for (const key of ['total', 'passed', 'failed', 'queued', 'running', 'skipped', 'unknown']) {
-    if (!Number.isInteger(counts[key]) || counts[key] < 0) {
+    if (!Number.isSafeInteger(counts[key]) || counts[key] < 0) {
       throw new Error(`Control Room ledger count ${key} must be a non-negative integer.`);
     }
+  }
+  const {total, passed, failed, queued, running, skipped, unknown} = counts;
+  if (total !== passed + failed + queued + running + skipped + unknown) {
+    throw new Error('Control Room ledger aggregate total mismatch.');
+  }
+  const expectedState = total === 0 ? 'unknown'
+    : failed > 0 ? 'failed'
+    : queued > 0 || running > 0 ? 'pending'
+    : skipped > 0 || unknown > 0 ? 'warning' : 'passed';
+  if (ledger.aggregate.state !== expectedState) {
+    throw new Error('Control Room ledger aggregate state mismatch.');
   }
 }
 
@@ -93,9 +104,24 @@ function ledgerSha256(ledger) {
 
 export function createJussProofFromTestLedger(ledger, options = {}) {
   assertLedger(ledger);
-  const state = proofState(ledger.aggregate.state);
+  const aggregateState = proofState(ledger.aggregate.state);
+  // Preserve observed failures. Positive federation claims additionally require
+  // complete, stable exact-head observation and resolved provider authority.
+  const blockedAuthority = Array.isArray(ledger.checks)
+    && ledger.checks.some(check => check?.authorityDisposition === 'blocked');
+  const state = aggregateState === 'failed' ? 'failed'
+    : blockedAuthority ? 'unknown'
+    : ledger.source?.includesAllDiscoveredChecks !== true
+      || ledger.runner?.observerState !== 'stable' ? 'unknown'
+    : aggregateState;
   const repository = clean(ledger.repository);
   const commitSha = clean(ledger.commitSha).toLowerCase();
+  if (options.expectedRepository !== undefined && clean(options.expectedRepository) !== repository) {
+    throw new Error('Control Room ledger repository mismatch.');
+  }
+  if (options.expectedSha !== undefined && (!FULL_SHA.test(clean(options.expectedSha)) || clean(options.expectedSha).toLowerCase() !== commitSha)) {
+    throw new Error('Control Room ledger exact head mismatch.');
+  }
   const branch = clean(ledger.branch);
   const counts = ledger.aggregate.counts;
   const receiptId = clean(options.receiptId) || randomUUID();
@@ -198,6 +224,8 @@ export function emitJussProofFromTestLedger(env = process.env) {
   const ledger = JSON.parse(fs.readFileSync(inputPath, 'utf8'));
   const receipt = createJussProofFromTestLedger(ledger, {
     supersedes: previousReceiptIds(env, ledger),
+    expectedRepository: env.GITHUB_REPOSITORY,
+    expectedSha: env.EXPECTED_HEAD_SHA ?? env.GITHUB_SHA,
   });
   writeReceipt(outputPath, receipt);
   console.log(JSON.stringify(receipt, null, 2));

@@ -81,3 +81,27 @@ test('runtime verifier writes inspectable evidence and rejects stale Edge Functi
   assert.equal(evidence.status, 'drift');
   assert.equal(evidence.checks.contractVersion, false);
 });
+
+test('runtime witness rejects the prior 35-record snapshot even when marked healthy', () => {
+  const payload = healthyPayload();
+  const oldDigest = [
+    'a9d821c9dc9a545f', '21c33fe550ad7f2f', '2a858c1e0e14fade', '618b1623732f59f0',
+  ].join('');
+  Object.assign(payload.schemaWitness, {
+    expectedHistorySha256: oldDigest,
+    historySha256: oldDigest,
+    expectedLiveMaxVersion: '20261020075835',
+    liveMaxVersion: '20261020075835',
+    expectedHistoryCount: 35,
+    historyCount: 35,
+  });
+
+  const evaluated = evaluateRuntimeContractHealth(payload);
+  assert.equal(evaluated.verified, false);
+  for (const field of [
+    'historySha256', 'expectedHistorySha256', 'liveMaxVersion',
+    'expectedLiveMaxVersion', 'historyCount', 'expectedHistoryCount',
+  ]) {
+    assert.equal(evaluated.checks[field], false, field);
+  }
+});

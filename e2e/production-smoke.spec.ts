@@ -47,6 +47,27 @@ test('production exposes the exact expected Pages and Worker release commit', as
     worker: 'sekret-backend',
     releaseSha: expectedReleaseSha,
   });
+
+  // Public disclosure is verified only after matching frontend and backend SHAs.
+  const disclosurePath = '/.well-known/security.txt';
+  const hosts = ['https://sekretbip.net', 'https://app.sekretbip.net'];
+  const documents = await Promise.all(hosts.map(async (host) => {
+    const url = new URL(disclosurePath, host).href;
+    const response = await request.get(url, {
+      maxRedirects: 0,
+      headers: { 'cache-control': 'no-cache' },
+    });
+    expect(response.status()).toBe(200);
+    expect(response.headers()['content-type'] ?? '').toContain('text/plain');
+    const contents = await response.text();
+    expect(contents).toMatch(/^Contact: mailto:founder@jussco\.company$/m);
+    expect(contents.split(/\r?\n/)).toContain(`Canonical: ${url}`);
+    const expiration = contents.match(/^Expires: ([^\r\n]+)$/m);
+    expect(expiration).not.toBeNull();
+    expect(Date.parse(expiration![1])).toBeGreaterThan(Date.now());
+    return contents;
+  }));
+  expect(documents[0]).toBe(documents[1]);
 });
 
 test('production Teen front door renders and Enter reaches Teen onboarding', async ({ page }, testInfo) => {
@@ -115,7 +136,7 @@ test('unauthenticated visitor cannot reach a protected parent route from a blank
 
   await page.goto('/approvals');
 
-  await expect(page.getByText('sign in to continue')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole('button', { name: 'Log in' })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole('button', { name: 'Log in' })).toBeVisible();
   await expect(page.getByText('To Review')).not.toBeVisible();
   await expect(page.getByText('Bridge')).toHaveCount(0);
@@ -170,8 +191,8 @@ test('signup recovers from an ambiguous Supabase timeout without creating a real
 
   await page.goto('/signup?side=teen');
   await expect(page.getByText('How old are you?')).toBeVisible({ timeout: 30_000 });
-  await page.getByRole('button', { name: /13\s*[–-]\s*15 Teen mode starts/i }).click();
-  await page.getByRole('button', { name: /Continue with teen setup/i }).click();
+  await page.getByRole('button', { name: /13\s*[–-]\s*15/i }).click();
+  await page.getByRole('button', { name: /Continue to sign up/i }).click();
   await page.getByPlaceholder('email').fill('playwright-signup-timeout@example.invalid');
   await page.getByPlaceholder('password (8+ characters)').fill('PlaywrightOnly-123!');
   await page.getByPlaceholder('confirm password').fill('PlaywrightOnly-123!');

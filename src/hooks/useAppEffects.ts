@@ -118,17 +118,7 @@ export function useAppEffects(state: AppState, setState: SetState) {
         const cloud = await pullAll();
         if (!cloud || cancelled) return;
         if (__DEV__)
-          console.log('[sync] cloud counts', {
-            mood:         cloud.moodHistory.length,
-            journal:      cloud.journalEntries.length,
-            circle:       cloud.circlePosts.length,
-            parentCircle: cloud.parentCirclePosts.length,
-            voice:        cloud.voiceNotes.length,
-            comfort:      cloud.comfortSessions.length,
-            crew:         cloud.crewMembers.length,
-            checkIns:     cloud.crewCheckIns.length,
-            roomMemory:   cloud.roomMemory ? 'present' : 'null',
-          });
+          console.log('CLOUD_STATE_SYNC_RECEIVED');
         setState(prev => ({
           ...prev,
           moodHistory:       mergeById(prev.moodHistory,       cloud.moodHistory),
