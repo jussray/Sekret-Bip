@@ -6,9 +6,23 @@ const binding = readFileSync(new URL('../SITES.md', import.meta.url), 'utf8');
 const currentOrigin = 'https://sekret-bip-audit.jussco.chatgpt.site';
 const retiredOrigin = 'https://sekret-bip-audit.p9s5nbwqyt.chatgpt.site';
 
+function frontmatterUrl(key) {
+  const match = binding.match(new RegExp(`^${key}:\\s*(https://\\S+)\\s*import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+, 'm'));
+  assert.ok(match, `missing ${key}`);
+  return new URL(match[1]);
+}
+
 test('ChatGPT Sites binding points at the currently live audit mirror', () => {
-  assert.equal(binding.includes(currentOrigin), true);
-  assert.equal(binding.includes(retiredOrigin), false);
+  const siteOrigin = frontmatterUrl('site_origin');
+  const siteUrl = frontmatterUrl('chatgpt_site_url');
+  assert.equal(siteOrigin.origin, currentOrigin);
+  assert.equal(siteUrl.origin, currentOrigin);
+  assert.notEqual(siteOrigin.origin, retiredOrigin);
+  assert.notEqual(siteUrl.origin, retiredOrigin);
   assert.match(binding, /last_verified:\s*"2026-12-13"/);
 });
 
