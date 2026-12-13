@@ -23,18 +23,18 @@ test('every permanent signup path carries durable approved identity metadata', (
 
   assert.match(
     signup,
-    /auth\.updateUser\(\{[\s\S]*?email:\s*e,[\s\S]*?password:\s*p,[\s\S]*?data:\s*metadata,[\s\S]*?\}\)/,
+    /auth\.updateUser\(\s*\{\s*email:\s*e,[\s\S]*?password:\s*p,[\s\S]*?data:\s*metadata,[\s\S]*?\},\s*\{\s*emailRedirectTo:\s*redirectTo\s*\},\s*\)/,
   );
   assert.match(
     signup,
-    /auth\.signUp\(\{[\s\S]*?email:\s*e,[\s\S]*?password:\s*p,[\s\S]*?options:\s*\{\s*data:\s*metadata\s*\}/,
+    /auth\.signUp\(\{\s*email:\s*e,\s*password:\s*p,\s*options:\s*\{\s*emailRedirectTo:\s*redirectTo,\s*data:\s*metadata\s*\}/,
   );
   assert.match(
     signup,
-    /auth\.signUp\(\{[\s\S]*?email:\s*signupEmail,[\s\S]*?password:\s*signupPassword,[\s\S]*?options:\s*\{\s*data:\s*metadata\s*\}/,
+    /auth\.signUp\(\{\s*email:\s*signupEmail,\s*password:\s*signupPassword,\s*options:\s*\{\s*emailRedirectTo:\s*redirectTo,\s*data:\s*metadata\s*\}/,
   );
-  assert.match(signup, /recoverAmbiguousSignup\(sb, e, p, metadata, authErr\)/);
-  assert.match(signup, /recoverAmbiguousSignup\(sb, e, p, metadata, upgradeError\)/);
+  assert.match(signup, /recoverAmbiguousSignup\(sb, e, p, metadata, redirectTo, authErr\)/);
+  assert.match(signup, /recoverAmbiguousSignup\(sb, e, p, metadata, redirectTo, upgradeError\)/);
 });
 
 test('profile initialization covers new users and anonymous account upgrades without privilege copying', () => {
@@ -48,6 +48,8 @@ test('profile initialization covers new users and anonymous account upgrades wit
   assert.match(signupUpdateMigration, /create or replace function public\.sync_app_profile_email_from_auth\(\)/i);
   assert.match(signupUpdateMigration, /after update of email, raw_user_meta_data on auth\.users/i);
   assert.match(signupUpdateMigration, /old\.raw_user_meta_data is distinct from new\.raw_user_meta_data/i);
+  assert.match(signupUpdateMigration, /set email = excluded\.email,/i);
+  assert.doesNotMatch(signupUpdateMigration, /email = coalesce\(excluded\.email,/i);
   assert.match(signupUpdateMigration, /account_side = coalesce\(public\.app_profiles\.account_side, excluded\.account_side\)/i);
   assert.match(signupUpdateMigration, /private_display_name = coalesce\(public\.app_profiles\.private_display_name, excluded\.private_display_name\)/i);
   assert.match(signupUpdateMigration, /execute function public\.sync_app_profile_email_from_auth\(\)/i);

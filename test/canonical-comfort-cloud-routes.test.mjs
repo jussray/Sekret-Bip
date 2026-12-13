@@ -60,3 +60,21 @@ test('direct implementations remain preserved as inert source material', async (
   assert.ok(preservedCloudPath.endsWith('.tsx.txt'));
   assert.ok(preservedComfortPath.endsWith('.tsx.txt'));
 });
+
+// The privacy proof must exercise the production bundle built by each gate.
+test('Cloud and Comfort exact-head browser proof uses the exported web artifact', async () => {
+  const config = await read('playwright.config.ts');
+  assert.ok(config.includes("process.env.BIP_PLAYWRIGHT_USE_WEB_EXPORT === '1'"));
+  assert.ok(config.includes('node scripts/serve-playwright-web-export.mjs'));
+  assert.ok(config.includes('npx expo start --web --port'));
+  for (const [workflow, spec] of [
+    ['cloud-thoughts-gate.yml', 'cloud-thoughts-boundary.spec.ts'],
+    ['comfort-mode-gate.yml', 'comfort-boundary.spec.ts'],
+  ]) {
+    const source = await read('.github/workflows/' + workflow);
+    const build = source.indexOf('npm run build:web');
+    const browser = source.indexOf('BIP_PLAYWRIGHT_USE_WEB_EXPORT=1');
+    assert.ok(build >= 0 && browser > build, workflow + ' must build before browser proof');
+    assert.ok(source.slice(browser).includes('npx playwright test --config playwright.config.ts e2e/' + spec));
+  }
+});

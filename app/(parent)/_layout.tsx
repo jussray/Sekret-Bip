@@ -1,8 +1,9 @@
-import { Redirect, Tabs } from 'expo-router';
+import { Redirect, Tabs, usePathname } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SideSafeBackButton } from '@/components/SideSafeBackButton';
 import { isFounderPreviewEnabled } from '@/constants/founderPreview';
+import { getDevSplitViewSideOverride } from '@/utils/devSplitViewSide';
 import {
   resolveParentEntryState,
   routeForParentEntryState,
@@ -33,21 +34,25 @@ function ParentTabs() {
         <Tabs.Screen name="circle" options={{ title: 'Circle', tabBarIcon: () => <TabIcon emoji="🤝" /> }} />
         <Tabs.Screen name="more" options={{ title: 'More', tabBarIcon: () => <TabIcon emoji="•••" /> }} />
 
-        <Tabs.Screen name="dashboard" options={{ href: null }} />
-        <Tabs.Screen name="circle/[id]" options={{ href: null }} />
-        <Tabs.Screen name="circle/weather" options={{ href: null }} />
+        <Tabs.Screen name="dashboard" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
+        <Tabs.Screen name="circle/[id]" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
+        <Tabs.Screen name="circle/weather" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
+        <Tabs.Screen name="circle/feed" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
+        <Tabs.Screen name="bip-jr" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
+        <Tabs.Screen name="teen-verification" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
         <Tabs.Screen name="calm" options={{ href: null }} />
-        <Tabs.Screen name="voicebip" options={{ href: null }} />
-        <Tabs.Screen name="settings" options={{ href: null }} />
-        <Tabs.Screen name="profile" options={{ href: null }} />
-        <Tabs.Screen name="s2tell" options={{ href: null }} />
-        <Tabs.Screen name="repair" options={{ href: null }} />
-        <Tabs.Screen name="voicereflect" options={{ href: null }} />
-        <Tabs.Screen name="period-calendar" options={{ href: null }} />
-        <Tabs.Screen name="sekret" options={{ href: null }} />
-        <Tabs.Screen name="growth" options={{ href: null }} />
-        <Tabs.Screen name="resources" options={{ href: null }} />
-        <Tabs.Screen name="approvals" options={{ href: null }} />
+        <Tabs.Screen name="voicebip" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
+        <Tabs.Screen name="settings" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
+        <Tabs.Screen name="profile" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
+        <Tabs.Screen name="s2tell" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
+        <Tabs.Screen name="repair" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
+        <Tabs.Screen name="voicereflect" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
+        <Tabs.Screen name="period-calendar" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
+        <Tabs.Screen name="sekret" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
+        <Tabs.Screen name="growth" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
+        <Tabs.Screen name="resources" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
+        <Tabs.Screen name="approvals" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
+        <Tabs.Screen name="bip-jr-study" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
       </Tabs>
       <SideSafeBackButton side="parent" />
     </View>
@@ -59,8 +64,16 @@ export default function ParentLayout() {
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const founderPreview = isFounderPreviewEnabled();
+  const devSideOverride = getDevSplitViewSideOverride();
+  const pathname = usePathname();
 
   useEffect(() => {
+    // Duplicate web URLs can resolve through the parent route group first.
+    // When exact-head browser proof explicitly selects Teen, route there
+    // before touching Parent account state. The Teen layout still enforces
+    // its normal session/profile boundary, so this does not grant access.
+    if (devSideOverride === 'teen') return;
+
     let active = true;
     setEntryState(null);
     setError(null);
@@ -78,7 +91,14 @@ export default function ParentLayout() {
     return () => {
       active = false;
     };
-  }, [attempt]);
+  }, [attempt, devSideOverride]);
+
+  // Split View and exact-head browser proof can land on the parent copy of a
+  // duplicate web URL first. Honor the explicit side even outside Founder
+  // Preview so route disambiguation happens before Parent provider reads.
+  if (devSideOverride === 'teen') {
+    return <Redirect href={`/(teen)${pathname}` as never} />;
+  }
 
   // Development Founder Preview makes every built parent route inspectable.
   // Screen-level RLS, linkage, consent, account, and safety requirements still
