@@ -471,6 +471,32 @@ test('classifies only evidenced 403 rate limits as retryable', () => {
   assert.equal(isRetryableGithubResponse(response(403, '{}')), false);
 });
 
+test('bounds provider requests and transport retry delay without following redirects', async () => {
+  let calls = 0;
+  const delays = [];
+  const requests = [];
+  const payload = await githubJson('https://api.github.test/check-runs', 'redacted-token', {
+    maxAttempts: 2,
+    baseDelayMs: 100,
+    maxDelayMs: 20,
+    sleepImpl: async delay => delays.push(delay),
+    fetchImpl: async (_url, options) => {
+      requests.push(options);
+      calls += 1;
+      if (calls === 1) throw new Error('transport failure');
+      return response(200, '{}', {check_runs: []});
+    },
+  });
+  assert.deepEqual(payload, {check_runs: []});
+  assert.equal(calls, 2);
+  assert.deepEqual(delays, [20]);
+  for (const request of requests) {
+    assert.ok(request.signal instanceof AbortSignal);
+    assert.equal(request.redirect, 'error');
+  }
+  assert.notEqual(requests[0].signal, requests[1].signal);
+});
+
 test('retries transient GitHub provider errors and returns the recovered payload', async () => {
   let calls = 0;
   const delays = [];
