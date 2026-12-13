@@ -33,6 +33,7 @@ function loadVerificationRegistry() {
     throw new Error('Control Room verification registry must define a non-empty checks array.');
   }
 
+  const seenIds = new Set();
   return registry.checks.map((check, index) => {
     if (!check || typeof check !== 'object') {
       throw new Error(`Control Room verification check #${index + 1} must be an object.`);
@@ -45,6 +46,10 @@ function loadVerificationRegistry() {
     if (!Array.isArray(check.args) || !check.args.every((arg) => typeof arg === 'string')) {
       throw new Error(`Control Room verification check ${check.id} must define args as an array of strings.`);
     }
+    if (seenIds.has(check.id)) {
+      throw new Error(`Control Room verification registry contains duplicate ID: ${check.id}.`);
+    }
+    seenIds.add(check.id);
     return { ...check, required: check.required !== false };
   });
 }
