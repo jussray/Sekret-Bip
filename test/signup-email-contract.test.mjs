@@ -31,7 +31,10 @@ test('confirmation links restore the session and reuse canonical onboarding rout
 
 test('redirects use the public web route and Expo native deep link', () => {
   assert.match(helperSource, /new URL\('\/login', window\.location\.origin\)/);
-  assert.match(helperSource, /Linking\.createURL\('\/login'/);
+  assert.match(helperSource, /const queryParams = side \? \{ emailConfirmed: '1', side \} : \{ emailConfirmed: '1' \}/);
+  assert.match(helperSource, /redirect\.searchParams\.set\('emailConfirmed', '1'\)/);
+  assert.match(helperSource, /if \(side\) redirect\.searchParams\.set\('side', side\)/);
+  assert.match(helperSource, /Linking\.createURL\('\/login', \{ queryParams \}\)/);
   assert.match(helperSource, /access_token/);
   assert.match(helperSource, /refresh_token/);
 });

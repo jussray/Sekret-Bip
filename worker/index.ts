@@ -1,10 +1,9 @@
-import worker from './sekret-reply';
+import worker, { CRISIS_RE, crisisReply } from './sekret-reply';
 import { synthesizeWithPiper, type PiperTtsEnv, type PiperCharacterId } from './piper-tts';
 import { authenticate, type AuthEnv, type Principal } from './auth';
 import { handleBridgeSummaryGenerate } from './bridge-summary';
 import { getModels } from './config/models';
 import {
-  buildRuntimeStyleInstruction,
   enforceRuntimeStyleResponse,
   normalizeReplyActor,
   normalizeReplySurface,
@@ -232,16 +231,9 @@ function prepareStyledReply(
   if (mismatch) return { error: mismatch };
 
   const style = resolveRuntimeStyle(actorId);
-  const priorPhaseInstruction = typeof body.phaseInstruction === 'string' ? body.phaseInstruction.trim() : '';
-  const styleInstruction = buildRuntimeStyleInstruction(style);
-  const styledBody: Record<string, unknown> = {
-    ...body,
-    characterId: actorId,
-    surface,
-    phaseInstruction: priorPhaseInstruction
-      ? `${priorPhaseInstruction}\n\n${styleInstruction}`
-      : styleInstruction,
-  };
+  // Legacy clients may still send prose. Never forward it as a system instruction.
+  const styledBody: Record<string, unknown> = { ...body, characterId: actorId, surface };
+  delete styledBody.phaseInstruction;
 
   return { request: requestWithJsonBody(request, styledBody), style };
 }
@@ -260,8 +252,8 @@ async function enforceRateLimit(
   try {
     const { success } = await limiter.limit({ key });
     if (!success) return json({ error: 'rate limit exceeded' }, 429, cors);
-  } catch (error) {
-    console.error('[rate-limit]', error);
+  } catch {
+    console.error('SEKRET_RATE_LIMIT_UNAVAILABLE');
   }
   return null;
 }
@@ -303,8 +295,8 @@ async function handleStyledVoice(
           styleDecision: 'allow',
         }, 200, cors);
       }
-    } catch (error) {
-      console.error('[sekret/voice:piper]', error);
+    } catch {
+      console.error('SEKRET_PIPER_SYNTHESIS_FAILED');
       if (!env.OPENAI_API_KEY) return json({ error: 'piper tts failed' }, 502, cors);
     }
   }
@@ -403,6 +395,10 @@ export default {
       if (!userText) return json({ error: 'userText is required' }, 400, cors);
 
       if (!env.OPENAI_API_KEY) {
+        // Degraded path: crisis text must never receive a canned greeting.
+        if (CRISIS_RE.test(userText)) {
+          return json(crisisReply(prepared.style.actorId === 'suhana' ? 'raylene' : prepared.style.actorId === 'sy' ? 'rylane' : prepared.style.actorId, false), 200, cors);
+        }
         const options = CHARACTER_FALLBACKS[prepared.style.actorId];
         const start = stableHash(`${prepared.style.actorId}:${userText.toLowerCase()}`) % options.length;
         console.error('[sekret/reply] OPENAI_API_KEY is not configured, serving fallback');
