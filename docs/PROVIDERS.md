@@ -8,6 +8,10 @@ All providers must follow [`../GLOBAL_AI.md`](../GLOBAL_AI.md), [`../AI_COORDINA
 /elonmusk /garyvee lindymode redteam l99 redteam ooda /truthmode
 ```
 
+## Coordinated provider lanes
+
+Providers share one founder-defined mission and must not duplicate another active implementation. Provider or tool registration is a capability declaration, not proof that an adapter is deployed. Use the existing coordination contract for handoffs; provider output cannot establish consent, runtime proof, or authority to contact external users.
+
 ## Shared release-truth rule
 
 Look to Founder Control Room first for release-truth interpretation. Capture repository, PR, branch, exact head SHA, workflow, run, job evidence, classification, Cloudflare build/deploy status, runtime evidence, impact, and next gate.
@@ -208,3 +212,8 @@ Every handoff must state:
 - rollback or fallback.
 
 A provider may produce a fluent response. It does not inherit permission to see, share, remember, or rewrite teen data because the prose sounded caring.
+
+
+## Coordinated provider lanes
+
+Providers share one founder-defined mission and must not duplicate another active implementation. Provider or tool registration is a capability declaration, not proof that an adapter is deployed. Use the coordination contract for handoffs; verify exact runtime evidence separately from registry or tool-schema presence.
