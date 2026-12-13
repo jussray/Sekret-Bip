@@ -1,13 +1,6 @@
 # .dev.vars.example
-#
-# Used by `wrangler dev` for local Cloudflare Worker secret injection.
-# Copy to .dev.vars and fill in real values.
-# .dev.vars is gitignored — NEVER commit real values here.
-#
-#   cp .dev.vars.example .dev.vars
+# Copy to .dev.vars for local Wrangler development. Never commit real values.
 
-# ── Cloudflare Worker Secrets ────────────────────────────────────────
-# https://platform.openai.com/api-keys
 OPENAI_API_KEY=your-openai-api-key
 
 # Shared guest/client token that gates /api/* routes. Must match the app's
@@ -29,9 +22,3 @@ CLOUD_VOICE_ID=
 NIGHT_VOICE_ID=
 SEKRET_VOICE_ID=
 PARENT_COACH_VOICE_ID=
-
-# Supabase safety-scan secrets do NOT go in .dev.vars for the Worker.
-# Set those on Supabase instead:
-#   supabase secrets set SAFETY_SCAN_SECRET=...
-#   supabase secrets set SUPABASE_SERVICE_ROLE_KEY=...
-#   supabase secrets set OPENAI_API_KEY=...

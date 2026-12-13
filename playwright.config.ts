@@ -5,6 +5,7 @@ import { resolvePlaywrightExecutablePath } from './scripts/playwright-executable
 const PORT = 4173;
 const BASE_URL = `http://127.0.0.1:${PORT}`;
 const executablePath = resolvePlaywrightExecutablePath();
+const useExportedWeb = process.env.BIP_PLAYWRIGHT_USE_WEB_EXPORT === '1';
 const artifactDir = process.env.PLAYWRIGHT_ARTIFACT_DIR
   ? path.resolve(process.env.PLAYWRIGHT_ARTIFACT_DIR)
   : null;
@@ -18,6 +19,14 @@ export default defineConfig({
     '**/production-smoke.spec.ts',
     '**/production-password-recovery.spec.ts',
     '**/production-auth-reachability.spec.ts',
+    '**/production-audience-journeys.spec.ts',
+    '**/production-public-front-door.spec.ts',
+    '**/production-signup-transport.spec.ts',
+    // Separate opted-in live-proof lanes must not silently skip in local smoke.
+    '**/live-onboarding-email.spec.ts',
+    '**/live-family-authority.spec.ts',
+    '**/controlled-account-cloud-comfort.spec.ts',
+    '**/controlled-account-session-continuity.spec.ts',
   ],
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
@@ -50,9 +59,11 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: `npx expo start --web --port ${PORT}`,
+    command: useExportedWeb
+      ? `node scripts/serve-playwright-web-export.mjs ${PORT}`
+      : `npx expo start --web --port ${PORT}`,
     url: BASE_URL,
-    reuseExistingServer: !process.env.CI,
+    reuseExistingServer: !useExportedWeb && !process.env.CI,
     timeout: 180_000,
     env: {
       EXPO_PUBLIC_SUPABASE_URL: '',

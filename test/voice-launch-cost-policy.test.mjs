@@ -37,7 +37,10 @@ test('standalone builds declare the Expo speech dependency', () => {
   const pkg = JSON.parse(read('package.json'));
   const lock = JSON.parse(read('package-lock.json'));
 
-  assert.equal(pkg.dependencies?.['expo-speech'], '~56.0.3');
-  assert.equal(lock.packages?.['']?.dependencies?.['expo-speech'], '~56.0.3');
-  assert.equal(lock.packages?.['node_modules/expo-speech']?.version, '56.0.3');
+  const expo = pkg.dependencies?.expo;
+  const version = /^\^56\.0\.\d+$/.test(expo) ? '56.0.3' : expo === '^57.0.9' ? '57.0.3' : null;
+  assert.ok(version, 'Unreviewed Expo SDK range');
+  assert.equal(pkg.dependencies?.['expo-speech'], '~' + version);
+  assert.equal(lock.packages?.['']?.dependencies?.['expo-speech'], '~' + version);
+  assert.equal(lock.packages?.['node_modules/expo-speech']?.version, version);
 });

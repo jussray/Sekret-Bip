@@ -189,7 +189,7 @@ export async function captureRuntimeError(
     metadata?: Record<string, unknown> | null;
   },
 ): Promise<AuditEvent | null> {
-  const message = error instanceof Error ? error.message : String(error);
+  // Provider exceptions can contain private request content. Store a fixed diagnostic instead.
   // Returns the created audit_events row (or null if logging failed/offline)
   // so callers can offer a "report this" action tied to the exact event —
   // see src/services/userReports.ts::reportOwnAuditEvent.
@@ -197,10 +197,10 @@ export async function captureRuntimeError(
     event_type: context.event_type,
     screen: context.screen,
     severity: context.severity ?? 'error',
-    message,
+    message: 'Runtime operation failed.',
     metadata: {
       ...(context.metadata ?? {}),
-      error_name: error instanceof Error ? error.name : 'UnknownError',
+      error_name: error instanceof Error ? 'Error' : 'UnknownError',
     },
   });
 }
@@ -218,7 +218,11 @@ export async function withRuntimeAudit<T>(
   try {
     return await task();
   } catch (error) {
-    await captureRuntimeError(source, error, context);
+    try {
+      await captureRuntimeError(source, error, context);
+    } catch {
+      console.warn('SEKRET_RUNTIME_AUDIT_CAPTURE_FAILED');
+    }
     throw error;
   }
 }

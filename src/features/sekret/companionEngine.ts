@@ -217,12 +217,12 @@ export async function sendCompanionMessage(
 
   return {
     reply:                guardedReply,
-    safetyFlag:           result.safetyFlag,
+    safetyFlag:           result.safetyFlag || safetyRecovery.substituted,
     avatarState:          result.avatarState,
     tone:                 result.tone,
     parentShareSummary:   result.parentShareSummary,
     suggestedComfortTool: result.suggestedComfortTool,
-    replySource:          guardBlocked ? 'fallback' : (result.replySource ?? 'openai') as CompanionReplySource,
+    replySource:          guardBlocked || safetyRecovery.substituted ? 'fallback' : (result.replySource ?? 'fallback') as CompanionReplySource,
     questionBudget:       typeof result.questionBudget === 'number' ? result.questionBudget : undefined,
   };
 }

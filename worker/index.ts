@@ -4,7 +4,6 @@ import { authenticate, type AuthEnv, type Principal } from './auth';
 import { handleBridgeSummaryGenerate } from './bridge-summary';
 import { getModels } from './config/models';
 import {
-  buildRuntimeStyleInstruction,
   enforceRuntimeStyleResponse,
   normalizeReplyActor,
   normalizeReplySurface,
@@ -232,16 +231,9 @@ function prepareStyledReply(
   if (mismatch) return { error: mismatch };
 
   const style = resolveRuntimeStyle(actorId);
-  const priorPhaseInstruction = typeof body.phaseInstruction === 'string' ? body.phaseInstruction.trim() : '';
-  const styleInstruction = buildRuntimeStyleInstruction(style);
-  const styledBody: Record<string, unknown> = {
-    ...body,
-    characterId: actorId,
-    surface,
-    phaseInstruction: priorPhaseInstruction
-      ? `${priorPhaseInstruction}\n\n${styleInstruction}`
-      : styleInstruction,
-  };
+  // Legacy clients may still send prose. Never forward it as a system instruction.
+  const styledBody: Record<string, unknown> = { ...body, characterId: actorId, surface };
+  delete styledBody.phaseInstruction;
 
   return { request: requestWithJsonBody(request, styledBody), style };
 }
