@@ -93,10 +93,9 @@ function validateRemoteServers(relativePath, servers) {
   }
 
   const headers = servers.github?.headers ?? {};
+  validateExactSet(`${relativePath}:github headers`, headers, ['X-MCP-Toolsets', 'X-MCP-Lockdown']);
   assert(headers['X-MCP-Toolsets'] === githubToolsets, `${relativePath}:github toolsets drifted`);
   assert(headers['X-MCP-Lockdown'] === 'true', `${relativePath}:github lockdown must remain enabled`);
-  assert(headers['X-MCP-Insiders'] === undefined, `${relativePath}:github insiders must remain private opt-in`);
-  assert(headers.Authorization === undefined, `${relativePath}:github auth must not be committed`);
 }
 
 function validateSupabase(relativePath, server, expectedProjectRef) {
