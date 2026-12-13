@@ -266,3 +266,34 @@ test('writes a fail-closed receipt when Cloudflare credentials are missing', asy
   assert.equal(receipt.mutationPerformed, false);
   assert.equal(receipt.accountIdConfigured, false);
 });
+
+test('retains a failure receipt for malformed or incomplete Access application lists', async () => {
+  for (const payload of [{success: true, result: null}, {result: []}, {success: true, result: [], result_info: {total_pages: 2}}]) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sekret-zone-access-incomplete-'));
+    const evidencePath = path.join(dir, 'evidence.json');
+    await assert.rejects(() => auditCloudflareZoneAccessCoverage({
+      env: {CLOUDFLARE_ACCOUNT_ID: ACCOUNT_ID, CLOUDFLARE_ZONE_ID: ZONE_ID, CLOUDFLARE_ACCESS_API_TOKEN: 'test-token'},
+      evidencePath, fetchImpl: async () => ({ok: true, status: 200, json: async () => payload}),
+    }), /No configured Cloudflare token/);
+    const receipt = JSON.parse(fs.readFileSync(evidencePath, 'utf8'));
+    assert.equal(receipt.status, 'zone-access-read-failed');
+    assert.equal(receipt.applicationCountObserved, null);
+    assert.equal(receipt.mutationPerformed, false);
+  }
+});
+
+test('retains failed matching-policy observations without reporting a completed audit', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sekret-zone-access-policy-incomplete-'));
+  const evidencePath = path.join(dir, 'evidence.json');
+  await assert.rejects(() => auditCloudflareZoneAccessCoverage({
+    env: {CLOUDFLARE_ACCOUNT_ID: ACCOUNT_ID, CLOUDFLARE_ZONE_ID: ZONE_ID, CLOUDFLARE_ACCESS_API_TOKEN: 'test-token'},
+    evidencePath,
+    fetchImpl: async url => url.includes('/policies')
+      ? response(null, {ok: false, status: 403, errors: [{code: 10000}]})
+      : response([{id: 'test-app', domain: 'app.sekretbip.net'}]),
+  }), /policy reads were incomplete/);
+  const receipt = JSON.parse(fs.readFileSync(evidencePath, 'utf8'));
+  assert.equal(receipt.status, 'zone-access-policy-read-failed');
+  assert.equal(receipt.coverage[0].matchingApplications[0].policyReadError.status, 403);
+  assert.equal(receipt.mutationPerformed, false);
+});

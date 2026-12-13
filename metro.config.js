@@ -11,7 +11,7 @@ config.resolver.nodeModulesPaths = [
 ];
 
 // Enable package.json `exports` field resolution so Metro can find
-// subpath imports like @vercel/analytics/react (SDK 51 has this off by default).
+// package subpath imports used by the Expo application.
 config.resolver.unstable_enablePackageExports = true;
 
 // Ensure Metro watches the full src/ tree.
