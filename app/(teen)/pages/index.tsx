@@ -58,6 +58,8 @@ import {
 } from '@/utils/api';
 import { getSupabase } from '@/utils/supabase';
 import { getTeenCompanionAsset } from '@/utils/companions';
+// Founder-selected Suhana pixels, isolated to the Pages portrait card. Other companions stay unchanged.
+const PAGES_SUHANA_PORTRAIT = require('../../../assets/images/companions/teen/raylene/pages-suhana-reference.jpg');
 import type { JournalEntry } from '@/types';
 import {
   sendCompanionMessage,
@@ -744,8 +746,8 @@ export default function TeenPagesRoute() {
               ) : null}
               {c.id !== 'me' && c.id !== 'oracle' ? (
                 <Image
-                  source={avatarImage(c.id as SekretCharacterId, active ? avatarState : 'neutral')}
-                  style={[s.tabImg, !unlocked && { opacity: 0.3 }]}
+                  source={c.id === 'raylene' ? PAGES_SUHANA_PORTRAIT : avatarImage(c.id as SekretCharacterId, active ? avatarState : 'neutral')}
+                  style={[s.tabImg, c.id === 'raylene' && s.suhanaTabPortrait, !unlocked && { opacity: 0.3 }]}
                   accessibilityLabel={c.id === 'cloud' ? 'Cloud, the glowing cloud'
                     : c.id === 'rylane' ? 'Sy, boy companion' : `${c.name} companion`}
                   testID={c.id === 'cloud' ? 'pages-cloud-sprite'
@@ -1268,6 +1270,7 @@ const s = StyleSheet.create({
     shadowOffset: { width: 0, height: 0 },
   },
   tabImg: { width: 62, height: 78, resizeMode: 'contain' },
+  suhanaTabPortrait: { resizeMode: 'cover', borderRadius: 8 },
   tabEmoji: { fontSize: 29 },
   tabName: { color: '#fff6ff', fontSize: 11, fontWeight: '800', marginTop: 1 },
   tabLocked: { opacity: 0.55 },
