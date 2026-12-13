@@ -351,6 +351,8 @@ export async function githubJson(url, token, options = {}) {
 
     try {
       response = await fetchImpl(url, {
+        signal: AbortSignal.timeout(15_000),
+        redirect: 'error',
         headers: {
           Accept: 'application/vnd.github+json',
           Authorization: `Bearer ${token}`,
@@ -369,7 +371,7 @@ export async function githubJson(url, token, options = {}) {
         const message = error instanceof Error ? error.message : String(error);
         throw new Error(`GitHub check lookup transport/body failed after ${attempt} attempts: ${message}`);
       }
-      await sleepImpl(baseDelayMs * (2 ** (attempt - 1)));
+      await sleepImpl(Math.min(maxDelayMs, baseDelayMs * (2 ** (attempt - 1))));
       continue;
     }
 
