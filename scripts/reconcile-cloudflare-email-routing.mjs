@@ -194,6 +194,13 @@ async function listDestinations(config) {
   return payload?.result || [];
 }
 
+function isVerifiedDestination(destination) {
+  const verified = destination?.verified;
+  return typeof verified === 'string'
+    && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/u.test(verified)
+    && Number.isFinite(Date.parse(verified));
+}
+
 async function ensureVerifiedDestination(config) {
   const destinations = await listDestinations(config);
   let destination = destinations.find(
@@ -209,7 +216,7 @@ async function ensureVerifiedDestination(config) {
     process.stdout.write('DESTINATION_CREATED');
   }
 
-  if (!destination?.verified) {
+  if (!isVerifiedDestination(destination)) {
     throw new Error('DESTINATION_VERIFICATION_REQUIRED');
   }
 
@@ -295,7 +302,7 @@ export function buildSafeEmailRoutingReceipt({
     zone: config.zoneName,
     worker: config.workerName,
     destination: destination
-      ? { configured: true, verified: destination.verified === true }
+      ? { configured: true, verified: isVerifiedDestination(destination) }
       : null,
     routingDns: dns
       ? { enabled: dns.enabled === true, ready: dns.status === 'ready' }
@@ -432,6 +439,8 @@ export async function reconcileCloudflareEmailRouting(config = configFromEnv()) 
     catchAll: finalCatchAll,
   });
 
+  if (!finalDns.enabled || finalDns.status !== 'ready') throw new Error('EMAIL_ROUTING_DNS_NOT_READY');
+  if (!isVerifiedDestination(finalDestination)) throw new Error('DESTINATION_VERIFICATION_REQUIRED');
   process.stdout.write('EMAIL_ROUTING_RECONCILED');
 }
 

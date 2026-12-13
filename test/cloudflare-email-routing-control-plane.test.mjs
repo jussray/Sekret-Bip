@@ -200,7 +200,7 @@ test('uses provider routing status and does not re-enable already-ready DNS', as
     if (p.pathname.endsWith('/zones/zone-1')) return read({ id: 'zone-1', name: config.zoneName, account: { id: 'account-1' } });
     if (p.pathname.endsWith('/dns_records')) return Response.json({ success: true, result: [goodMX], result_info: { total_count: 1 } });
     if (p.pathname.endsWith('/email/routing')) return read({ enabled: true, status: 'ready' });
-    if (p.pathname.endsWith('/email/routing/addresses')) return read([{ email: config.destinationEmail, verified: true }]);
+    if (p.pathname.endsWith('/email/routing/addresses')) return read([{ email: config.destinationEmail, verified: '2026-12-13T06:00:00Z' }]);
     if (p.pathname.endsWith('/email/routing/rules/catch_all')) return read({ enabled: false });
     if (p.pathname.endsWith('/email/routing/rules')) return read(routes);
     throw new Error('unexpected provider endpoint: ' + p.pathname);
@@ -237,7 +237,7 @@ test('catch-all safety rejects absent or malformed provider state before reconci
         if (p.pathname.endsWith('/zones/zone-1')) return read({ id: 'zone-1', name: config.zoneName, account: { id: 'account-1' } });
         if (p.pathname.endsWith('/dns_records')) return Response.json({ success: true, result: [goodMX], result_info: { total_count: 1 } });
         if (p.pathname.endsWith('/email/routing')) { readinessReads++; return read({ enabled: true, status: 'ready' }); }
-        if (p.pathname.endsWith('/email/routing/addresses')) return read([{ email: config.destinationEmail, verified: true }]);
+        if (p.pathname.endsWith('/email/routing/addresses')) return read([{ email: config.destinationEmail, verified: '2026-12-13T06:00:00Z' }]);
         if (p.pathname.endsWith('/email/routing/rules/catch_all')) {
           catchAllReads++;
           return read(catchAllReads === invalidRead ? bad : { enabled: false });
@@ -263,4 +263,58 @@ test('catch-all receipt preserves unknown state rather than asserting disabled',
   }
   assert.deepEqual(buildSafeEmailRoutingReceipt({ config, phase: 'pre-apply', catchAll: { enabled: false } }).catchAll, { enabled: false });
   assert.deepEqual(buildSafeEmailRoutingReceipt({ config, phase: 'pre-apply', catchAll: { enabled: true } }).catchAll, { enabled: true });
+});
+
+test('destination receipts distinguish provider timestamps from malformed verification values', () => {
+  const config = configFromEnv({});
+  for (const [verified, expected] of [
+    ['2026-12-13T06:00:00Z', true],
+    ['2026-12-13T06:00:00.123+00:00', true],
+    [null, false], [true, false], ['false', false], ['2026-12-13', false],
+    ['not-a-time', false], [{}, false],
+  ]) {
+    const receipt = buildSafeEmailRoutingReceipt({ config, phase: 'pre-apply', destination: { verified } });
+    assert.deepEqual(receipt.destination, { configured: true, verified: expected });
+  }
+});
+
+test('final provider DNS or destination drift prevents a successful reconciliation receipt', async () => {
+  const config = { ...configFromEnv({ CLOUDFLARE_API_TOKEN: 'synthetic' }), zoneId: 'zone-1', accountId: 'account-1' };
+  const original = globalThis.fetch;
+  const routes = EMAIL_ALIASES.map(alias => buildWorkerRule(alias, config));
+  const goodMX = { name: config.zoneName, type: 'MX', content: 'route1.mx.cloudflare.net.', priority: 59 };
+  for (const drift of ['dns', 'destination']) {
+    let dnsReads = 0;
+    let destinationReads = 0;
+    globalThis.fetch = async (url, options) => {
+      const p = new URL(url);
+      assert.equal(options.method, 'GET');
+      const read = result => Response.json({ success: true, result });
+      if (p.pathname.endsWith('/user/tokens/verify')) return read({ status: 'active' });
+      if (p.pathname.endsWith('/zones/zone-1')) return read({ id: 'zone-1', name: config.zoneName, account: { id: 'account-1' } });
+      if (p.pathname.endsWith('/dns_records')) return Response.json({ success: true, result: [goodMX], result_info: { total_count: 1 } });
+      if (p.pathname.endsWith('/email/routing')) {
+        dnsReads++;
+        return read({ enabled: !(drift === 'dns' && dnsReads === 3), status: 'ready' });
+      }
+      if (p.pathname.endsWith('/email/routing/addresses')) {
+        destinationReads++;
+        return read([{ email: config.destinationEmail, verified: drift === 'destination' && destinationReads === 3 ? null : '2026-12-13T06:00:00Z' }]);
+      }
+      if (p.pathname.endsWith('/email/routing/rules/catch_all')) return read({ enabled: false });
+      if (p.pathname.endsWith('/email/routing/rules')) return read(routes);
+      throw new Error('Unexpected synthetic provider endpoint');
+    };
+    try {
+      await assert.rejects(reconcileCloudflareEmailRouting(config), drift === 'dns' ? /EMAIL_ROUTING_DNS_NOT_READY/ : /DESTINATION_VERIFICATION_REQUIRED/);
+    } finally {
+      globalThis.fetch = original;
+    }
+    assert.equal(dnsReads, 3);
+    assert.equal(destinationReads, 3);
+    const post = JSON.parse(fs.readFileSync('artifacts/cloudflare-email-routing-evidence.json', 'utf8'));
+    assert.equal(post.phase, 'post-apply');
+    if (drift === 'dns') assert.equal(post.routingDns.enabled, false);
+    else assert.equal(post.destination.verified, false);
+  }
 });
