@@ -240,8 +240,8 @@ test('workflow cleanup covers cancellation as well as ordinary failure', () => {
 
 test('production browser contract follows the public apex destination', () => {
   assert.match(productionFrontDoor, /https:\/\/sekretbip\.net\//);
-  assert.match(productionFrontDoor, /hostname\)\.toBe\('sekretbip\.net'\)/);
-  assert.doesNotMatch(productionFrontDoor, /app\.sekretbip\.net/);
+  assert.match(productionFrontDoor, /assertPublicFrontDoor\(page, PUBLIC_APEX_URL\);\s*expect\(finalUrl\.hostname\)\.toBe\('sekretbip\.net'\)/);
+  assert.match(productionFrontDoor, /assertPublicFrontDoor\(page, PUBLIC_APP_URL\);\s*expect\(finalUrl\.hostname\)\.toBe\('app\.sekretbip\.net'\)/);
   assert.match(browserContract, /sekretbip\\\.net/);
   assert.doesNotMatch(
     browserContract,
