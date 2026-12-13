@@ -1,8 +1,26 @@
+import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const API_BASE = 'https://api.cloudflare.com/client/v4';
+const PROVIDER_REQUEST_TIMEOUT_MS = 10_000;
+const RUNTIME_REQUEST_TIMEOUT_MS = 10_000;
+const APPLICATIONS_PAGE_SIZE = 100;
+const MAX_APPLICATION_PAGES = 100;
+const CREATE_RECOVERY_POLL_ATTEMPTS = 6;
+const CREATE_RECOVERY_POLL_DELAY_MS = 2_000;
+const PROVEN_NO_MUTATION_STATUSES = new Set([
+  'blocked-duplicate-managed-apps',
+  'blocked-managed-app-destination-drift',
+  'blocked-managed-app-policy-drift',
+  'blocked-existing-public-app',
+  'planned-existing-bypass',
+  'planned-create-public-bypass',
+  'already-reconciled',
+  'rollback-not-required',
+]);
+const PROVEN_MUTATION_ATTRIBUTIONS = new Set(['provider-returned-id', 'correlation-readback']);
 export const DEFAULT_TARGET_HOSTNAME = 'sekretbip.net';
 export const DEFAULT_TARGET_URL = 'https://sekretbip.net/';
 export const DEFAULT_APPLICATION_NAME = 'sekretbip.net - public apex bypass';
@@ -30,6 +48,14 @@ function providerCodes(payload) {
     : [];
 }
 
+function failureSummary(error) {
+  return {
+    code: error instanceof Error ? error.message : 'UNKNOWN_FAILURE',
+    status: Number.isInteger(error?.providerStatus) ? error.providerStatus : null,
+    providerCodes: Array.isArray(error?.providerCodes) ? error.providerCodes : [],
+  };
+}
+
 async function cfRequest(config, requestPath, options = {}) {
   const method = options.method || 'GET';
   const response = await fetch(`${API_BASE}${requestPath}`, {
@@ -40,6 +66,7 @@ async function cfRequest(config, requestPath, options = {}) {
       ...(options.body === undefined ? {} : { 'Content-Type': 'application/json' }),
     },
     body: options.body === undefined ? undefined : JSON.stringify(options.body),
+    signal: options.signal || AbortSignal.timeout(options.timeoutMs || PROVIDER_REQUEST_TIMEOUT_MS),
   });
   const payload = await response.json().catch(() => null);
   if (!response.ok || payload?.success === false) {
@@ -103,6 +130,14 @@ export function isEveryoneBypassPolicy(policy) {
   );
 }
 
+function correlatedPolicyName(correlation) {
+  return `Bypass public Se’kret apex [run:${correlation}]`;
+}
+
+function isCorrelatedEveryoneBypassPolicy(policy, correlation) {
+  return clean(policy?.name) === correlatedPolicyName(correlation) && isEveryoneBypassPolicy(policy);
+}
+
 export function selectBlockingApplication(apps, blockingAud) {
   const aud = clean(blockingAud);
   if (!aud) return null;
@@ -111,9 +146,24 @@ export function selectBlockingApplication(apps, blockingAud) {
   return matches[0] || null;
 }
 
-async function listApplications(config) {
-  const payload = await cfRequest(config, `/accounts/${config.accountId}/access/apps?per_page=1000`);
-  return Array.isArray(payload?.result) ? payload.result : [];
+export async function listApplications(config) {
+  const applications = [];
+  for (let page = 1; page <= MAX_APPLICATION_PAGES; page += 1) {
+    const payload = await cfRequest(
+      config,
+      `/accounts/${config.accountId}/access/apps?per_page=${APPLICATIONS_PAGE_SIZE}&page=${page}`,
+    );
+    const result = Array.isArray(payload?.result) ? payload.result : [];
+    applications.push(...result);
+    const totalPages = Number(payload?.result_info?.total_pages);
+    const hasAuthoritativeTotalPages = Number.isInteger(totalPages) && totalPages >= 1;
+    if (hasAuthoritativeTotalPages) {
+      if (page >= totalPages) return applications;
+      continue;
+    }
+    if (result.length < APPLICATIONS_PAGE_SIZE) return applications;
+  }
+  throw new Error('ACCESS_APPLICATION_INVENTORY_PAGE_LIMIT_EXCEEDED');
 }
 
 async function listPolicies(config, appId) {
@@ -124,7 +174,7 @@ async function listPolicies(config, appId) {
   return Array.isArray(payload?.result) ? payload.result : [];
 }
 
-async function createPublicBypassApplication(config) {
+async function createPublicBypassApplication(config, correlation) {
   const payload = await cfRequest(config, `/accounts/${config.accountId}/access/apps`, {
     method: 'POST',
     body: {
@@ -135,7 +185,7 @@ async function createPublicBypassApplication(config) {
       destinations: [{ type: 'public', uri: `${config.targetHostname}/*` }],
       policies: [
         {
-          name: 'Bypass public Se’kret apex',
+          name: correlatedPolicyName(correlation),
           decision: 'bypass',
           include: [{ everyone: {} }],
           precedence: 1,
@@ -145,6 +195,48 @@ async function createPublicBypassApplication(config) {
   });
   if (!payload?.result?.id) throw new Error('CREATED_ACCESS_APP_ID_MISSING');
   return payload.result;
+}
+
+async function findCorrelatedManagedCandidates(config, preCreateAppIds, correlation) {
+  const previousIds = new Set(Array.isArray(preCreateAppIds) ? preCreateAppIds.map(clean).filter(Boolean) : []);
+  const apps = await listApplications(config);
+  const candidates = apps.filter((app) => {
+    const appId = clean(app?.id);
+    return appId
+      && !previousIds.has(appId)
+      && clean(app?.name) === config.applicationName
+      && appHasOnlyManagedPublicDestination(app, config.targetHostname);
+  });
+  const matches = [];
+  for (const candidate of candidates) {
+    const policies = await listPolicies(config, candidate.id);
+    if (policies.some((policy) => isCorrelatedEveryoneBypassPolicy(policy, correlation))) {
+      matches.push(candidate);
+    }
+  }
+  return matches;
+}
+
+async function pollCorrelatedManagedCandidate(
+  config,
+  preCreateAppIds,
+  correlation,
+  attempts = CREATE_RECOVERY_POLL_ATTEMPTS,
+  delayMs = CREATE_RECOVERY_POLL_DELAY_MS,
+) {
+  let observedManagedCandidateCount = 0;
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    const matches = await findCorrelatedManagedCandidates(config, preCreateAppIds, correlation);
+    observedManagedCandidateCount = matches.length;
+    if (matches.length === 1) {
+      return { candidate: matches[0], observedManagedCandidateCount };
+    }
+    if (matches.length > 1) {
+      throw new Error('CORRELATED_MANAGED_ACCESS_APP_NOT_UNIQUE');
+    }
+    if (attempt < attempts) await new Promise((resolve) => setTimeout(resolve, delayMs));
+  }
+  return { candidate: null, observedManagedCandidateCount };
 }
 
 async function deleteApplication(config, appId) {
@@ -162,7 +254,10 @@ function finalOrigin(value, fallback) {
 }
 
 async function runtimeProbe(url) {
-  const response = await fetch(url, { redirect: 'follow' });
+  const response = await fetch(url, {
+    redirect: 'follow',
+    signal: AbortSignal.timeout(RUNTIME_REQUEST_TIMEOUT_MS),
+  });
   const finalUrl = response.url || url;
   return {
     status: response.status,
@@ -238,8 +333,8 @@ export async function reconcilePublicApexAccess({ env = process.env, apply = fal
   const runtimeBefore = await runtimeProbe(config.targetUrl);
   const apps = await listApplications(config);
   const blockingApp = selectBlockingApplication(apps, config.blockingAud);
+  const managedApps = apps.filter((app) => clean(app?.name) === config.applicationName);
   const exactPublicApps = apps.filter((app) => appHasExactPublicDestination(app, config.targetHostname));
-  const managedApps = exactPublicApps.filter((app) => clean(app?.name) === config.applicationName);
   const existingManaged = managedApps.length === 1 ? managedApps[0] : null;
 
   if (managedApps.length > 1) {
@@ -323,9 +418,70 @@ export async function reconcilePublicApexAccess({ env = process.env, apply = fal
 
   if (!apply) return { status: 'planned-create-public-bypass', runtimeBefore };
 
+  const createCorrelation = randomUUID();
+  const preCreateAppIds = apps.map((app) => clean(app?.id)).filter(Boolean);
+  await writeEvidence(config, {
+    ...evidenceBase,
+    status: 'create-pending',
+    mutationState: 'pending',
+    mutationAttribution: 'correlation-pending',
+    createCorrelation,
+    preCreateAppIds,
+    runtimeBefore,
+    blockingApplication: summarizeApp(blockingApp),
+  });
+
   let createdApp = null;
+  let mutationAttribution = null;
+  let ambiguousCreateFailure = null;
   try {
-    createdApp = await createPublicBypassApplication(config);
+    createdApp = await createPublicBypassApplication(config, createCorrelation);
+    mutationAttribution = 'provider-returned-id';
+  } catch (createError) {
+    ambiguousCreateFailure = failureSummary(createError);
+    let observedManagedCandidateCount = 0;
+    let recoveryFailure = null;
+    try {
+      const recovery = await pollCorrelatedManagedCandidate(config, preCreateAppIds, createCorrelation);
+      createdApp = recovery.candidate;
+      observedManagedCandidateCount = recovery.observedManagedCandidateCount;
+      if (createdApp) mutationAttribution = 'correlation-readback';
+    } catch (error) {
+      recoveryFailure = failureSummary(error);
+    }
+
+    if (!createdApp) {
+      await writeEvidence(config, {
+        ...evidenceBase,
+        status: 'mutation-state-unknown',
+        mutationState: 'unknown',
+        mutationAttribution: 'unproven',
+        createCorrelation,
+        preCreateAppIds,
+        runtimeBefore,
+        blockingApplication: summarizeApp(blockingApp),
+        observedManagedCandidateCount,
+        failure: ambiguousCreateFailure,
+        ...(recoveryFailure ? { recoveryFailure } : {}),
+      });
+      throw createError;
+    }
+  }
+
+  await writeEvidence(config, {
+    ...evidenceBase,
+    status: 'created-awaiting-proof',
+    mutationPerformed: true,
+    mutationAttribution,
+    createCorrelation,
+    preCreateAppIds,
+    ...(ambiguousCreateFailure ? { ambiguousCreateFailure } : {}),
+    runtimeBefore,
+    blockingApplication: summarizeApp(blockingApp),
+    managedApplication: summarizeApp(createdApp, { includeId: true }),
+  });
+
+  try {
     const policies = await listPolicies(config, createdApp.id);
     if (!appHasOnlyManagedPublicDestination(createdApp, config.targetHostname)) {
       throw new Error('CREATED_APP_DESTINATION_MISMATCH');
@@ -339,6 +495,10 @@ export async function reconcilePublicApexAccess({ env = process.env, apply = fal
       ...evidenceBase,
       status: 'reconciled',
       mutationPerformed: true,
+      mutationAttribution,
+      createCorrelation,
+      preCreateAppIds,
+      ...(ambiguousCreateFailure ? { ambiguousCreateFailure } : {}),
       runtimeBefore,
       runtimeAfter,
       blockingApplication: summarizeApp(blockingApp),
@@ -359,15 +519,15 @@ export async function reconcilePublicApexAccess({ env = process.env, apply = fal
       ...evidenceBase,
       status: 'apply-failed',
       mutationPerformed: Boolean(createdApp?.id),
+      mutationAttribution: createdApp?.id ? mutationAttribution : 'unproven',
+      createCorrelation,
+      preCreateAppIds,
+      ...(ambiguousCreateFailure ? { ambiguousCreateFailure } : {}),
       rollbackPerformed,
       runtimeBefore,
       blockingApplication: summarizeApp(blockingApp),
       managedApplication: summarizeApp(createdApp, { includeId: true }),
-      failure: {
-        code: error instanceof Error ? error.message : 'UNKNOWN_FAILURE',
-        status: Number.isInteger(error?.providerStatus) ? error.providerStatus : null,
-        providerCodes: Array.isArray(error?.providerCodes) ? error.providerCodes : [],
-      },
+      failure: failureSummary(error),
     });
     throw error;
   }
@@ -383,13 +543,69 @@ export async function rollbackRunCreatedPublicApexAccess({ env = process.env } =
     throw new Error('ROLLBACK_EVIDENCE_SCOPE_MISMATCH');
   }
 
-  if (evidence?.mutationPerformed !== true || evidence?.rollbackPerformed === true) {
+  const createCorrelation = clean(evidence?.createCorrelation);
+  const preCreateAppIds = Array.isArray(evidence?.preCreateAppIds) ? evidence.preCreateAppIds : [];
+  const correlationRecoveryEligible = Boolean(createCorrelation)
+    && ['create-pending', 'mutation-state-unknown'].includes(evidence?.status);
+  if (correlationRecoveryEligible) {
+    const recovery = await pollCorrelatedManagedCandidate(config, preCreateAppIds, createCorrelation);
+    if (recovery.candidate) {
+      await deleteApplication(config, recovery.candidate.id);
+      await writeEvidence(config, {
+        ...evidence,
+        status: 'rolled-back-after-proof-failure',
+        mutationPerformed: true,
+        mutationState: 'known',
+        mutationAttribution: 'correlation-readback',
+        rollbackPerformed: true,
+        managedApplication: summarizeApp(recovery.candidate, { includeId: true }),
+      });
+      return { status: 'rolled-back-after-proof-failure' };
+    }
+    return { status: 'rollback-blocked-mutation-state-unproven' };
+  }
+
+  const mutationStateUnproven = evidence?.status === 'mutation-state-unknown'
+    || evidence?.status === 'create-pending'
+    || evidence?.mutationState === 'unknown'
+    || evidence?.mutationState === 'pending'
+    || evidence?.mutationAttribution === 'unproven'
+    || evidence?.mutationAttribution === 'correlation-pending'
+    || (evidence?.mutationPerformed === true && !PROVEN_MUTATION_ATTRIBUTIONS.has(evidence?.mutationAttribution));
+  if (mutationStateUnproven) {
+    return { status: 'rollback-blocked-mutation-state-unproven' };
+  }
+
+  if (evidence?.rollbackPerformed === true) {
     await writeEvidence(config, {
       ...evidence,
       status: 'rollback-not-required',
-      rollbackPerformed: evidence?.rollbackPerformed === true,
+      rollbackPerformed: true,
     });
     return { status: 'rollback-not-required' };
+  }
+
+  if (evidence?.mutationPerformed !== true) {
+    if (
+      evidence?.mutationPerformed !== false
+      || !PROVEN_NO_MUTATION_STATUSES.has(evidence?.status)
+      || PROVEN_MUTATION_ATTRIBUTIONS.has(evidence?.mutationAttribution)
+      || clean(evidence?.managedApplication?.id)
+    ) {
+      return { status: 'rollback-blocked-mutation-state-unproven' };
+    }
+    await writeEvidence(config, {
+      ...evidence,
+      status: 'rollback-not-required',
+      rollbackPerformed: false,
+    });
+    return { status: 'rollback-not-required' };
+  }
+
+  const mutationAttributionIsUnproven = evidence?.mutationAttribution !== 'provider-returned-id'
+    && evidence?.mutationAttribution !== 'correlation-readback';
+  if (mutationAttributionIsUnproven) {
+    throw new Error('ROLLBACK_MUTATION_ATTRIBUTION_UNPROVEN');
   }
 
   const appId = clean(evidence?.managedApplication?.id);
@@ -405,6 +621,11 @@ export async function rollbackRunCreatedPublicApexAccess({ env = process.env } =
   }
   const policies = await listPolicies(config, appId);
   if (!policies.some(isEveryoneBypassPolicy)) throw new Error('ROLLBACK_MANAGED_APP_POLICY_MISMATCH');
+  if (evidence?.mutationAttribution === 'correlation-readback') {
+    if (!createCorrelation || !policies.some((policy) => isCorrelatedEveryoneBypassPolicy(policy, createCorrelation))) {
+      throw new Error('ROLLBACK_MANAGED_APP_CORRELATION_MISMATCH');
+    }
+  }
 
   await deleteApplication(config, appId);
   await writeEvidence(config, {

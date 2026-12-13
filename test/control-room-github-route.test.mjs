@@ -27,3 +27,7 @@ test('GitHub route fails closed and never performs branch-changing or credential
   assert.match(route, /ghp_\|github_pat_/);
   assert.match(route, /no pull, reset, checkout, merge, rebase, push, or force/);
 });
+
+test('successful provider lookup with a different repository fails closed', () => {
+  assert.match(route, /if \(api\.ok\) \{\s*if \(api\.stdout\.trim\(\)\.toLowerCase\(\) !== EXPECTED_REPOSITORY\.toLowerCase\(\)\) \{\s*throw new Error\('repository_provider_identity_mismatch'\)/);
+});
