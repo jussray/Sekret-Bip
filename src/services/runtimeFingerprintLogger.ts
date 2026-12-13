@@ -24,7 +24,7 @@ export async function logRuntimeFingerprint(
 ): Promise<AuditEvent | null> {
   const definition = getRuntimeFingerprint(key);
   if (!definition) {
-    console.warn(`[runtimeFingerprintLogger] Unknown fingerprint key: ${key}`);
+    console.warn('RUNTIME_FINGERPRINT_UNKNOWN_KEY');
     return null;
   }
 

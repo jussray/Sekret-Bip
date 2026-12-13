@@ -1,4 +1,7 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+
+const PUBLIC_APEX_URL = 'https://sekretbip.net/';
+const PUBLIC_APP_URL = 'https://app.sekretbip.net/';
 
 function isCloudflareAccessUrl(rawUrl: string) {
   try {
@@ -14,7 +17,7 @@ function isCloudflareAccessUrl(rawUrl: string) {
   }
 }
 
-async function assertPublicFrontDoor(page, target: string) {
+async function assertPublicFrontDoor(page: Page, target: string) {
   const documentNavigations: string[] = [];
 
   page.on('request', (request) => {
@@ -30,7 +33,7 @@ async function assertPublicFrontDoor(page, target: string) {
   await expect(page.getByTestId('web-welcome-enter')).toBeVisible({ timeout: 30_000 });
 
   const finalUrl = new URL(page.url());
-  expect(['sekretbip.net', 'app.sekretbip.net']).toContain(finalUrl.hostname);
+  expect(finalUrl.hostname).toBe(new URL(target).hostname);
   expect(isCloudflareAccessUrl(finalUrl.toString())).toBe(false);
 
   const accessNavigations = documentNavigations.filter(isCloudflareAccessUrl);
@@ -38,24 +41,20 @@ async function assertPublicFrontDoor(page, target: string) {
     accessNavigations,
     `anonymous customer navigation must never enter Cloudflare Access; observed: ${documentNavigations.join(' -> ')}`,
   ).toEqual([]);
+
 }
 
-test('anonymous app front door reaches Se’kret Bip without Cloudflare Access', async ({ page }, testInfo) => {
-  await assertPublicFrontDoor(page, '/');
-
-  const finalUrl = new URL(page.url());
-  expect(finalUrl.hostname).toBe('app.sekretbip.net');
-
-  await testInfo.attach('production-anonymous-app-front-door.png', {
+test('anonymous public front door reaches Se’kret Bip without Cloudflare Access', async ({ page }, testInfo) => {
+  await assertPublicFrontDoor(page, PUBLIC_APEX_URL);
+  await testInfo.attach('production-anonymous-public-front-door.png', {
     body: await page.screenshot({ fullPage: true, animations: 'disabled' }),
     contentType: 'image/png',
   });
 });
 
-test('anonymous apex front door reaches Se’kret Bip without Cloudflare Access', async ({ page }, testInfo) => {
-  await assertPublicFrontDoor(page, 'https://sekretbip.net/');
-
-  await testInfo.attach('production-anonymous-apex-front-door.png', {
+test('anonymous app front door independently reaches Se’kret Bip without Cloudflare Access', async ({ page }, testInfo) => {
+  await assertPublicFrontDoor(page, PUBLIC_APP_URL);
+  await testInfo.attach('production-anonymous-app-front-door.png', {
     body: await page.screenshot({ fullPage: true, animations: 'disabled' }),
     contentType: 'image/png',
   });

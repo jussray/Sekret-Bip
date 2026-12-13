@@ -1,0 +1,11 @@
+{
+  "application": "Sekret-Bip",
+  "repository": "jussray/Sekret-Bip",
+  "commitSHA": "b3e9db2e4e38a3542ce4d9b3991ac44a34d5b85c",
+  "criterion": "Ecosystem onboarding inventory: repository inventoried at an exact head with root structure and component presence read from the portfolio audit matrix; staged export set generated from the house skill sources.",
+  "observedAt": "2026-12-02T11:35:25Z",
+  "evidenceHash": "f1bc42dd546984467837c2460dcea56d230eb945d25388f5b34a9a338424da5a",
+  "evidenceSource": "Portfolio audit lane matrix (lanes/customer.json) \u2014 GitHub connector readbacks at the named head; exact payload preserved in coverage/matrix-snapshot.json",
+  "status": "VERIFIED",
+  "authorizationGranted": false
+}
