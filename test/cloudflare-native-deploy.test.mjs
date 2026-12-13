@@ -138,10 +138,10 @@ test('classifies exact-release blockers while exact live runtime outranks a conf
     classify([{...workerSuccess, status: 'in_progress', conclusion: null}]),
     'worker-pending',
   );
-  assert.equal(
-    classify([{...workerSuccess, conclusion: 'failure'}]),
-    'ready-with-provider-check-conflict',
-  );
+  const conflict = classify([{...workerSuccess, conclusion: 'failure'}]);
+  assert.equal(conflict, 'ready-with-provider-check-conflict');
+  assert.notEqual(conflict, 'ready');
+  assert.equal(classify([{...workerSuccess, conclusion: 'failure'}], {commitSha: expectedSha}, {ok: true, releaseSha: '1111111111111111111111111111111111111111'}), 'worker-failed-awaiting-runtime');
   assert.equal(classify([workerSuccess], null), 'pages-marker-missing');
   assert.equal(
     classify([workerSuccess], {commitSha: '1111111111111111111111111111111111111111'}),

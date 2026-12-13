@@ -124,7 +124,7 @@ function FounderControlRoomSession({ userId }: { userId: string }) {
               : surface === 'prompt-os'
                 ? <PromptOsPanel />
                 : surface === 'social-lab' && profile?.can_manage_app === true
-                  ? <SocialProvisioningLabPanel />
+                  ? <SocialProvisioningLabPanel authorizedUserId={userId} />
                   : <WorkerPanel />}
     </View>
   </View>;
