@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const migrationsDir = path.join(root, 'supabase', 'migrations');
 const historicalSafetyPath = path.join(migrationsDir, '20260619_safety_scan.sql');
-const repairName = '20260822203000_disable_private_journal_passive_safety_scan.sql';
+const repairName = '20261213053120_disable_private_journal_passive_safety_scan.sql';
 const repairPath = path.join(migrationsDir, repairName);
 
 const historicalSafety = fs.readFileSync(historicalSafetyPath, 'utf8');
