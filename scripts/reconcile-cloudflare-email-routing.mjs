@@ -275,7 +275,10 @@ function assertNoDuplicateSupportedRules(rules, config) {
 }
 
 function assertCatchAllSafe(catchAll) {
-  if (catchAll?.enabled === true) {
+  if (typeof catchAll?.enabled !== 'boolean') {
+    throw new Error('CATCH_ALL_UNVERIFIED');
+  }
+  if (catchAll.enabled === true) {
     throw new Error('CATCH_ALL_ENABLED: disable the Email Routing catch-all so unknown Se\'kret Bip aliases are rejected.');
   }
   process.stdout.write('CATCH_ALL_SAFE');
@@ -299,7 +302,7 @@ export function buildSafeEmailRoutingReceipt({
     // Cloudflare routing matchers/actions may contain arbitrary destination
     // emails or provider-created values. Persist only supported alias labels
     // and boolean proof, never raw provider records or unrelated addresses.
-    catchAll: catchAll ? { enabled: catchAll.enabled === true } : null,
+    catchAll: typeof catchAll?.enabled === 'boolean' ? { enabled: catchAll.enabled } : null,
     rules: rules.map((rule) => {
       const recipient = String(recipientForRule(rule) || '').toLowerCase();
       const supportedAlias = EMAIL_ALIASES.find((alias) =>

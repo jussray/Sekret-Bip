@@ -5,6 +5,7 @@ import test from 'node:test';
 import {
   EMAIL_ALIASES,
   buildWorkerRule,
+  buildSafeEmailRoutingReceipt,
   configFromEnv,
   findDuplicateSupportedRules,
   main,
@@ -210,4 +211,49 @@ test('uses provider routing status and does not re-enable already-ready DNS', as
   }
   assert.ok(calls.some(([, path]) => path.endsWith('/email/routing')));
   assert.ok(calls.every(([, path]) => !path.endsWith('/email/routing/dns')));
+});
+
+test('catch-all safety rejects absent or malformed provider state before reconciliation and on readback', async () => {
+  const config = { ...configFromEnv({ CLOUDFLARE_API_TOKEN: 'synthetic' }), zoneId: 'zone-1', accountId: 'account-1' };
+  const original = globalThis.fetch;
+  const routes = EMAIL_ALIASES.map(alias => buildWorkerRule(alias, config));
+  const goodMX = { name: config.zoneName, type: 'MX', content: 'route1.mx.cloudflare.net.', priority: 59 };
+  for (const bad of [null, {}, { enabled: 'false' }, { enabled: 0 }, { enabled: true }]) {
+    for (const invalidRead of [1, 2]) {
+      let catchAllReads = 0;
+      let readinessReads = 0;
+      globalThis.fetch = async (url, options) => {
+        const p = new URL(url);
+        assert.equal(options.method, 'GET', 'ready synthetic inventory must never require mutation');
+        const read = result => Response.json({ success: true, result });
+        if (p.pathname.endsWith('/user/tokens/verify')) return read({ status: 'active' });
+        if (p.pathname.endsWith('/zones/zone-1')) return read({ id: 'zone-1', name: config.zoneName, account: { id: 'account-1' } });
+        if (p.pathname.endsWith('/dns_records')) return Response.json({ success: true, result: [goodMX], result_info: { total_count: 1 } });
+        if (p.pathname.endsWith('/email/routing')) { readinessReads++; return read({ enabled: true, status: 'ready' }); }
+        if (p.pathname.endsWith('/email/routing/addresses')) return read([{ email: config.destinationEmail, verified: true }]);
+        if (p.pathname.endsWith('/email/routing/rules/catch_all')) {
+          catchAllReads++;
+          return read(catchAllReads === invalidRead ? bad : { enabled: false });
+        }
+        if (p.pathname.endsWith('/email/routing/rules')) return read(routes);
+        throw new Error('Unexpected synthetic provider endpoint');
+      };
+      try {
+        await assert.rejects(reconcileCloudflareEmailRouting(config), bad?.enabled === true ? /CATCH_ALL_ENABLED/ : /CATCH_ALL_UNVERIFIED/);
+      } finally {
+        globalThis.fetch = original;
+      }
+      assert.equal(catchAllReads, invalidRead);
+      if (invalidRead === 1) assert.equal(readinessReads, 1, 'invalid preflight cannot enter apply phase');
+    }
+  }
+});
+
+test('catch-all receipt preserves unknown state rather than asserting disabled', () => {
+  const config = configFromEnv({});
+  for (const catchAll of [null, {}, { enabled: 'false' }, { enabled: 0 }]) {
+    assert.equal(buildSafeEmailRoutingReceipt({ config, phase: 'pre-apply', catchAll }).catchAll, null);
+  }
+  assert.deepEqual(buildSafeEmailRoutingReceipt({ config, phase: 'pre-apply', catchAll: { enabled: false } }).catchAll, { enabled: false });
+  assert.deepEqual(buildSafeEmailRoutingReceipt({ config, phase: 'pre-apply', catchAll: { enabled: true } }).catchAll, { enabled: true });
 });
