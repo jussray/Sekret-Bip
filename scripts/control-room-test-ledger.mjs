@@ -33,11 +33,6 @@ function timestamp(value) {
   return Number.isFinite(time) ? time : 0;
 }
 
-function checkRunId(value) {
-  const id = Number(value);
-  return Number.isSafeInteger(id) ? id : -1;
-}
-
 function checkKey(run) {
   const app = clean(run?.app?.slug) || clean(run?.app?.name) || 'unknown-app';
   return `${app}\u0000${clean(run?.name)}`;
@@ -61,7 +56,7 @@ function supabaseProjectRef(detailsUrl) {
   if (!value) return null;
   try {
     const url = new URL(value);
-    if (url.hostname !== 'supabase.com') return null;
+    if (url.origin !== 'https://supabase.com' || url.username || url.password) return null;
     const match = url.pathname.match(/^\/dashboard\/project\/([a-z0-9]+)(?:\/|$)/i);
     return match?.[1]?.toLowerCase() ?? null;
   } catch {
@@ -151,17 +146,16 @@ export function selectLatestChecks(checkRuns, expectedSha, observerCheckName = '
 
     const key = checkKey(run);
     const current = selected.get(key);
-    const currentTime = timestamp(current?.completed_at ?? current?.started_at);
-    const candidateTime = timestamp(run.completed_at ?? run.started_at);
-    const currentId = checkRunId(current?.id);
-    const candidateId = checkRunId(run.id);
-    if (
-      !current
-      || candidateTime > currentTime
-      || (candidateTime === currentTime && candidateId > currentId)
-    ) {
-      selected.set(key, run);
-    }
+    // Check-run IDs are allocated at creation; completion timestamps can make an
+    // older completed attempt look newer than a just-queued replacement.
+    const currentId = /^\d+$/.test(String(current?.id ?? '')) ? BigInt(current.id) : null;
+    const candidateId = /^\d+$/.test(String(run.id ?? '')) ? BigInt(run.id) : null;
+    const currentTime = timestamp(current?.started_at ?? current?.completed_at);
+    const candidateTime = timestamp(run.started_at ?? run.completed_at);
+    const newer = currentId !== null && candidateId !== null
+      ? candidateId > currentId || (candidateId === currentId && candidateTime >= currentTime)
+      : candidateTime >= currentTime;
+    if (!current || newer) selected.set(key, run);
   }
 
   return [...selected.values()]
@@ -265,6 +259,14 @@ export function assertLedgerMergeReady(ledger, outputPath = 'artifacts/control-r
     throw new Error(
       `Exact-head Supabase check is bound to a foreign project. Expected ${foreignSupabase.expectedProviderTarget}, observed ${foreignSupabase.providerTarget}. BLOCKED: external integration misbound. Evidence: ${outputPath}`,
     );
+  }
+
+  // A successful provider check cannot prove the intended project when its target is unresolved.
+  const unresolvedSupabase = Array.isArray(ledger?.checks)
+    ? ledger.checks.find((check) => check.app === 'supabase' && check.providerAuthority === 'unknown-target')
+    : null;
+  if (unresolvedSupabase) {
+    throw new Error(`Exact-head Supabase check target is unresolved. BLOCKED: provider identity unverified. Evidence: ${outputPath}`);
   }
 
   if (counts.failed > 0) {
@@ -405,8 +407,19 @@ export async function reconcileGithubActionsCheckRuns(checkRuns, {repository, to
     try {
       const job = await lookup(jobId);
       if (clean(job?.status) !== 'completed') return run;
+      // A completed Actions job is corroboration only for its own check and commit.
+      const head = normalizeSha(run?.head_sha);
+      const checkId = String(run?.id ?? '');
+      const expectedCheck = `https://api.github.com/repos/${owner}/${repo}/check-runs/${checkId}`;
+      if (!head || !/^\d+$/u.test(checkId) || String(job?.id ?? '') !== jobId ||
+          normalizeSha(job?.head_sha) !== head ||
+          clean(job?.check_run_url).toLowerCase() !== expectedCheck.toLowerCase()) return run;
       const conclusion = clean(job?.conclusion);
       if (!conclusion) return run;
+      // A successful conclusion without executed steps is not corroboration.
+      if (conclusion === 'success' && (!Array.isArray(job?.steps) ||
+          !job.steps.some((step) => clean(step?.status) === 'completed' &&
+            clean(step?.conclusion) === 'success'))) return run;
       return {
         ...run,
         status: 'completed',
@@ -464,9 +477,12 @@ export async function fetchAllCheckRuns({
     }
     const ids = runs.map((run) => String(run?.id ?? ''));
     const invalidIds = ids.some((id) => !/^\d+$/.test(id)) || new Set(ids).size !== runs.length;
-    if (!invalidIds && !countMoved && providerTotal === runs.length) return runs;
+    const mismatchedHead = runs.some((run) => normalizeSha(run?.head_sha) !== normalizeSha(sha));
+    if (!invalidIds && !mismatchedHead && !countMoved && providerTotal === runs.length) return runs;
 
-    lastError = invalidIds
+    lastError = mismatchedHead
+      ? new CheckSnapshotUnstableError('GitHub check-run snapshot returned missing or mismatched head SHA; refusing partial ledger.')
+      : invalidIds
       ? new CheckSnapshotUnstableError('GitHub check-run pagination returned missing or duplicate IDs; refusing partial ledger.')
       : new CheckSnapshotUnstableError(`GitHub check-run enumeration incomplete: fetched ${runs.length} of ${providerTotal}; refusing partial ledger.`);
     if (attempt < CHECK_SNAPSHOT_RETRY_DELAYS_MS.length) {
@@ -476,12 +492,91 @@ export async function fetchAllCheckRuns({
   throw lastError;
 }
 
+
 function writeLedger(outputPath, ledger) {
   fs.mkdirSync(path.dirname(outputPath), {recursive: true});
   fs.writeFileSync(outputPath, `${JSON.stringify(ledger, null, 2)}\n`, 'utf8');
 }
 
-export async function observeExactHeadChecks(env = process.env) {
+// Workflow startup failures may have no job or check-run record. Preserve the
+// failed startup by workflow identity and event until that same lane succeeds.
+export function workflowStartupFailureChecks(runs, sha, repository) {
+  const latest = new Map();
+  const latestStartupFailure = new Map();
+  for (const run of runs) {
+    if (run?.head_sha !== sha) continue;
+    if (String(run.path ?? '').split('@')[0] === '.github/workflows/control-room-test-ledger.yml') continue;
+    if (!/^\d+$/.test(String(run.id ?? '')) || !/^\d+$/.test(String(run.workflow_id ?? '')) ||
+        !run.event || !run.name || !run.head_branch) {
+      throw new Error('Invalid exact-head workflow-run identity.');
+    }
+    const key = JSON.stringify([String(run.workflow_id), run.event, run.head_branch]);
+    const old = latest.get(key);
+    if (!old || BigInt(run.id) > BigInt(old.id)) latest.set(key, run);
+    const oldFailure = latestStartupFailure.get(key);
+    if (run.status === 'completed' && run.conclusion === 'startup_failure' &&
+        (!oldFailure || BigInt(run.id) > BigInt(oldFailure.id))) {
+      latestStartupFailure.set(key, run);
+    }
+  }
+  return [...latest].flatMap(([key, newest]) => {
+    if (newest.status === 'completed' && newest.conclusion === 'success') return [];
+    // GitHub may return only the newer state of the same run ID on a rerun.
+    // A rerun pending before its first job must not vanish from the ledger.
+    const pendingRetry = Number.isSafeInteger(newest.run_attempt) && newest.run_attempt > 1 &&
+      ['queued', 'running'].includes(mapCheckState(newest));
+    const run = latestStartupFailure.get(key) ?? (pendingRetry ? newest : null);
+    if (!run) return [];
+    return [{
+      id: String(run.id),
+      name: `Workflow startup: ${run.name} (${run.event}, workflow ${run.workflow_id})`,
+      app: {slug: 'github-actions-workflow'},
+      head_sha: sha,
+      status: run.status,
+      conclusion: run.conclusion ?? null,
+      started_at: run.created_at,
+      completed_at: run.updated_at,
+      details_url: `https://github.com/${repository}/actions/runs/${run.id}`,
+    }];
+  });
+}
+
+export async function fetchExactHeadEvidence({repository, sha, token, getJson = githubJson, sleepImpl = sleep}) {
+  const [owner, repo] = repository.split('/');
+  const [checks, workflows] = await Promise.all([
+    fetchAllCheckRuns({repository, sha, token, getJson, sleepImpl}),
+    (async () => {
+      const runs = [];
+      let total = null;
+      for (let page = 1; page <= 10; page += 1) {
+        const url = new URL(`https://api.github.com/repos/${owner}/${repo}/actions/runs`);
+        url.searchParams.set('head_sha', sha);
+        url.searchParams.set('per_page', '100');
+        url.searchParams.set('page', String(page));
+        const payload = await getJson(url, token);
+        if (!Array.isArray(payload?.workflow_runs) || !Number.isSafeInteger(payload.total_count) ||
+            payload.total_count < 0 || (total !== null && total !== payload.total_count)) {
+          throw new CheckSnapshotUnstableError('Incomplete or moving exact-head workflow-run snapshot.');
+        }
+        total = payload.total_count;
+        runs.push(...payload.workflow_runs);
+        if (payload.workflow_runs.length < 100) break;
+      }
+      const ids = runs.map(run => String(run?.id ?? ''));
+      if (runs.length !== total || ids.some(id => !/^\d+$/.test(id)) ||
+          new Set(ids).size !== ids.length || runs.some(run => run.head_sha !== sha)) {
+        throw new CheckSnapshotUnstableError('Incomplete, duplicate or mismatched exact-head workflow-run snapshot.');
+      }
+      return runs;
+    })(),
+  ]);
+  return [...checks, ...workflowStartupFailureChecks(workflows, sha, repository)];
+}
+
+export async function observeExactHeadChecks(env = process.env, {
+  now = Date.now, sleepImpl = sleep, fetchRuns = fetchExactHeadEvidence,
+  reconcileRuns = reconcileGithubActionsCheckRuns, writeLedgerImpl = writeLedger,
+} = {}) {
   const repository = clean(env.GITHUB_REPOSITORY);
   const sha = normalizeSha(env.EXPECTED_HEAD_SHA || env.GITHUB_SHA);
   const branch = clean(env.GITHUB_HEAD_REF || env.GITHUB_REF_NAME);
@@ -506,52 +601,54 @@ export async function observeExactHeadChecks(env = process.env) {
     throw new Error('GITHUB_REPOSITORY, EXPECTED_HEAD_SHA/GITHUB_SHA, and GITHUB_TOKEN are required.');
   }
 
-  const startedAt = Date.now();
+  const startedAt = now();
   let previousFingerprint = '';
   let checks = [];
   let observerState = 'observing';
   let snapshotComplete = false;
   const excludedCheckNames = loadManifestExcludedChecks();
 
-  while (Date.now() - startedAt < timeoutMs) {
-    let runs;
+  while (now() - startedAt < timeoutMs) {
     try {
-      runs = await fetchAllCheckRuns({repository, sha, token});
+      const runs = await fetchRuns({repository, sha, token});
+      // Fetch and reconciliation are one observation. Neither can independently
+      // authorize the previously written snapshot as the current one.
+      const reconciledRuns = await reconcileRuns(runs, {repository, token});
+      if (!Array.isArray(reconciledRuns)) throw new Error('CONTROL_ROOM_RECONCILIATION_INVALID');
+      checks = selectLatestChecks(reconciledRuns, sha, observerCheckName, excludedCheckNames);
     } catch (error) {
-      // An incomplete read invalidates the prior observation and stability window.
+      // Invalidate earlier evidence before retrying or propagating a provider failure.
       snapshotComplete = false;
-      previousFingerprint = '';
       checks = [];
-      writeLedger(outputPath, buildTestLedger({
-        runtimeState, repository, sha, branch, runId, checks, snapshotComplete,
-      }));
+      previousFingerprint = '';
+      observerState = 'observing';
+      writeLedgerImpl(outputPath, buildTestLedger({runtimeState, repository, sha, branch, runId, checks,
+        observerState, snapshotComplete: false, observedAt: new Date(now())}));
       if (!(error instanceof CheckSnapshotUnstableError)) throw error;
       console.warn('CONTROL_ROOM_CHECK_SNAPSHOT_UNSTABLE');
-      await sleep(pollMs);
+      await sleepImpl(pollMs);
       continue;
     }
     snapshotComplete = true;
-    // Reconcile real provider job status, then apply the canonical exclusion list.
-    const reconciledRuns = await reconcileGithubActionsCheckRuns(runs, {repository, token});
-    checks = selectLatestChecks(reconciledRuns, sha, observerCheckName, excludedCheckNames);
-    writeLedger(outputPath, buildTestLedger({runtimeState, repository, sha, branch, runId, checks}));
+    writeLedgerImpl(outputPath, buildTestLedger({runtimeState, repository, sha, branch, runId, checks, observedAt: new Date(now())}));
 
     const fingerprint = JSON.stringify(checks.map((check) => [
       check.app,
       check.name,
+      check.id,
       check.state,
       check.providerAuthority,
       check.providerTarget,
     ]));
-    const oldEnough = Date.now() - startedAt >= minimumObservationMs;
+    const oldEnough = now() - startedAt >= minimumObservationMs;
     observerState = classifyObservation({checks, oldEnough, fingerprint, previousFingerprint});
     previousFingerprint = fingerprint;
 
     if (observerState !== 'observing') break;
-    await sleep(pollMs);
+    await sleepImpl(pollMs);
   }
 
-  const ledger = buildTestLedger({runtimeState, 
+  const ledger = buildTestLedger({runtimeState,
     repository,
     sha,
     branch,
@@ -559,8 +656,10 @@ export async function observeExactHeadChecks(env = process.env) {
     checks,
     observerState: observerState === 'observing' ? 'window-expired' : observerState,
     snapshotComplete,
+    observedAt: new Date(now()),
   });
-  writeLedger(outputPath, ledger);
+  writeLedgerImpl(outputPath, ledger);
+  if (!snapshotComplete) throw new Error(`No complete current exact-head snapshot. Evidence: ${outputPath}`);
   assertLedgerMergeReady(ledger, outputPath);
 
   console.log(JSON.stringify(ledger, null, 2));

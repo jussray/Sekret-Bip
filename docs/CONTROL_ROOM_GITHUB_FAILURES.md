@@ -61,6 +61,8 @@ A separate `workflow_run` watcher inspects completed runs from:
 - Type Check;
 - Implementation Evidence;
 - Founder Shield;
+- EAS Build;
+- Mobile Store Readiness;
 - Playwright Smoke and Guardrails;
 - Production Smoke;
 - Live Signup Proof;
@@ -72,6 +74,8 @@ A separate `workflow_run` watcher inspects completed runs from:
 - Reconcile Cloudflare Workers Build Trigger;
 - Control Room Test Ledger;
 - Reconcile app.sekretbip.net Frontend Ownership.
+
+Mobile build and readiness receipts are diagnostic only. For manually dispatched EAS builds, the GitHub run head identifies the dispatch workflow; the separately supplied target SHA and provider build receipt are required to establish the built candidate. Expo Go Metro previews, JavaScript bundle exports, signed native builds, and store submission are separate proof stages.
 
 Provider authority and trigger receipts are for diagnosis, not permission to rotate credentials, change live configuration, or write code. A test-ledger failure can depend on other red checks; resolve the upstream failures, then rerun the exact-head ledger rather than weakening its gate.
 
