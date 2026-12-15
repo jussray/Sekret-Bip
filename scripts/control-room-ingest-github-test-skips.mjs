@@ -106,6 +106,7 @@ async function collectObservations(repo, run, jobs) {
     surface: 'github_actions',
     workflow: run.name,
     runId: run.id,
+    runAttempt: run.run_attempt,
   };
   const observations = [];
   const unavailableJobLogs = [];
