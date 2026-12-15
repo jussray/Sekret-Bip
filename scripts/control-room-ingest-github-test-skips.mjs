@@ -123,10 +123,11 @@ async function collectObservations(repo, run, jobs) {
   }
 
   for (const job of jobs) {
-    observations.push(...githubStepSkipInputs(job, trusted, run.path || run.name).map(buildSkipObservation));
+    const jobTrusted = { ...trusted, jobId: job.id };
+    observations.push(...githubStepSkipInputs(job, jobTrusted, run.path || run.name).map(buildSkipObservation));
     if (job.conclusion === 'skipped') {
       observations.push(buildSkipObservation({
-        ...trusted,
+        ...jobTrusted,
         runner: 'github_actions_job',
         command: run.path || run.name,
         testId: `job:${job.name}`,
@@ -139,7 +140,7 @@ async function collectObservations(repo, run, jobs) {
     // any steps. Other cancellations may have partial logs and must be scanned.
     if (job.conclusion === 'cancelled') {
       observations.push(buildSkipObservation({
-        ...trusted,
+        ...jobTrusted,
         runner: 'github_actions_job',
         command: run.path || run.name,
         testId: `job:${job.name}`,
@@ -163,7 +164,7 @@ async function collectObservations(repo, run, jobs) {
       continue;
     }
     for (const line of logs.split(/\r?\n/)) {
-      const observation = parseSkipMarker(line, { ...trusted, job: job.name });
+      const observation = parseSkipMarker(line, { ...jobTrusted, job: job.name });
       if (observation) observations.push(observation);
     }
   }
@@ -187,6 +188,8 @@ async function ingestObservation(item) {
     classification: item.classification,
     workflow: item.workflow,
     run_id: item.run_id,
+    run_attempt: item.run_attempt,
+    job_id: item.job_id,
     job: item.job,
     proof_cookie: item.proof_cookie,
     authority: false,
