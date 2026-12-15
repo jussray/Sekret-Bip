@@ -3,6 +3,7 @@ import {
   parseSkipMarker,
   writeSkipReport,
 } from './control-room-test-skips.mjs';
+import { githubStepSkipInputs } from './control-room-github-step-skips.mjs';
 
 const root = process.cwd();
 const repository = process.env.GITHUB_REPOSITORY || 'jussray/Sekret-Bip';
@@ -121,6 +122,7 @@ async function collectObservations(repo, run, jobs) {
   }
 
   for (const job of jobs) {
+    observations.push(...githubStepSkipInputs(job, trusted, run.path || run.name).map(buildSkipObservation));
     if (job.conclusion === 'skipped') {
       observations.push(buildSkipObservation({
         ...trusted,
@@ -295,7 +297,8 @@ writeSkipReport(observations, {
     workflow_skip_count: observations.filter((item) => item.classification === 'workflow_skipped').length,
     job_skip_count: observations.filter((item) => item.classification === 'job_skipped').length,
     job_cancelled_count: observations.filter((item) => item.classification === 'job_cancelled').length,
-    marker_skip_count: observations.filter((item) => !['workflow_skipped', 'job_skipped', 'job_cancelled'].includes(item.classification)).length,
+    step_skip_count: observations.filter((item) => item.classification === 'step_skipped').length,
+    marker_skip_count: observations.filter((item) => !['workflow_skipped', 'job_skipped', 'job_cancelled', 'step_skipped'].includes(item.classification)).length,
     job_list_complete: jobListComplete,
     log_scan_complete: logScanComplete,
     unavailable_job_logs: unavailableJobLogs,
