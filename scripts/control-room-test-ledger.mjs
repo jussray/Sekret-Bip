@@ -144,9 +144,6 @@ function loadManifestExcludedChecks() {
       '../.control-room/test-ledger.manifest.json',
     );
     const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
-    const excluded = Array.isArray(manifest?.source?.excludedChecks)
-      ? manifest.source.excludedChecks
-      : [];
     return manifestExcludedCheckNames(manifest);
   } catch {
     return new Set();
