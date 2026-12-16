@@ -70,8 +70,8 @@ jobs:
 
   route-failure:
     name: Route failure to Founder Control Room
-    needs: [lint, type-check, test, build, audit]
-    if: ${{ always() && (needs.lint.result != 'success' || needs.type-check.result != 'success' || needs.test.result != 'success' || needs.build.result != 'success' || needs.audit.result != 'success') }}
+    needs: [control-room-handoff]
+    if: ${{ always() && needs.control-room-handoff.result == 'failure' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
