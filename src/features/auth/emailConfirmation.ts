@@ -16,13 +16,13 @@ export type EmailConfirmationUrlResult =
       kind: 'missing';
     };
 
-export function buildEmailConfirmationRedirectUrl(side: AccountSide): string {
-  const queryParams = { emailConfirmed: '1', side };
+export function buildEmailConfirmationRedirectUrl(side?: AccountSide): string {
+  const queryParams = side ? { emailConfirmed: '1', side } : { emailConfirmed: '1' };
 
   if (Platform.OS === 'web' && typeof window !== 'undefined') {
     const redirect = new URL('/login', window.location.origin);
     redirect.searchParams.set('emailConfirmed', '1');
-    redirect.searchParams.set('side', side);
+    if (side) redirect.searchParams.set('side', side);
     return redirect.toString();
   }
 
