@@ -1,5 +1,5 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
-import { Audio, AVPlaybackStatus } from 'expo-av';
+import { loadBipSound, type BipSound, type BipPlaybackStatus } from '../services/audio/bipSound';
 
 export type PlaybackState = 'idle' | 'loading' | 'playing' | 'paused' | 'finished' | 'error';
 
@@ -21,53 +21,72 @@ export function useAudioPlayer(): AudioPlayerResult {
   const [positionMs, setPositionMs] = useState(0);
   const [durationMs, setDurationMs] = useState(0);
   const [error, setError] = useState<string | null>(null);
-  const soundRef = useRef<Audio.Sound | null>(null);
+  const soundRef = useRef<BipSound | null>(null);
+  const loadAttemptRef = useRef(0);
+
+  const releaseCurrent = useCallback(async () => {
+    const current = soundRef.current;
+    soundRef.current = null;
+    if (current) await current.unloadAsync().catch(() => {});
+  }, []);
 
   const unload = useCallback(async () => {
-    if (soundRef.current) {
-      await soundRef.current.unloadAsync().catch(() => {});
-      soundRef.current = null;
-    }
+    const attempt = ++loadAttemptRef.current;
+    await releaseCurrent();
+    if (attempt !== loadAttemptRef.current) return;
     setState('idle');
     setPositionMs(0);
     setDurationMs(0);
     setError(null);
-  }, []);
+  }, [releaseCurrent]);
 
   useEffect(() => {
     return () => {
-      unload();
+      loadAttemptRef.current++;
+      void releaseCurrent();
     };
-  }, [unload]);
+  }, [releaseCurrent]);
 
   const load = useCallback(async (uri: string) => {
-    await unload();
+    const attempt = ++loadAttemptRef.current;
+    await releaseCurrent();
+    if (attempt !== loadAttemptRef.current) return;
     try {
       setState('loading');
       setError(null);
 
-      const onPlaybackStatus = (s: AVPlaybackStatus) => {
+      const onPlaybackStatus = (s: BipPlaybackStatus) => {
+        if (attempt !== loadAttemptRef.current) return;
+        if (s.error) {
+          void releaseCurrent();
+          setState('error');
+          setError('Playback failed.');
+          return;
+        }
         if (!s.isLoaded) return;
         setPositionMs(s.positionMillis);
         setDurationMs(s.durationMillis ?? 0);
         if (s.didJustFinish) setState('finished');
       };
 
-      const { sound, status } = await Audio.Sound.createAsync(
-        { uri },
-        { shouldPlay: false },
-        onPlaybackStatus
-      );
+      const { sound, status } = await loadBipSound(uri);
+      if (attempt !== loadAttemptRef.current) {
+        await sound.unloadAsync().catch(() => {});
+        return;
+      }
       soundRef.current = sound;
+      sound.setOnPlaybackStatusUpdate(onPlaybackStatus);
       if (status.isLoaded) {
         setDurationMs(status.durationMillis ?? 0);
       }
       setState('paused');
-    } catch (e: unknown) {
+    } catch {
+      if (attempt !== loadAttemptRef.current) return;
+      void releaseCurrent();
       setState('error');
-      setError(e instanceof Error ? e.message : 'Failed to load audio.');
+      setError('Failed to load audio.');
     }
-  }, [unload]);
+  }, [releaseCurrent]);
 
   const play = useCallback(async () => {
     if (!soundRef.current) return;

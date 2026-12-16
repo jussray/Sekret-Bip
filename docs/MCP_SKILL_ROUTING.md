@@ -26,6 +26,7 @@ Before an agent invokes a server it must load:
 
 - GitHub → repository truth and release gates.
 - Supabase → Supabase guardian, privacy redteam, and auth/onboarding.
+- Resend → opt-in isolated synthetic/staging only; repository truth, privacy redteam, auth/onboarding, Supabase guardian and release gate; redacted metadata only.
 - Playwright → auth/onboarding, privacy, beta, and release proof.
 - Cloudflare Builds/Observability → Worker guardian and release evidence.
 - Figma → companion style and visible Se'kret identity rules.
