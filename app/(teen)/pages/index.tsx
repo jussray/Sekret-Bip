@@ -58,6 +58,8 @@ import {
 } from '@/utils/api';
 import { getSupabase } from '@/utils/supabase';
 import { getTeenCompanionAsset } from '@/utils/companions';
+// Founder-selected Suhana pixels, isolated to the Pages portrait card. Other companions stay unchanged.
+const PAGES_SUHANA_PORTRAIT = require('../../../assets/images/companions/teen/raylene/pages-suhana-reference.jpg');
 import type { JournalEntry } from '@/types';
 import {
   sendCompanionMessage,
@@ -156,6 +158,7 @@ function normalizeAvatar(value?: string): SekretCharacterId {
   if (value === 'sy' || value === 'rylane') return 'sy';
   if (value === 'cloud') return 'cloud';
   if (value === 'night') return 'night';
+  if (value === 'sekret') return 'sekret';
   return 'suhana';
 }
 
@@ -192,7 +195,8 @@ const PAGES_COMPANION_POSES = {
 function avatarImage(character: SekretCharacterId, state: SekretAvatarState) {
   character = normalizeAvatar(character);
 
-  if (character === 'suhana' || character === 'sekret') {
+  if (character === 'suhana') return PAGES_SUHANA_PORTRAIT;
+  if (character === 'sekret') {
     return getTeenCompanionAsset('raylene', PAGES_COMPANION_POSES.raylene[state]) ?? IMAGES.rayleneNeutral;
   }
 
@@ -278,7 +282,10 @@ export default function TeenPagesRoute() {
     patchJournalEntry,
     teenGender,
   } = useAppContext();
-  const { companion: companionParam } = useLocalSearchParams<{ companion?: string | string[] }>();
+  const { companion: companionParam, compose: composeParam, preloadImageUri, preloadVideoUri } = useLocalSearchParams<{
+    companion?: string | string[]; compose?: string;
+    preloadImageUri?: string; preloadVideoUri?: string;
+  }>();
   const requested = Array.isArray(companionParam) ? companionParam[0] : companionParam;
   const requestedTab = requested === 'ja' ? 'oracle' : requested;
   const incoming = COMPANIONS.find(c => c.id === requestedTab)?.id;
@@ -301,11 +308,14 @@ export default function TeenPagesRoute() {
     router.setParams({ companion: '' });
   }, [incoming, requested, setSelectedSekret]));
 
+
+
   // ── Composer state ─────────────────────────────────────────────────────────
   const [locked, setLocked]     = useState(false);
   const [mediaUri, setMediaUri] = useState<string | undefined>();
   const [mediaType, setMediaType] = useState<'photo' | 'video' | undefined>();
   const [toolbarOpen, setToolbarOpen] = useState(false);
+  const [libraryFilter, setLibraryFilter] = useState<'all' | 'diary' | 'photos' | 'favorites' | 'voice' | 'shared'>('all');
 
   // ── Saving / reply state ───────────────────────────────────────────────────
   const [saving, setSaving]                         = useState(false);
@@ -353,11 +363,42 @@ export default function TeenPagesRoute() {
   const flatListRef = useRef<FlatList<JournalEntry>>(null);
   const composerRef = useRef<TextInput>(null);
 
+  // New Entry hands off the image/video picked with the existing Expo picker.
+  // No upload or private-data sharing happens until the teen saves the page.
+  useEffect(() => {
+    const imageUri = typeof preloadImageUri === 'string' ? preloadImageUri : '';
+    const videoUri = typeof preloadVideoUri === 'string' ? preloadVideoUri : '';
+    if (!imageUri && !videoUri) return;
+    setMediaUri(videoUri || imageUri);
+    setMediaType(videoUri ? 'video' : 'photo');
+    router.setParams({ preloadImageUri: '', preloadVideoUri: '' });
+  }, [preloadImageUri, preloadVideoUri]);
+
+  // "Write It Out" and the home action open the actual private composer.
+  useEffect(() => {
+    if (composeParam !== '1') return;
+    const handle = setTimeout(() => {
+      composerRef.current?.focus();
+      router.setParams({ compose: '' });
+    }, 180);
+    return () => clearTimeout(handle);
+  }, [composeParam]);
+
   // Newest pages across every tab for the "My little universe" grid.
-  const recentPages = useMemo(
-    () => [...entries].sort((a, b) => Number(b.id) - Number(a.id)).slice(0, 6),
-    [entries],
-  );
+  const recentPages = useMemo(() => {
+    const visible = entries.filter(entry => {
+      if (libraryFilter === 'favorites') return Boolean(entry.pinned);
+      if (libraryFilter === 'photos') return Boolean(entry.imageUri && entry.mediaType !== 'video');
+      if (libraryFilter === 'voice') return entry.entryMode === 'voice';
+      if (libraryFilter === 'diary') return entry.entryMode !== 'voice' && !entry.imageUri;
+      if (libraryFilter === 'shared') {
+        const bridgeStatus = bridgeShareStatuses.get(entry.id);
+        return Boolean(bridgeStatus && ACTIVE_BRIDGE_SHARE_STATUSES.has(bridgeStatus.status));
+      }
+      return true;
+    });
+    return [...visible].sort((a, b) => Number(b.id) - Number(a.id)).slice(0, 6);
+  }, [entries, libraryFilter, bridgeShareStatuses]);
 
   // ── Derived data ───────────────────────────────────────────────────────────
   const companion = COMPANIONS.find(c => c.id === activeTab) ?? COMPANIONS[0];
@@ -722,7 +763,7 @@ export default function TeenPagesRoute() {
               {c.id !== 'me' && c.id !== 'oracle' ? (
                 <Image
                   source={avatarImage(c.id as SekretCharacterId, active ? avatarState : 'neutral')}
-                  style={[s.tabImg, !unlocked && { opacity: 0.3 }]}
+                  style={[s.tabImg, c.id === 'raylene' && s.suhanaTabPortrait, !unlocked && { opacity: 0.3 }]}
                   accessibilityLabel={c.id === 'cloud' ? 'Cloud, the glowing cloud'
                     : c.id === 'rylane' ? 'Sy, boy companion' : `${c.name} companion`}
                   testID={c.id === 'cloud' ? 'pages-cloud-sprite'
@@ -918,11 +959,15 @@ export default function TeenPagesRoute() {
         </View>
       </View>
 
-      {/* Keep the approved five companion portraits visible before the journal cards. */}
+      <View style={s.companionTitle}>
+        <Text style={s.talkTitle}>✦ Talk with a Companion ♡</Text>
+        <Text style={s.companionSubtitle}>they’re here for you →</Text>
+      </View>
+      {/* Keep the five approved actors only; Bip Jr is a separate product. */}
       {renderAvatarStrip()}
 
       <View style={s.talkSection}>
-        <Text style={s.talkTitle}>Talk to an AI companion</Text>
+        <Text style={s.talkHint}>Choose your companion or open a separate AI chat:</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.talkRail}>
           {PAGES_VISUAL_COMPANION_ORDER.filter(id => id !== 'me').map(id => {
             const c = COMPANIONS.find(entry => entry.id === id)!;
@@ -1003,6 +1048,29 @@ export default function TeenPagesRoute() {
         </TouchableOpacity>
       </View>
 
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={s.libraryFilters}
+        accessibilityLabel="Filter private pages"
+      >
+        {([
+          ['all', 'All'], ['diary', 'Diary'], ['photos', 'Photos'],
+          ['favorites', 'Favorites'], ['voice', 'Voice'], ['shared', 'Shared'],
+        ] as const).map(([key, label]) => (
+          <TouchableOpacity
+            key={key}
+            testID={`pages-library-filter-${key}`}
+            accessibilityRole="button"
+            accessibilityState={{ selected: libraryFilter === key }}
+            onPress={() => setLibraryFilter(key)}
+            style={[s.libraryChip, libraryFilter === key && s.libraryChipActive]}
+          >
+            <Text style={[s.libraryChipText, libraryFilter === key && s.libraryChipTextActive]}>{label}</Text>
+          </TouchableOpacity>
+        ))}
+      </ScrollView>
+
       {recentPages.length > 0 ? (
         <View style={s.universeGrid}>
           {recentPages.map(renderUniverseTile)}
@@ -1010,8 +1078,8 @@ export default function TeenPagesRoute() {
       ) : (
         <View style={[s.tile, s.tileLined, s.universeEmpty]}>
           <View style={s.tileTape} />
-          <Text style={s.tileText}>your pages will live here ♡</Text>
-          <Text style={s.tileCaption}>make your first one above</Text>
+          <Text style={s.tileText}>{libraryFilter === 'all' ? 'your pages will live here ♡' : 'no pages in this collection yet ♡'}</Text>
+          <Text style={s.tileCaption}>{libraryFilter === 'all' ? 'make your first one above' : 'try another filter or make a new page'}</Text>
         </View>
       )}
 
@@ -1037,6 +1105,12 @@ export default function TeenPagesRoute() {
           <Text style={s.companionVibe}>{companion.vibe}</Text>
         </View>
       </View>
+      <Text
+        testID="pages-active-companion-prompt"
+        style={[s.activeCompanionPrompt, { color: companion.accent }]}
+      >
+        {companion.name === 'Me' ? 'Your private pages' : `Start talking to ${companion.name}`}
+      </Text>
     </View>
   );
 
@@ -1084,7 +1158,7 @@ export default function TeenPagesRoute() {
             <View style={s.emptyState}>
               <Text style={s.emptyEmoji}>{activeTab === 'me' ? '🪞' : activeTab === 'oracle' ? '🔮' : '💜'}</Text>
               <Text style={[s.emptyTitle, { color: companion.accent }]}>
-                {companion.name === 'Me' ? 'Your private pages' : `Start talking to ${companion.name}`}
+                {companion.name === 'Me' ? 'Your private pages' : 'Your conversation starts here'}
               </Text>
               <Text style={s.emptyBody}>{companion.vibe}</Text>
             </View>
@@ -1188,15 +1262,15 @@ const s = StyleSheet.create({
 
   // Clears the app-wide SideSafeBackButton chip pinned at the top-left.
   titleWrap: { alignItems: 'center', marginTop: 40, marginBottom: 14 },
-  titlePaper: { backgroundColor: '#f4ead8', paddingHorizontal: 22, paddingVertical: 10, transform: [{ rotate: '-2deg' }], borderRadius: 3, shadowColor: '#000', shadowOpacity: 0.45, shadowRadius: 10, shadowOffset: { width: 0, height: 6 }, elevation: 6 },
-  titleHand: { fontFamily: HAND_FONT, color: '#1f1a1c', fontSize: 38, fontWeight: '700' },
+  titlePaper: { backgroundColor: 'rgba(25,10,39,0.90)', borderWidth: 1, borderColor: '#e8adff88', paddingHorizontal: 22, paddingVertical: 10, transform: [{ rotate: '-2deg' }], borderRadius: 4, shadowColor: '#bb67df', shadowOpacity: 0.62, shadowRadius: 15, shadowOffset: { width: 0, height: 3 }, elevation: 6 },
+  titleHand: { fontFamily: HAND_FONT, color: '#f3b3f4', fontSize: 38, fontWeight: '700', textShadowColor: '#ce81eb77', textShadowRadius: 12 },
   subtitlePaper: { backgroundColor: '#efe3cd', paddingHorizontal: 16, paddingVertical: 5, marginTop: -4, transform: [{ rotate: '1.5deg' }], borderRadius: 2, shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 6, shadowOffset: { width: 0, height: 3 } },
   subtitleHand: { fontFamily: HAND_FONT, color: '#2a2326', fontSize: 16 },
   tape: { position: 'absolute', top: -8, width: 46, height: 16, backgroundColor: 'rgba(214,190,150,0.75)' },
   tapeLeft: { left: -10, transform: [{ rotate: '-28deg' }] },
   tapeRight: { right: -10, transform: [{ rotate: '24deg' }] },
 
-  dearCard: { borderRadius: 26, borderWidth: 1, borderColor: 'rgba(255,255,255,0.22)', backgroundColor: 'rgba(58,40,70,0.58)', paddingHorizontal: 16, paddingTop: 16, paddingBottom: 14, marginBottom: 14 },
+  dearCard: { borderRadius: 26, borderWidth: 1, borderColor: 'rgba(240,178,255,0.55)', backgroundColor: 'rgba(58,30,73,0.67)', paddingHorizontal: 16, paddingTop: 16, paddingBottom: 14, marginBottom: 14, shadowColor: '#d88af2', shadowOpacity: 0.22, shadowRadius: 12 },
   dearHeart: { position: 'absolute', top: 14, right: 18, color: '#f3a6d4', fontSize: 26 },
   dearTitle: { fontFamily: HAND_FONT, color: '#fff', fontSize: 28 },
   dearPrompt: { fontFamily: HAND_FONT, color: '#efe6f5', fontSize: 18, marginTop: 2, marginBottom: 12 },
@@ -1214,6 +1288,11 @@ const s = StyleSheet.create({
   sectionHand: { fontFamily: HAND_FONT, color: '#1f1a1c', fontSize: 20 },
   seeAll: { fontFamily: HAND_FONT, color: '#f6eefb', fontSize: 16 },
 
+  libraryFilters: { gap: 8, paddingHorizontal: 6, paddingVertical: 10, marginBottom: 8 },
+  libraryChip: { borderRadius: 999, borderWidth: 1, borderColor: '#d7a5ed8e', backgroundColor: 'rgba(33,20,43,0.77)', paddingHorizontal: 13, paddingVertical: 11, minHeight: 44, justifyContent: 'center' },
+  libraryChipActive: { borderColor: '#ffc3ff', backgroundColor: 'rgba(139,53,171,0.68)', shadowColor: '#f8b9ff', shadowOpacity: 0.6, shadowRadius: 8 },
+  libraryChipText: { color: '#e8d2ee', fontSize: 12, fontWeight: '800' },
+  libraryChipTextActive: { color: '#fff' },
   universeGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 16, marginBottom: 20 },
   universeEmpty: { width: '100%', minHeight: 110, alignItems: 'center', justifyContent: 'center', marginBottom: 20 },
   tile: { width: '31%', minHeight: 132, padding: 8, borderRadius: 3, shadowColor: '#000', shadowOpacity: 0.45, shadowRadius: 8, shadowOffset: { width: 0, height: 5 }, elevation: 5 },
@@ -1235,7 +1314,7 @@ const s = StyleSheet.create({
   headerAvatar: { width: 54, height: 54 },
   headerModeIcon: { width: 54, textAlign: 'center', fontSize: 34 },
 
-  tabRail: { gap: 4, paddingHorizontal: 7, paddingBottom: 6, paddingTop: 3, alignItems: 'flex-start' },
+  tabRail: { gap: 7, paddingHorizontal: 14, paddingBottom: 7, paddingTop: 3, alignItems: 'flex-start' },
   tab: {
     width: 68, height: 132, minHeight: 132, borderRadius: 16, borderWidth: 1,
     borderColor: 'rgba(255, 235, 255, 0.36)',
@@ -1245,16 +1324,21 @@ const s = StyleSheet.create({
     shadowOffset: { width: 0, height: 0 },
   },
   tabImg: { width: 62, height: 78, resizeMode: 'contain' },
+  suhanaTabPortrait: { resizeMode: 'cover', borderRadius: 8 },
   tabEmoji: { fontSize: 29 },
   tabName: { color: '#fff6ff', fontSize: 11, fontWeight: '800', marginTop: 1 },
   tabLocked: { opacity: 0.55 },
   tabLockBadge: { color: '#c2b2cd', fontSize: 8, fontWeight: '800', marginTop: 3 },
-  talkSection: { paddingHorizontal: 14, paddingBottom: 10 },
-  talkTitle: { color: '#f0eaf4', fontSize: 13, fontWeight: '800', marginBottom: 7 },
+  companionTitle: { paddingHorizontal: 14, paddingVertical: 10, marginHorizontal: 10, borderTopLeftRadius: 20, borderTopRightRadius: 20, borderWidth: 1, borderBottomWidth: 0, borderColor: 'rgba(241,180,255,0.46)', backgroundColor: 'rgba(42,22,58,0.72)' },
+  companionSubtitle: { color: '#e5c4ed', fontSize: 11, fontFamily: HAND_FONT },
+  talkSection: { paddingHorizontal: 14, paddingBottom: 12, marginBottom: 12, backgroundColor: 'rgba(42,22,58,0.58)', borderBottomLeftRadius: 20, borderBottomRightRadius: 20, borderWidth: 1, borderTopWidth: 0, borderColor: 'rgba(241,180,255,0.46)' },
+  talkTitle: { color: '#f4d1fa', fontSize: 20, fontFamily: HAND_FONT, fontWeight: '800', marginBottom: 3 },
+  talkHint: { color: '#e6d2f1', fontSize: 11, marginBottom: 8 },
   talkRail: { gap: 8, paddingBottom: 6 },
-  talkChip: { borderRadius: 999, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 8 },
+  talkChip: { borderRadius: 999, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 12, minHeight: 44, justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.05)' },
   talkChipText: { fontSize: 12, fontWeight: '700' },
   talkPrivacy: { color: '#aaa0b6', fontSize: 10, marginTop: 1 },
+  activeCompanionPrompt: { fontSize: 17, fontWeight: '800', textAlign: 'center', marginHorizontal: 14, marginBottom: 10 },
   tabRailViewport: { flexGrow: 0, flexShrink: 0, height: 146, maxHeight: 146 },
   tabArtwork: {
     width: 62, height: 82, alignItems: 'center', justifyContent: 'center',

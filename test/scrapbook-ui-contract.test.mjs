@@ -83,7 +83,12 @@ test('Pages keeps Sy a boy and Cloud a glowing cloud, not a human substitute', (
   assert.match(pages, /neutral:\s*IMAGES\.cloudAvatarNeutral/); 
   assert.match(pages, /pages-cloud-aura/);
   assert.match(pages, /tabRailViewport:/);
-  assert.match(pages, /height: 146, maxHeight: 146/);
+  // Keep the mobile-proven compact card geometry so the five companions fit
+  // without clipping or pushing the conversation prompt below the first viewport.
+  assert.match(pages, /width: 68, height: 132, minHeight: 132/);
+  assert.match(pages, /tabRailViewport: \{[^\n]*height: 146, maxHeight: 146/);
+  assert.match(pages, /pages-active-companion-prompt/);
+  assert.match(pages, /Start talking to \$\{companion\.name\}/);
   assert.match(pages, /pages-night-journal-backdrop/);
   assert.match(pages, /Se’kret Pages ♡/);
   assert.match(pages, /pages-cloud-sprite/);
@@ -162,7 +167,7 @@ test('Pages and immersive Room use the same approved separate actor art, not a f
 
 test('Pages consumes each deep link once and only persists actual AI companions', () => {
   const pages = readFileSync('app/(teen)/pages/index.tsx', 'utf8');
-  const routeRead = pages.match(/  const \{ companion: companionParam \} = useLocalSearchParams[^\n]*\n([\s\S]*?)  const \[activeTab,/);
+  const routeRead = pages.match(/  const \{ companion: companionParam, compose: composeParam, preloadImageUri, preloadVideoUri \} = useLocalSearchParams<\{[\s\S]*?\}>\(\);\n(  const requested =[\s\S]*?  const incoming =[^\n]*\n)  const \[activeTab,/);
   const focus = pages.match(/useFocusEffect\(useCallback\(\(\) => \{([\s\S]*?)\}, \[incoming, requested, setSelectedSekret\]\)\);/);
   const ai = pages.match(/function isAiTab\(id: CompanionId\): id is AiCompanionId \{([\s\S]*?)\n\}/);
   assert.ok(routeRead && focus && ai, 'one parameter read feeds the Pages focus handler');
