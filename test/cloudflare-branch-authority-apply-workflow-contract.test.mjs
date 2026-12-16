@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
+import { spawnSync } from 'node:child_process';
 
 const applyWorkflow = await readFile(new URL('../.github/workflows/cloudflare-branch-authority-apply.yml', import.meta.url), 'utf8');
 const auditWorkflow = await readFile(new URL('../.github/workflows/cloudflare-branch-authority.yml', import.meta.url), 'utf8');
@@ -101,4 +102,32 @@ test('each apply job checks out the authorized SHA and sets up native Node 24 be
     assert.ok(section.includes('persist-credentials: false'), job);
   }
   assert.doesNotMatch(applyWorkflow, /FORCE_JAVASCRIPT_ACTIONS_TO_NODE24/);
+});
+
+const inlinePrograms = [...applyWorkflow.matchAll(/^ {10}node( --input-type=module)? <<'NODE'\n([\s\S]*?)^ {10}NODE\s*$/gm)];
+
+test('both embedded apply programs compile as native Node ESM', () => {
+  assert.equal(inlinePrograms.length, 2);
+  for (const [, mode, source] of inlinePrograms) {
+    assert.equal(mode, ' --input-type=module');
+    assert.doesNotMatch(source, /\brequire\s*\(/);
+    const result = spawnSync(process.execPath, ['--input-type=module', '--check'], {
+      input: source,
+      encoding: 'utf8',
+      timeout: 10_000,
+    });
+    assert.ifError(result.error);
+    assert.equal(result.status, 0, result.stderr);
+  }
+});
+
+test('all three Workers Builds inventory reads use verified immutable script tags', () => {
+  assert.equal(inlinePrograms.length, 2);
+  const buildSelectors = ([,, source]) => [...source.matchAll(/\/builds\/workers\/([^/]+)\/builds\?per_page=50/g)]
+    .map(([, selector]) => selector);
+  assert.deepEqual(buildSelectors(inlinePrograms[0]), ['${productionTag}']);
+  assert.deepEqual(buildSelectors(inlinePrograms[1]), [
+    '${before.productionWorker.scriptTag}',
+    '${before.productionWorker.scriptTag}',
+  ]);
 });
