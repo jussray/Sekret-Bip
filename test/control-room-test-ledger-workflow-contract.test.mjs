@@ -10,9 +10,9 @@ test('Control Room Test Ledger workflow is exact-head, credential-minimal, and a
     'ref: ${{ env.EXPECTED_HEAD_SHA }}',
     'persist-credentials: false',
     'test "$actual" = "$EXPECTED_HEAD_SHA"',
-    'actions/checkout@11d5960a326750d5838078e36cf38b85af677262',
-    'actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020',
-    'actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02',
+    'actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09',
+    'actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444',
+    'actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f',
     'actions: read',
     'GITHUB_TOKEN: ${{ github.token }}',
     'name: control-room-test-ledger-${{ env.EXPECTED_HEAD_SHA }}',
@@ -74,7 +74,12 @@ test('trusted-main FCR relay crosses Cloudflare Access with service auth while r
 test('Bip and the independent FCR observer use the same inclusive check scope', () => {
   const manifest = JSON.parse(readFileSync('.control-room/test-ledger.manifest.json', 'utf8'));
   assert.equal(manifest.source.includeAllDiscoveredChecks, true);
-  assert.deepEqual(manifest.source.excludedChecks, []);
+  // Founder ruling 2026-12-16 (clear the gates): exactly one exclusion — the
+  // Merge Membrane workflow-startup record. Any further exclusion must be
+  // ruled and pinned here; real check runs stay inclusive.
+  assert.deepEqual(manifest.source.excludedChecks.map((entry) => entry.workflowStartupName),
+    ['GitHub Merge Membrane']);
+  assert.ok(manifest.source.excludedChecks.every((entry) => !entry.checkName));
   assert.equal(manifest.policy.failed, 'block');
 });
 
