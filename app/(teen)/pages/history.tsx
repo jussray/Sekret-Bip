@@ -13,8 +13,8 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
+import { ScrapbookBackdrop, SCRAPBOOK_PAGES_THEME } from '../../../components/pages/ScrapbookBackdrop';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAppContext } from '@/context/AppContext';
 import type { JournalEntry } from '@/types';
@@ -59,7 +59,8 @@ function entryTypeIcon(entry: JournalEntry): string {
 
 export default function PagesHistoryRoute() {
   const { entries } = useAppContext();
-  const [typeTab, setTypeTab] = useState<TypeTab>('all');
+  const { type } = useLocalSearchParams<{ type?: string }>();
+  const [typeTab, setTypeTab] = useState<TypeTab>(() => TYPE_TABS.some(t => t.key === type) ? type as TypeTab : 'all');
   const [companionFilter, setCompanionFilter] = useState<CompanionFilterKey>(COMPANION_FILTER_ALL);
   const [query, setQuery] = useState('');
 
@@ -148,7 +149,7 @@ export default function PagesHistoryRoute() {
 
   return (
     <View style={s.root}>
-      <LinearGradient colors={['#10091b', '#171024', '#090711']} style={StyleSheet.absoluteFill} />
+      <ScrapbookBackdrop />
 
       <SafeAreaView style={s.safe} edges={['top', 'left', 'right']}>
         {/* Header */}
@@ -158,7 +159,8 @@ export default function PagesHistoryRoute() {
           </TouchableOpacity>
           <View style={{ flex: 1 }}>
             <Text style={s.kicker}>SE'KRET PAGES</Text>
-            <Text style={s.title}>All Entries</Text>
+            <Text style={s.title}>My Pages ♡</Text>
+            <Text style={s.subheading}>my little universe · private to me</Text>
           </View>
           <Text style={s.countBadge}>{displayEntries.length}</Text>
           <TouchableOpacity
@@ -263,23 +265,24 @@ const s = StyleSheet.create({
   safe: { flex: 1 },
 
   header: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingTop: 4, paddingBottom: 12 },
-  backBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.06)', alignItems: 'center', justifyContent: 'center' },
+  backBtn: { width: 46, height: 46, borderRadius: 23, backgroundColor: SCRAPBOOK_PAGES_THEME.glass, borderWidth: 1, borderColor: SCRAPBOOK_PAGES_THEME.glassBorder, alignItems: 'center', justifyContent: 'center' },
   backBtnText: { color: '#fff', fontSize: 22, lineHeight: 26 },
   kicker: { color: '#c7b87a', fontSize: 10, fontWeight: '900', letterSpacing: 2 },
-  title: { color: '#fff', fontSize: 22, fontWeight: '800', marginTop: 2 },
+  title: { color: SCRAPBOOK_PAGES_THEME.pink, fontFamily: SCRAPBOOK_PAGES_THEME.handwriting, fontSize: 31, fontWeight: '900', marginTop: 2 },
+  subheading: { fontFamily: SCRAPBOOK_PAGES_THEME.handwriting, color: '#eee0f4', fontSize: 15, marginTop: 1 },
   countBadge: { color: '#6b607a', fontSize: 13, fontWeight: '700' },
-  newEntryBtn: { borderRadius: 999, backgroundColor: '#c7b87a', paddingHorizontal: 12, paddingVertical: 6 },
-  newEntryBtnText: { color: '#090711', fontSize: 11, fontWeight: '900' },
+  newEntryBtn: { borderRadius: 999, backgroundColor: '#aa59e9', borderWidth: 1, borderColor: '#f4bfff', paddingHorizontal: 15, paddingVertical: 12 },
+  newEntryBtnText: { color: '#fff', fontSize: 11, fontWeight: '900' },
 
   searchWrap: { paddingHorizontal: 14, marginBottom: 10 },
-  searchInput: { color: '#f0eaf4', fontSize: 14, backgroundColor: 'rgba(255,255,255,0.06)', borderRadius: 14, borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)', paddingHorizontal: 14, paddingVertical: 10 },
+  searchInput: { color: '#fff5ff', fontSize: 14, backgroundColor: SCRAPBOOK_PAGES_THEME.glass, borderRadius: 18, borderWidth: 1, borderColor: SCRAPBOOK_PAGES_THEME.glassBorder, paddingHorizontal: 14, paddingVertical: 13 },
 
   typeTabRail: { gap: 6, paddingHorizontal: 14, paddingBottom: 10 },
   typeTab: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 999, borderWidth: 1, borderColor: '#ffffff16', backgroundColor: 'rgba(255,255,255,0.04)', paddingHorizontal: 12, paddingVertical: 6 },
-  typeTabActive: { borderColor: '#c7b87a', backgroundColor: 'rgba(199,184,122,0.15)' },
+  typeTabActive: { borderColor: '#f3b0ed', backgroundColor: 'rgba(168,73,220,0.46)' },
   typeTabIcon: { fontSize: 11 },
   typeTabLabel: { color: '#7a6e83', fontSize: 11, fontWeight: '700' },
-  typeTabLabelActive: { color: '#c7b87a' },
+  typeTabLabelActive: { color: '#fff0fa' },
 
   filterRail: { gap: 6, paddingHorizontal: 14, paddingBottom: 12 },
   filterChip: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 999, borderWidth: 1, borderColor: '#ffffff16', backgroundColor: 'rgba(255,255,255,0.04)', paddingHorizontal: 10, paddingVertical: 5 },
@@ -288,7 +291,7 @@ const s = StyleSheet.create({
 
   list: { paddingHorizontal: 14, paddingBottom: 40 },
 
-  card: { backgroundColor: 'rgba(255,255,255,0.05)', borderRadius: 18, borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)', padding: 14, marginBottom: 10, position: 'relative' },
+  card: { backgroundColor: SCRAPBOOK_PAGES_THEME.glass, borderRadius: 18, borderWidth: 1, borderColor: SCRAPBOOK_PAGES_THEME.glassBorder, padding: 14, marginBottom: 13, position: 'relative', shadowColor: '#c77cf0', shadowOpacity: 0.17, shadowRadius: 9 },
   pinIndicator: { position: 'absolute', top: 10, right: 12, fontSize: 13 },
   cardHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
   companionBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 999, borderWidth: 1, paddingHorizontal: 8, paddingVertical: 3 },
