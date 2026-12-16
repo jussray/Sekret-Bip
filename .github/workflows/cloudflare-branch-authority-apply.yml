@@ -82,9 +82,9 @@ jobs:
           current_main="$(git ls-remote "https://github.com/${GITHUB_REPOSITORY}.git" refs/heads/main | awk '{print $1}')"
           test "$GITHUB_SHA" = "$current_main"
           mkdir -p artifacts
-          node <<'NODE'
-          const crypto = require('node:crypto');
-          const fs = require('node:fs');
+          node --input-type=module <<'NODE'
+          import crypto from 'node:crypto';
+          import fs from 'node:fs';
           const API = 'https://api.cloudflare.com/client/v4';
           const accountId = String(process.env.CLOUDFLARE_ACCOUNT_ID || '').trim();
           const token = String(process.env.CLOUDFLARE_WORKERS_BUILDS_API_TOKEN || '').trim();
@@ -131,7 +131,7 @@ jobs:
           }
           const productionTrigger = stableTrigger(activeProductionTriggers[0]);
           if (!productionTrigger.triggerUuid) throw new Error(`${productionWorker}: active trigger UUID missing.`);
-          const productionBuilds = await get(`/accounts/${accountId}/builds/workers/${productionWorker}/builds?per_page=50`);
+          const productionBuilds = await get(`/accounts/${accountId}/builds/workers/${productionTag}/builds?per_page=50`);
           const activeNonMainBuilds = (Array.isArray(productionBuilds) ? productionBuilds : []).filter((build) => {
             const branch = clean(build?.build_trigger_metadata?.branch);
             const outcome = clean(build?.build_outcome).toLowerCase();
@@ -251,9 +251,9 @@ jobs:
           test "$GITHUB_SHA" = "$current_main"
           test -s "$BEFORE_EVIDENCE_PATH"
           test -s "$PAGES_APPLY_EVIDENCE_PATH"
-          node <<'NODE'
-          const crypto = require('node:crypto');
-          const fs = require('node:fs');
+          node --input-type=module <<'NODE'
+          import crypto from 'node:crypto';
+          import fs from 'node:fs';
           const API = 'https://api.cloudflare.com/client/v4';
           const accountId = String(process.env.CLOUDFLARE_ACCOUNT_ID || '').trim();
           const token = String(process.env.CLOUDFLARE_WORKERS_BUILDS_API_TOKEN || '').trim();
@@ -315,7 +315,7 @@ jobs:
           const record = (entry) => { receipt.mutationPerformed = true; receipt.journal.push({ at: new Date().toISOString(), ...entry }); persist(); };
           persist();
           try {
-            const builds = await request(`/accounts/${accountId}/builds/workers/sekret-backend/builds?per_page=50`);
+            const builds = await request(`/accounts/${accountId}/builds/workers/${before.productionWorker.scriptTag}/builds?per_page=50`);
             const activeNonMainBuilds = (Array.isArray(builds) ? builds : []).filter((build) => {
               const branch = clean(build?.build_trigger_metadata?.branch);
               const outcome = clean(build?.build_outcome).toLowerCase();
@@ -332,7 +332,7 @@ jobs:
             record({ action: 'patch-production-trigger', worker: 'sekret-backend', triggerUuid: currentTrigger.triggerUuid, appliedPatch: patch });
             const verifyTriggers = await request(`/accounts/${accountId}/builds/workers/${before.productionWorker.scriptTag}/triggers`);
             const verifyAlpha = await request(`/accounts/${accountId}/builds/workers/${before.alphaWorker.scriptTag}/triggers`);
-            const verifyBuilds = await request(`/accounts/${accountId}/builds/workers/sekret-backend/builds?per_page=50`);
+            const verifyBuilds = await request(`/accounts/${accountId}/builds/workers/${before.productionWorker.scriptTag}/builds?per_page=50`);
             const verifyActive = active(verifyTriggers);
             const verifyTrigger = verifyActive.length === 1 ? stableTrigger(verifyActive[0]) : null;
             const remainingNonMain = (Array.isArray(verifyBuilds) ? verifyBuilds : []).filter((build) => {
