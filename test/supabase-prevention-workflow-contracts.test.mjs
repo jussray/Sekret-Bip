@@ -76,6 +76,7 @@ test('Supabase fresh replay serializes container-heavy PR proof across the repos
 
   assert.match(content, /group: supabase-fresh-replay-\$\{\{ github\.repository \}\}/);
   assert.match(content, /cancel-in-progress: false/);
+  assert.match(content, /\n  queue: max\n/);
 });
 
 

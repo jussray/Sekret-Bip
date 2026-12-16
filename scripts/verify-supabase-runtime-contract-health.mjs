@@ -5,19 +5,21 @@ import { pathToFileURL } from 'node:url';
 // This non-secret migration-history checksum is a pinned integrity witness,
 // not a credential. Short hexadecimal segments avoid a generic secret detector
 // misclassifying the 64-digit migration digest as a token.
+// The previous 37-record checksum reproduces exactly when the two recorded
+// 2026-12-07 consent/retention migrations are excluded. Access and pgjwt pins are unchanged.
 const HISTORY_DIGEST_SEGMENTS = Object.freeze([
-  'a9d821c9dc9a545f',
-  '21c33fe550ad7f2f',
-  '2a858c1e0e14fade',
-  '618b1623732f59f0',
+  'a2f3b9e6bfac6975',
+  '8c75ccac28c64f65',
+  '94fd24ef1c9d5629',
+  '0d5a43d67531b73a',
 ]);
 
 export const RUNTIME_SCHEMA_WITNESS = Object.freeze({
   contractVersion: '20260927185000',
   authorityFloorVersion: '20260805170500',
   expectedHistorySha256: HISTORY_DIGEST_SEGMENTS.join(''),
-  expectedLiveMaxVersion: '20261020075835',
-  expectedHistoryCount: 35,
+  expectedLiveMaxVersion: '20261207121252',
+  expectedHistoryCount: 39,
   expectedPgjwtInstalled: true,
   expectedPgjwtVersion: '0.2.0',
 });

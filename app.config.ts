@@ -57,6 +57,7 @@ function isSplashPlugin(plugin: ExpoPlugin): boolean {
 export default ({ config }: ConfigContext): ExpoConfig => {
   prepareCloudflareReleaseSource();
   prepareStoreAssets();
+  runNodeScript('generate-family-actors.mjs');
 
   const variant = getAppVariant();
   const isParent = variant === 'parent';

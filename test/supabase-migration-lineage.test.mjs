@@ -136,6 +136,38 @@ test('exact production receipt marker may represent an older live history versio
   });
 });
 
+test('one canonical migration may retain multiple exact production receipt markers', () => {
+  const { root, base } = fixture();
+  write(
+    root,
+    'supabase/migrations/20260816015000_create_alpha.sql',
+    '-- Production receipt marker for canonical migration 20260816010000.\n-- Already applied to the linked Supabase project; no schema changes.\n',
+  );
+  write(
+    root,
+    'supabase/migrations/20260816025000_create_alpha.sql',
+    '-- Production receipt marker for canonical migration 20260816010000.\n-- Already applied to the linked Supabase project; no schema changes.\n',
+  );
+  const head = commit(root);
+
+  const result = verifyMigrationLineage({
+    rootDir: root,
+    baseRef: base,
+    headRef: head,
+    productionReceiptAliases: {
+      '20260816010000': ['20260816015000', '20260816025000'],
+    },
+  });
+
+  assert.equal(result.verified, true);
+  assert.equal(result.addedMigrationCount, 0);
+  assert.equal(result.productionReceiptMarkerCount, 2);
+  assert.deepEqual(
+    result.productionReceiptMarkers.map((entry) => entry.liveVersion),
+    ['20260816015000', '20260816025000'],
+  );
+});
+
 test('receipt-looking backdated files fail closed unless exact alias authority binds them', () => {
   const { root, base } = fixture();
   write(

@@ -7,6 +7,8 @@ export const DEFAULT_MIGRATIONS_DIR = 'supabase/migrations';
 export const DEFAULT_EVIDENCE_PATH = 'artifacts/supabase-production-schema.json';
 export const PRODUCTION_HISTORY_AUTHORITY_FLOOR = '20260805170500';
 export const PRODUCTION_HISTORY_ACCEPTED_ALIASES = Object.freeze({
+  '20260718035000': '20260723203050',
+  '20260718035500': '20260723203116',
   '20260805170500': '20260806020640',
   '20260806024500': '20260808073044',
   '20260808222500': '20260808221720',
@@ -191,11 +193,18 @@ function normalizeRepositoryMigrations(repositoryMigrations) {
   });
 }
 
-function acceptedAliasFor(required, acceptedAliases) {
-  const liveVersion = normalizeSchemaVersion(acceptedAliases?.[required.version]);
-  return liveVersion
-    ? { canonicalVersion: required.version, liveVersion, name: required.name }
-    : null;
+function acceptedAliasesFor(required, acceptedAliases) {
+  const raw = acceptedAliases?.[required.version];
+  const values = Array.isArray(raw) ? raw : [raw];
+  const seen = new Set();
+  return values
+    .map((value) => normalizeSchemaVersion(value))
+    .filter((liveVersion) => liveVersion && !seen.has(liveVersion) && seen.add(liveVersion))
+    .map((liveVersion) => ({
+      canonicalVersion: required.version,
+      liveVersion,
+      name: required.name,
+    }));
 }
 
 function normalizeLiveMigration(migration) {
@@ -232,8 +241,8 @@ function isKnownLiveReceipt(live, requiredMigrations, acceptedAliases) {
 
   return requiredMigrations.some((required) => {
     if (matchesCanonicalReceipt(live, required)) return true;
-    const alias = acceptedAliasFor(required, acceptedAliases);
-    return matchesAcceptedAlias(live, required, alias);
+    return acceptedAliasesFor(required, acceptedAliases)
+      .some((alias) => matchesAcceptedAlias(live, required, alias));
   });
 }
 
@@ -268,15 +277,15 @@ export function evaluateMigrationHistory(
   const missingCanonicalVersions = [];
 
   for (const required of requiredMigrations) {
-    const alias = acceptedAliasFor(required, acceptedAliases);
+    const aliases = acceptedAliasesFor(required, acceptedAliases);
     const canonical = liveHistory.find((live) => matchesCanonicalReceipt(live, required));
-    const liveAlias = alias
-      ? liveHistory.find((live) => matchesAcceptedAlias(live, required, alias))
-      : null;
+    const liveAliases = aliases.filter((alias) =>
+      liveHistory.some((live) => matchesAcceptedAlias(live, required, alias)),
+    );
 
-    if (liveAlias) acceptedAliasVersions.push(alias);
+    acceptedAliasVersions.push(...liveAliases);
 
-    if (canonical || liveAlias) {
+    if (canonical || liveAliases.length > 0) {
       representedCanonicalVersions.push(required.version);
     } else {
       missingCanonicalVersions.push(required.version);
