@@ -74,7 +74,7 @@ test('trusted-main FCR relay crosses Cloudflare Access with service auth while r
 test('Bip and the independent FCR observer use the same inclusive check scope', () => {
   const manifest = JSON.parse(readFileSync('.control-room/test-ledger.manifest.json', 'utf8'));
   assert.equal(manifest.source.includeAllDiscoveredChecks, true);
-  // Founder ruling 2026-12-16 (clear the gates): exactly one exclusion, the
+  // Founder ruling 2026-12-16 (clear the gates): exactly one exclusion — the
   // Merge Membrane workflow-startup record. Any further exclusion must be
   // ruled and pinned here; real check runs stay inclusive.
   assert.deepEqual(manifest.source.excludedChecks.map((entry) => entry.workflowStartupName),
