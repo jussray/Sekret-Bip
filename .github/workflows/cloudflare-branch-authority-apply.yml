@@ -47,6 +47,24 @@ jobs:
           test "$EXPECTED_MAIN_SHA" = "$GITHUB_SHA"
           test "$CONFIRMATION" = "FIX_646_MAIN_ONLY_WORKER_BUILDS"
 
+      - name: Checkout authorized exact SHA
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Verify checked-out source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test -f scripts/verify-cloudflare-pages-branch-authority.mjs
+
+      - name: Set up Node 24
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+
       - name: Read and snapshot Pages branch authority before Worker mutation can be approved
         env:
           CLOUDFLARE_PAGES_READ_API_TOKEN: ${{ secrets.CLOUDFLARE_PAGES_READ_API_TOKEN }}
@@ -187,6 +205,24 @@ jobs:
           test "$GITHUB_SHA" = "$current_main"
           test "$EXPECTED_MAIN_SHA" = "$GITHUB_SHA"
           test "$CONFIRMATION" = "FIX_646_MAIN_ONLY_WORKER_BUILDS"
+
+      - name: Checkout authorized exact SHA
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Verify checked-out source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test -f scripts/verify-cloudflare-pages-branch-authority.mjs
+
+      - name: Set up Node 24
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
 
       - name: Download retained before-state evidence
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
