@@ -86,7 +86,12 @@ test('Pages keeps Sy a boy and Cloud a glowing cloud, not a human substitute', (
   assert.match(pages, /neutral:\s*IMAGES\.cloudAvatarNeutral/); 
   assert.match(pages, /pages-cloud-aura/);
   assert.match(pages, /tabRailViewport:/);
-  assert.match(pages, /height: 146, maxHeight: 146/);
+  // Keep the mobile-proven compact card geometry so the five companions fit
+  // without clipping or pushing the conversation prompt below the first viewport.
+  assert.match(pages, /width: 68, height: 132, minHeight: 132/);
+  assert.match(pages, /tabRailViewport: \{[^\n]*height: 146, maxHeight: 146/);
+  assert.match(pages, /pages-active-companion-prompt/);
+  assert.match(pages, /Start talking to \$\{companion\.name\}/);
   assert.match(pages, /pages-night-journal-backdrop/);
   assert.match(pages, /Se’kret Pages ♡/);
   assert.match(pages, /pages-cloud-sprite/);
