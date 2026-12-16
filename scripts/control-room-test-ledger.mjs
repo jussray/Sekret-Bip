@@ -500,9 +500,16 @@ function writeLedger(outputPath, ledger) {
 
 // Workflow startup failures may have no job or check-run record. Preserve the
 // failed startup by workflow identity and event until that same lane succeeds.
+// Founder ruling 2026-12-15: a startup_failure is also superseded when the
+// same workflow, branch and exact head succeeds under the twin pull-request
+// event (pull_request <-> pull_request_target). A real failure conclusion in
+// any lane of that workflow+branch blocks supersession; workflows with no
+// twin event (e.g. Merge Membrane, pull_request_target only) stay preserved.
 export function workflowStartupFailureChecks(runs, sha, repository) {
   const latest = new Map();
   const latestStartupFailure = new Map();
+  const twinEvent = {pull_request: 'pull_request_target', pull_request_target: 'pull_request'};
+  const realFailureLanes = new Set();
   for (const run of runs) {
     if (run?.head_sha !== sha) continue;
     if (String(run.path ?? '').split('@')[0] === '.github/workflows/control-room-test-ledger.yml') continue;
@@ -513,6 +520,9 @@ export function workflowStartupFailureChecks(runs, sha, repository) {
     const key = JSON.stringify([String(run.workflow_id), run.event, run.head_branch]);
     const old = latest.get(key);
     if (!old || BigInt(run.id) > BigInt(old.id)) latest.set(key, run);
+    if (run.status === 'completed' && run.conclusion === 'failure') {
+      realFailureLanes.add(JSON.stringify([String(run.workflow_id), run.head_branch]));
+    }
     const oldFailure = latestStartupFailure.get(key);
     if (run.status === 'completed' && run.conclusion === 'startup_failure' &&
         (!oldFailure || BigInt(run.id) > BigInt(oldFailure.id))) {
@@ -527,6 +537,12 @@ export function workflowStartupFailureChecks(runs, sha, repository) {
       ['queued', 'running'].includes(mapCheckState(newest));
     const run = latestStartupFailure.get(key) ?? (pendingRetry ? newest : null);
     if (!run) return [];
+    if (run.conclusion === 'startup_failure' && twinEvent[run.event] &&
+        !realFailureLanes.has(JSON.stringify([String(run.workflow_id), run.head_branch]))) {
+      const twin = latest.get(JSON.stringify(
+        [String(run.workflow_id), twinEvent[run.event], run.head_branch]));
+      if (twin?.status === 'completed' && twin.conclusion === 'success') return [];
+    }
     return [{
       id: String(run.id),
       name: `Workflow startup: ${run.name} (${run.event}, workflow ${run.workflow_id})`,
