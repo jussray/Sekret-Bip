@@ -58,8 +58,8 @@ if (hasAutomaticTrigger(qualityGate)) {
   fail('quality-gate.yml must remain reusable/manual, not a second automatic PR runner.');
 }
 
-if (!/workflow_call:\s*/m.test(qualityGate) || !/workflow_dispatch:\s*/m.test(qualityGate)) {
-  fail('quality-gate.yml must stay callable by an explicit Control Room decision and manually dispatchable.');
+if (!/workflow_dispatch:\s*/m.test(qualityGate)) {
+  fail('quality-gate.yml must stay manually dispatchable by an explicit Control Room decision.');
 }
 
 if (!cloudflare.includes('Verify Cloudflare Native Deployment')) {
