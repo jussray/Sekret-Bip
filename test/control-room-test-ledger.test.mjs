@@ -15,6 +15,7 @@ import {
   githubJson,
   isRetryableGithubResponse,
   isRetryableGithubStatus,
+  manifestExcludedCheckNames,
   mapCheckState,
   reconcileGithubActionsCheckRuns,
   selectLatestChecks,
@@ -963,4 +964,21 @@ test('a pending workflow retry remains visible before any check-run is scheduled
   assert.ok(result);
   assert.equal(mapCheckState(result), 'running');
   assert.match(result.details_url, /\/600$/);
+});
+
+test('manifest workflowStartupName exclusion clears only the startup record', () => {
+  const excluded = manifestExcludedCheckNames({source: {excludedChecks: [
+    {workflowStartupName: 'GitHub Merge Membrane'},
+    {checkName: 'Exact Name Gate'},
+  ]}});
+  const startup = {id: 700, name: 'Workflow startup: GitHub Merge Membrane (pull_request_target, workflow 42)',
+    head_sha: SHA, status: 'completed', conclusion: 'startup_failure',
+    app: {slug: 'github-actions-workflow'}};
+  const realJob = {id: 701, name: 'merge-membrane', head_sha: SHA,
+    status: 'completed', conclusion: 'failure', app: {slug: 'github-actions'}};
+  const exact = {id: 702, name: 'Exact Name Gate', head_sha: SHA,
+    status: 'completed', conclusion: 'failure', app: {slug: 'github-actions'}};
+  const selected = selectLatestChecks([startup, realJob, exact], SHA, '', excluded);
+  assert.deepEqual(selected.map((entry) => entry.name), ['merge-membrane']);
+  assert.equal(selected[0].state, 'failed');
 });

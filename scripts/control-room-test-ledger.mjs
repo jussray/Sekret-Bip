@@ -118,6 +118,25 @@ export function mapCheckState(run) {
   return 'unknown';
 }
 
+export function manifestExcludedCheckNames(manifest) {
+  const excluded = Array.isArray(manifest?.source?.excludedChecks)
+    ? manifest.source.excludedChecks
+    : [];
+  const names = new Set();
+  for (const entry of excluded) {
+    const checkName = clean(entry?.checkName);
+    if (checkName) names.add(checkName);
+    // Startup-failure records are named
+    // `Workflow startup: <workflow name> (<event>, workflow <id>)`; the id is
+    // not stable contract, so manifest exclusions may name the workflow and
+    // match that record prefix. Real check runs from the workflow keep their
+    // own job names and are never excluded by this entry.
+    const workflowStartupName = clean(entry?.workflowStartupName);
+    if (workflowStartupName) names.add(`Workflow startup: ${workflowStartupName} (`);
+  }
+  return names;
+}
+
 function loadManifestExcludedChecks() {
   try {
     const manifestPath = path.resolve(
@@ -128,7 +147,7 @@ function loadManifestExcludedChecks() {
     const excluded = Array.isArray(manifest?.source?.excludedChecks)
       ? manifest.source.excludedChecks
       : [];
-    return new Set(excluded.map((entry) => clean(entry?.checkName)).filter(Boolean));
+    return manifestExcludedCheckNames(manifest);
   } catch {
     return new Set();
   }
@@ -141,7 +160,9 @@ export function selectLatestChecks(checkRuns, expectedSha, observerCheckName = '
   for (const run of Array.isArray(checkRuns) ? checkRuns : []) {
     if (!run || normalizeSha(run.head_sha) !== exactSha) continue;
     if (observerCheckName && clean(run.name) === observerCheckName) continue;
-    if (excludedCheckNames.size > 0 && excludedCheckNames.has(clean(run.name))) continue;
+    if (excludedCheckNames.size > 0 && [...excludedCheckNames].some((excluded) =>
+      clean(run.name) === excluded ||
+      (excluded.startsWith('Workflow startup: ') && clean(run.name).startsWith(excluded)))) continue;
     if (!clean(run.name)) continue;
 
     const key = checkKey(run);
