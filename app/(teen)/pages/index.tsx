@@ -58,7 +58,8 @@ import {
 } from '@/utils/api';
 import { getSupabase } from '@/utils/supabase';
 import { getTeenCompanionAsset } from '@/utils/companions';
-// Founder-selected Suhana pixels, isolated to the Pages portrait card. Other companions stay unchanged.
+// Founder-selected 
+pixels, isolated to the Pages portrait card. Other companions stay unchanged.
 const PAGES_SUHANA_PORTRAIT = require('../../../assets/images/companions/teen/raylene/pages-suhana-reference.jpg');
 import type { JournalEntry } from '@/types';
 import {
