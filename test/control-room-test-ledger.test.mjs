@@ -15,6 +15,7 @@ import {
   githubJson,
   isRetryableGithubResponse,
   isRetryableGithubStatus,
+  manifestExcludedCheckNames,
   mapCheckState,
   reconcileGithubActionsCheckRuns,
   selectLatestChecks,
@@ -863,7 +864,7 @@ test('reconciliation failure invalidates the previous snapshot before propagatin
   }
 });
 
-test('a jobless workflow startup failure remains visible despite a green check lane on another event', async () => {
+test('a twin-event success at exact head supersedes a jobless workflow startup failure', async () => {
   const startup = {id: 101, workflow_id: 10, name: 'PR Continuity', event: 'pull_request_target',
     path: '.github/workflows/pr-continuity.yml', head_branch: 'fix/ledger', head_sha: SHA,
     status: 'completed', conclusion: 'startup_failure'};
@@ -873,13 +874,36 @@ test('a jobless workflow startup failure remains visible despite a green check l
       ? {total_count: 1, check_runs: [check()]}
       : {total_count: 2, workflow_runs: [startup, green]}});
   const checks = selectLatestChecks(rows, SHA);
-  assert.equal(checks.find(row => row.app === 'github-actions-workflow').state, 'failed');
-  assert.throws(() => assertLedgerMergeReady(buildTestLedger({repository: 'jussray/Sekret-Bip',
-    sha: SHA, checks, observerState: 'stable'})), /check failures remain/);
+  assert.equal(checks.find(row => row.app === 'github-actions-workflow'), undefined);
+  assert.doesNotThrow(() => assertLedgerMergeReady(buildTestLedger({repository: 'jussray/Sekret-Bip',
+    sha: SHA, checks, observerState: 'stable'})));
   assert.deepEqual(workflowStartupFailureChecks([startup, {...startup, id: 103, conclusion: 'success'}],
     SHA, 'jussray/Sekret-Bip'), []);
   assert.deepEqual(workflowStartupFailureChecks([{...startup, path: '.github/workflows/control-room-test-ledger.yml'}],
     SHA, 'jussray/Sekret-Bip'), []);
+});
+
+test('a startup failure with no twin success remains preserved', () => {
+  const startup = {id: 201, workflow_id: 20, name: 'Merge Membrane', event: 'pull_request_target',
+    path: '.github/workflows/github-merge-membrane.yml', head_branch: 'fix/ledger', head_sha: SHA,
+    status: 'completed', conclusion: 'startup_failure'};
+  const checks = workflowStartupFailureChecks([startup], SHA, 'jussray/Sekret-Bip');
+  assert.equal(checks.length, 1);
+  assert.equal(mapCheckState(checks[0]), 'failed');
+  // A twin lane that did not succeed does not supersede either.
+  const twinSkipped = {...startup, id: 202, event: 'pull_request', conclusion: 'skipped'};
+  assert.equal(workflowStartupFailureChecks([startup, twinSkipped], SHA, 'jussray/Sekret-Bip').length, 1);
+});
+
+test('a real failure is never superseded by a twin-event success', () => {
+  const startup = {id: 301, workflow_id: 10, name: 'PR Continuity', event: 'pull_request_target',
+    path: '.github/workflows/pr-continuity.yml', head_branch: 'fix/ledger', head_sha: SHA,
+    status: 'completed', conclusion: 'startup_failure'};
+  const green = {...startup, id: 302, event: 'pull_request', conclusion: 'success'};
+  const realFailure = {...startup, id: 303, conclusion: 'failure'};
+  const checks = workflowStartupFailureChecks([startup, green, realFailure], SHA, 'jussray/Sekret-Bip');
+  assert.equal(checks.length, 1);
+  assert.match(checks[0].details_url, /\/301$/);
 });
 
 test('an incomplete workflow-run snapshot cannot corroborate green checks', async () => {
@@ -940,4 +964,21 @@ test('a pending workflow retry remains visible before any check-run is scheduled
   assert.ok(result);
   assert.equal(mapCheckState(result), 'running');
   assert.match(result.details_url, /\/600$/);
+});
+
+test('manifest workflowStartupName exclusion clears only the startup record', () => {
+  const excluded = manifestExcludedCheckNames({source: {excludedChecks: [
+    {workflowStartupName: 'GitHub Merge Membrane'},
+    {checkName: 'Exact Name Gate'},
+  ]}});
+  const startup = {id: 700, name: 'Workflow startup: GitHub Merge Membrane (pull_request_target, workflow 42)',
+    head_sha: SHA, status: 'completed', conclusion: 'startup_failure',
+    app: {slug: 'github-actions-workflow'}};
+  const realJob = {id: 701, name: 'merge-membrane', head_sha: SHA,
+    status: 'completed', conclusion: 'failure', app: {slug: 'github-actions'}};
+  const exact = {id: 702, name: 'Exact Name Gate', head_sha: SHA,
+    status: 'completed', conclusion: 'failure', app: {slug: 'github-actions'}};
+  const selected = selectLatestChecks([startup, realJob, exact], SHA, '', excluded);
+  assert.deepEqual(selected.map((entry) => entry.name), ['merge-membrane']);
+  assert.equal(selected[0].state, 'failed');
 });
