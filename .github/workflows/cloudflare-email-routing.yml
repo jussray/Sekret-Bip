@@ -137,6 +137,7 @@ jobs:
           name: cloudflare-email-evidence-${{ github.run_id }}
           path: |
             artifacts/cloudflare-email-routing-evidence.json
+            artifacts/cloudflare-email-routing-pre-apply-evidence.json
             artifacts/cloudflare-resend-dns-evidence.json
           if-no-files-found: warn
           retention-days: 30
