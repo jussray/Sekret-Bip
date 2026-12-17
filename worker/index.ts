@@ -2,6 +2,7 @@ import worker, { CRISIS_RE, crisisReply } from './sekret-reply';
 import { synthesizeWithPiper, type PiperTtsEnv, type PiperCharacterId } from './piper-tts';
 import { authenticate, type AuthEnv, type Principal } from './auth';
 import { handleBridgeSummaryGenerate } from './bridge-summary';
+import { handleBridgeLearningTeach } from './bridge-learning';
 import { getModels } from './config/models';
 import {
   enforceRuntimeStyleResponse,
@@ -365,6 +366,11 @@ export default {
 
       const limited = await enforceRateLimit(request, env, auth.principal, cors);
       if (limited) return limited;
+    }
+
+    if (request.method === 'POST' && path.endsWith('/api/bridge/learning/teach')) {
+      if (!principal) return json({ error: 'authentication required' }, 401, cors);
+      return handleBridgeLearningTeach(request, env, principal, cors);
     }
 
     if (request.method === 'POST' && path.endsWith('/api/bridge/summary/generate')) {
