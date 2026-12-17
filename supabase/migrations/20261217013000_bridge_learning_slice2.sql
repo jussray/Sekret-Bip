@@ -14,6 +14,8 @@ create table if not exists public.bridge_learning_sessions (
   )),
   initiated_by text not null check (initiated_by in ('teen','parent')),
   expires_at timestamptz,
+  accepted_at timestamptz,
+  accepted_by uuid references auth.users(id) on delete set null,
   completed_at timestamptz,
   revoked_at timestamptz,
   created_at timestamptz not null default now(),
@@ -81,6 +83,27 @@ begin
 end;
 $$;
 
+create or replace function public.accept_bridge_learning_session(p_session_id uuid)
+returns boolean
+language plpgsql security definer
+set search_path = public, pg_temp
+as $
+declare v_user_id uuid:=auth.uid();
+begin
+  if v_user_id is null or coalesce((auth.jwt()->>'is_anonymous')::boolean,false) then
+    raise exception 'permanent_account_required' using errcode='42501';
+  end if;
+  update public.bridge_learning_sessions s
+    set state='working_together', accepted_at=now(), accepted_by=v_user_id, updated_at=now()
+    where s.id=p_session_id and s.state='invited' and s.revoked_at is null
+      and v_user_id in (s.teen_user_id,s.parent_user_id)
+      and ((s.initiated_by='teen' and v_user_id=s.parent_user_id) or (s.initiated_by='parent' and v_user_id=s.teen_user_id))
+      and exists(select 1 from public.parent_links pl where pl.id=s.parent_link_id and pl.status='active' and pl.is_active=true
+        and pl.teen_user_id=s.teen_user_id and pl.parent_user_id=s.parent_user_id);
+  return found;
+end;
+$;
+
 create or replace function public.revoke_bridge_learning_session(p_session_id uuid)
 returns boolean
 language plpgsql security definer
@@ -100,6 +123,8 @@ $$;
 
 revoke all on function public.create_bridge_learning_session(uuid,text,text,timestamptz) from public, anon;
 grant execute on function public.create_bridge_learning_session(uuid,text,text,timestamptz) to authenticated;
+revoke all on function public.accept_bridge_learning_session(uuid) from public, anon;
+grant execute on function public.accept_bridge_learning_session(uuid) to authenticated;
 revoke all on function public.revoke_bridge_learning_session(uuid) from public, anon;
 grant execute on function public.revoke_bridge_learning_session(uuid) to authenticated;
 
