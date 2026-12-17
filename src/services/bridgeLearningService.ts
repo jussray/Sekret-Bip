@@ -1,3 +1,4 @@
+import { backendAuthHeaders } from '@/utils/backendAuth';
 import { isRelationshipFeatureAvailable } from '@/constants/relationshipFeatureFlags';
 import type { RelationshipResult } from '@/types/relationshipLayer';
 import type { BridgeLearningSession } from '@/features/bridgeLearning/types';
@@ -75,4 +76,20 @@ export async function revokeBridgeLearningSession(
   const { data, error } = await sb.rpc('revoke_bridge_learning_session', { p_session_id: sessionId });
   if (error) return { ok: false, code: 'server_error', message: 'Could not revoke the learning session.', retryable: true };
   return { ok: true, value: { revoked: data === true } };
+}
+
+export interface BridgeTutorReply { reply: string; strategyKey: string; needsOutsideHelp: boolean; }
+export async function teachBridgeLearning(input: { sessionId: string; message: string; strategyKey?: string }, audience: Audience = 'public'): Promise<RelationshipResult<BridgeTutorReply>> {
+  if (!enabled(audience)) return unavailable();
+  const base = ((process.env as Record<string, string | undefined>).EXPO_PUBLIC_BACKEND_URL ?? '').replace(/\/$/, '');
+  if (!base) return unavailable();
+  if (!input.sessionId.trim() || !input.message.trim() || input.message.length > 2000) return { ok: false, code: 'invalid_input', message: 'Enter a short learning question.' };
+  try {
+    const headers = await backendAuthHeaders();
+    const response = await fetch(`${base}/api/bridge/learning/teach`, { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({sessionId: input.sessionId, message: input.message.trim(), strategyKey: input.strategyKey}) });
+    if (!response.ok) return { ok: false, code: 'ai_unavailable', message: 'The shared tutor is unavailable.', retryable: response.status >= 500 };
+    const value = await response.json();
+    if (!value || typeof value.reply !== 'string' || typeof value.strategyKey !== 'string' || typeof value.needsOutsideHelp !== 'boolean') return { ok: false, code: 'ai_unavailable', message: 'The tutor response could not be validated.' };
+    return { ok: true, value: {reply:value.reply,strategyKey:value.strategyKey,needsOutsideHelp:value.needsOutsideHelp} };
+  } catch { return { ok: false, code: 'ai_unavailable', message: 'Could not reach the shared tutor.', retryable: true }; }
 }
