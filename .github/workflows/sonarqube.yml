@@ -64,7 +64,6 @@ jobs:
           fi
 
       - name: Verify canonical project configuration
-        if: steps.sonar_config.outputs.configured == 'true'
         shell: bash
         run: |
           set -euo pipefail
