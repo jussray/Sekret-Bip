@@ -15,6 +15,7 @@
     "test": "node scripts/run-unit-tests.mjs",
     "test:human-ai-contract": "node --test test/human-ai-doc-contract.test.mjs test/human-ai-runtime-precedence.test.mjs test/openai-prompt-injection.test.mjs",
     "test:control-room-core": "node --test test/control-room-core-contract.test.mjs test/control-room-server-process-tree.test.mjs test/control-room-verify-frontend.test.mjs test/control-room-github-route.test.mjs test/control-room-os.test.mjs",
+    "pretest:e2e": "node scripts/ensure-playwright-browser.mjs",
     "test:e2e": "playwright test",
     "test:e2e:rooms": "playwright test --config=playwright.room.config.ts",
     "room:foreman": "node scripts/room-production-foreman.mjs",
@@ -130,7 +131,7 @@
     "eslint-config-expo": "~57.0.2",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.62.1",
-    "wrangler": "^4.151.2"
+    "wrangler": "^4.171.0"
   },
   "optionalDependencies": {
     "node-addon-api": "^8.8.0",

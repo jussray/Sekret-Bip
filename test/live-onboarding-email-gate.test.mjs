@@ -57,26 +57,32 @@ test('confirmation checkpoint does not claim verified email delivery', () => {
   assert.doesNotMatch(prompt, /We sent a confirmation link/);
 });
 
-test('confirmation screen can request one provider-owned resend without duplicating signup', () => {
+test('confirmation screen allows bounded retry after failure and only one accepted provider resend without duplicating signup', () => {
   const source = readText(signupSourcePath);
+  const helper = readText(path.join(root, 'src/features/auth/confirmationResend.mjs'));
   const start = source.indexOf('async function handleResendConfirmation()');
   const end = source.indexOf('function showUnconfirmedSignupOutcome', start);
   assert.ok(start >= 0 && end > start);
   const handler = source.slice(start, end);
-  assert.match(handler, /if \(!success \|\| resendAttemptRef\.current \|\| resendLoading\) return;/);
-  assert.match(handler, /resendAttemptRef\.current = true;/);
-  assert.match(handler, /setResendAttempted\(true\)/);
-  assert.match(handler, /console\.warn\('SIGNUP_CONFIRMATION_RESEND_FAILED'\)/);
-  assert.doesNotMatch(handler, /console\.warn\(.*(?:resendError|error\.message)/);
-
-  assert.match(handler, /await sb\.auth\.resend\(\{/);
+  assert.match(handler, /if \(!success \|\| resendAcceptedRef\.current \|\| resendBusyRef\.current\) return;/);
+  assert.match(handler, /resendBusyRef\.current = true;[\s\S]*await resend\.request\(email, \(recipient\) => sb\.auth\.resend\(\{/);
   assert.match(handler, /type: 'signup'/);
-  assert.match(handler, /email: email\.trim\(\)/);
+  assert.match(handler, /email: recipient/);
   assert.match(handler, /emailRedirectTo: buildEmailConfirmationRedirectUrl\(preferredSide\)/);
-  assert.doesNotMatch(handler, /auth\.signUp\(|updateUser\(|setSuccess\(true\)/);
+  assert.match(handler, /if \(result === 'accepted'\) \{\s*resendAcceptedRef\.current = true;\s*setResendAccepted\(true\);/);
+  assert.equal((handler.match(/resendAcceptedRef\.current = true;/g) ?? []).length, 1);
+  assert.equal((handler.match(/setResendAccepted\(true\)/g) ?? []).length, 1);
+  assert.match(handler, /finally \{\s*setResendWait\(resend\.remainingMs\(\)\);\s*resendBusyRef\.current = false;\s*setResendLoading\(false\);/);
+  assert.match(helper, /const email = rawEmail\.trim\(\)/);
+  assert.match(helper, /if \(inFlight \|\| now\(\) < nextAllowedAt\) return 'throttled'/);
+  assert.match(helper, /nextAllowedAt = now\(\) \+ 60_000/);
+  assert.match(helper, /result\?\.error === null \? 'accepted' : 'failed'/);
+  assert.match(helper, /console\.warn\('LOGIN_CONFIRMATION_RESEND_FAILED'\)/);
+  assert.equal((helper.match(/console\.warn\(/g) ?? []).length, 1);
+  assert.doesNotMatch(handler, /console\.(?:warn|log|error)\(|auth\.signUp\(|updateUser\(|setSuccess\(true\)|setSession\(|router\./);
   assert.match(source, /accessibilityLabel="Resend confirmation link"/);
-  assert.match(source, /disabled=\{resendAttempted \|\| resendLoading\}/);
-  assert.match(source, /Request accepted\. A link may arrive/);
+  assert.match(source, /disabled=\{resendAccepted \|\| resendLoading \|\| resendWait > 0\}/);
+  assert.match(handler, /Request accepted\. A link may arrive/);
   assert.doesNotMatch(handler, /Email sent successfully|Another email was sent/);
 });
 

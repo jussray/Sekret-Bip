@@ -52,7 +52,7 @@ function ParentTabs() {
         <Tabs.Screen name="growth" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
         <Tabs.Screen name="resources" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
         <Tabs.Screen name="approvals" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
-        <Tabs.Screen name="bip-jr-study" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
+        <Tabs.Screen name="bip-jr-study" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />\n        <Tabs.Screen name="bridge-learning" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
       </Tabs>
       <SideSafeBackButton side="parent" />
     </View>

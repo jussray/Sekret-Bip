@@ -6,7 +6,7 @@
 //  moonGold #D5B56B · cloudBlue #98B7D3 · softBerry #9E4D64). Each vibe shares the
 // dark room chrome and carries a distinct accent.
 // Install: Figma → Plugins → Development → Import plugin from manifest…
-//          Select figma/manifest.json, then Run
+//          Select tools/figma-plugin/manifest.json, then Run
 // =============================================================================
 
 // Dark night-first chrome shared by every vibe (BIP_COLORS). Each vibe differs
@@ -264,9 +264,9 @@ async function buildVerifyFrame(cfg, offsetX) {
     }
     figma.viewport.scrollAndZoomIntoView(frames);
     figma.notify("✅ 6 vibe + 2 verification frames created!",{timeout:4000});
-  } catch(e) {
-    figma.notify("❌ "+e.message,{timeout:8000,error:true});
-    console.error(e);
+  } catch {
+    figma.notify("Could not create Bip frames. Try running the plugin again.",{timeout:8000,error:true});
+    console.error('BIP_FIGMA_FRAME_BUILD_FAILED');
   } finally {
     figma.closePlugin();
   }

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
+import { evaluateRuntimeContractHealth } from '../scripts/verify-supabase-runtime-contract-health.mjs';
 
 const root = process.cwd();
 const read = relativePath => fs.readFileSync(path.join(root, relativePath), 'utf8');
@@ -77,11 +78,11 @@ test('production deploy verification checks live Supabase runtime and schema fin
   assert.match(runtimeHealth, /\.rpc\('sekret_production_schema_witness'\)/);
   assert.match(runtimeHealth, /contractVersion: '20260927185000'/);
   assert.ok(runtimeHealth.includes("expectedHistorySha256: HISTORY_DIGEST_SEGMENTS.join('')"));
-  assert.match(runtimeHealth, /expectedLiveMaxVersion: '20261204230802'/);
-  assert.match(runtimeHealth, /expectedHistoryCount: 37/);
+  assert.match(runtimeHealth, /expectedLiveMaxVersion: '20261207121252'/);
+  assert.match(runtimeHealth, /expectedHistoryCount: 39/);
   // Both consumers must reconstruct the same precise 64-digit non-secret
   // history checksum; the split literal is not a scanner exclusion.
-  const witnessSegments = ["6edc0ccb4eff92b8","2ae4f73a77509876","3a46a51ca22ce05b","7fcb8e01bfccbe0c"];
+  const witnessSegments = ["a2f3b9e6bfac6975","8c75ccac28c64f65","94fd24ef1c9d5629","0d5a43d67531b73a"];
   assert.equal(witnessSegments.join('').length, 64);
   assert.match(witnessSegments.join(''), /^[a-f0-9]{64}$/);
   for (const source of [runtimeHealth, runtimeSchemaVerifier]) {
@@ -94,8 +95,8 @@ test('production deploy verification checks live Supabase runtime and schema fin
   // independently observed bounded history, never divergent snapshots.
   for (const field of [
     "expectedHistorySha256: HISTORY_DIGEST_SEGMENTS.join('')",
-    "expectedLiveMaxVersion: '20261204230802'",
-    'expectedHistoryCount: 37',
+    "expectedLiveMaxVersion: '20261207121252'",
+    'expectedHistoryCount: 39',
   ]) {
     assert.ok(runtimeHealth.includes(field), `missing Edge witness: ${field}`);
     assert.ok(runtimeSchemaVerifier.includes(field), `missing verifier witness: ${field}`);
@@ -114,4 +115,37 @@ test('local and hosted gates both run runtime truth contracts', () => {
   assert.match(packageJson.scripts['verify:prepush'], /npm test/);
   assert.match(qualityGate, /runtime-truth-contracts:/);
   assert.match(qualityGate, /node --test test\/runtime-truth-contract\.test\.mjs/);
+});
+
+
+test('observed December 7 witness passes and predecessor or mutated evidence fails closed', () => {
+  const digest = ["a2f3b9e6bfac6975","8c75ccac28c64f65","94fd24ef1c9d5629","0d5a43d67531b73a"].join('');
+  const predecessor = ["6edc0ccb4eff92b8","2ae4f73a77509876","3a46a51ca22ce05b","7fcb8e01bfccbe0c"].join('');
+  const witness = {
+    contractVersion: '20260927185000',
+    authorityFloorVersion: '20260805170500',
+    expectedHistorySha256: digest,
+    historySha256: digest,
+    expectedLiveMaxVersion: '20261207121252',
+    liveMaxVersion: '20261207121252',
+    expectedHistoryCount: 39,
+    historyCount: 39,
+    expectedPgjwtInstalled: true,
+    pgjwtInstalled: true,
+    expectedPgjwtVersion: '0.2.0',
+    pgjwtVersion: '0.2.0',
+    verified: true,
+  };
+  const payload = { healthy: true, missing: [], schemaWitness: witness };
+  assert.equal(evaluateRuntimeContractHealth(payload).verified, true);
+  const stale = {
+    expectedHistorySha256: predecessor, historySha256: predecessor,
+    expectedLiveMaxVersion: '20261204230802', liveMaxVersion: '20261204230802',
+    expectedHistoryCount: 37, historyCount: 37,
+  };
+  for (const overrides of [stale, { historyCount: 38 }, { historySha256: predecessor }, { pgjwtVersion: null }, { verified: false }]) {
+    assert.equal(evaluateRuntimeContractHealth({ ...payload, schemaWitness: { ...witness, ...overrides } }).verified, false);
+  }
+  assert.equal(evaluateRuntimeContractHealth({ ...payload, healthy: false }).verified, false);
+  assert.equal(evaluateRuntimeContractHealth({ ...payload, missing: [{ contractKey: 'fixture' }] }).verified, false);
 });
