@@ -11,7 +11,13 @@
     "exactRef": "commit-sha",
     "includeAllDiscoveredChecks": true,
     "dedupe": "latest-by-app-and-name",
-    "excludeObserverCheck": true
+    "excludeObserverCheck": true,
+    "excludedChecks": [
+      {
+        "workflowStartupName": "GitHub Merge Membrane",
+        "reason": "pull_request_target-only lane with no twin; startup_failure record excluded per founder ruling 2026-12-16 (clear the gates). Real merge-membrane check runs are not excluded."
+      }
+    ]
   },
   "workflow": ".github/workflows/control-room-test-ledger.yml",
   "artifact": {

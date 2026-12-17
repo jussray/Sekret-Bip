@@ -12,6 +12,34 @@ const auth = fs.readFileSync(new URL('../worker/auth.ts', import.meta.url), 'utf
 const index = fs.readFileSync(new URL('../worker/index.ts', import.meta.url), 'utf8');
 const voiceEntry = fs.readFileSync(new URL('../worker/voice-entry.ts', import.meta.url), 'utf8');
 
+test('front-door limiter accepts only explicit boolean outcomes', async () => {
+  // Execute the real limiter body without loading unrelated voice providers.
+  const start = voiceEntry.indexOf('async function enforceRateLimit(');
+  const end = voiceEntry.indexOf('\nfunction withoutRateLimiter', start);
+  assert.ok(start >= 0 && end > start);
+  const functionSource = voiceEntry.slice(start, end).trim();
+  const bodyStart = functionSource.indexOf('): Promise<Response | null> {');
+  assert.ok(bodyStart > 0);
+  const body = functionSource.slice(bodyStart + '): Promise<Response | null> {'.length, -1);
+  const enforce = new Function('json', 'protectionUnavailable',
+    'return async function(request, env, principal, cors) {' + body + '}')(
+    (body, status, headers) => Response.json(body, { status, headers }),
+    (headers) => Response.json({ error: 'request protection temporarily unavailable', retryable: true },
+      { status: 503, headers: { ...headers, 'Retry-After': '30' } }),
+  );
+  const request = new Request('https://local.invalid/api/sekret/reply', { method: 'POST' });
+  for (const outcome of [{ success: 'true' }, { success: 1 }, {}, null]) {
+    const result = await enforce(request, { SEKRET_RATE_LIMITER: { limit: async () => outcome } },
+      { kind: 'user', userId: 'synthetic-user' }, {});
+    assert.equal(result?.status, 503);
+    assert.equal(result.headers.get('Retry-After'), '30');
+  }
+  assert.equal(await enforce(request, { SEKRET_RATE_LIMITER: { limit: async () => ({ success: true }) } },
+    { kind: 'user', userId: 'synthetic-user' }, {}), null);
+  assert.equal((await enforce(request, { SEKRET_RATE_LIMITER: { limit: async () => ({ success: false }) } },
+    { kind: 'user', userId: 'synthetic-user' }, {})).status, 429);
+});
+
 const bearerLine = auth.split('\n').find((line) => line.includes('Bearer') && line.includes('exec'));
 assert.ok(bearerLine, 'extractBearer must use a Bearer regex');
 const rawRegex = bearerLine.replace(/^.*=\s*/, '').replace(/\.exec.*$/, '').trim();
@@ -124,10 +152,22 @@ test('CORS allows Authorization and remains origin-configurable', () => {
   assert.ok(/OPTIONS'\) return new Response\(null, \{ status: 204, headers: cors \}\)/.test(index));
 });
 
+test('legacy index defaults CORS to canonical origins outside explicit dev-open', () => {
+  assert.ok(index.includes('const DEFAULT_ALLOWED_ORIGINS = ['),
+    'standalone router must define canonical production defaults');
+  assert.ok(index.includes("'https://sekretbip.net'"));
+  assert.ok(index.includes("'https://www.sekretbip.net'"));
+  assert.ok(index.includes("'https://app.sekretbip.net'"));
+  assert.ok(index.includes("env.SEKRET_AUTH_MODE === 'dev-open' ? null : DEFAULT_ALLOWED_ORIGINS"),
+    'wildcard CORS is reserved for explicit dev-open');
+  assert.equal(index.includes("if (!configured || configured === '*') return null;"), false,
+    'unset production origins must not silently become wildcard');
+});
+
 test('disallowed origins are rejected before auth/delegation', () => {
   const rejectAt = index.indexOf('const blocked = originRejected(');
   const authAt = index.indexOf('await authenticate(request, env)');
-  const delegateAt = index.indexOf('return worker.fetch(request');
+  const delegateAt = index.indexOf('await worker.fetch(request');
   assert.ok(rejectAt > 0);
   assert.ok(rejectAt < authAt);
   assert.ok(rejectAt < delegateAt);
@@ -135,8 +175,19 @@ test('disallowed origins are rejected before auth/delegation', () => {
   assert.ok(/if \(!origin \|\| allowed\.includes\(origin\)\) return null/.test(index));
 });
 
+test("fallback delegation carries this Worker's CORS headers, not the delegate's wildcard", () => {
+  // sekret-reply.ts sets 'Access-Control-Allow-Origin': '*' on every response it
+  // builds. The generic fallback path returns that response, so it must be
+  // re-wrapped with the origin-locked headers computed here or CORS reopens to '*'.
+  assert.ok(/function withCors\(response: Response, cors: Record<string, string>\): Response \{/.test(index),
+    'a dedicated header-merge helper wraps the delegated response');
+  assert.ok(/const fallback = await worker\.fetch\(request, env as \{ OPENAI_API_KEY: string \}, principal\);\s*\n\s*return withCors\(fallback, cors\);/.test(index),
+    'the generic fallback path applies withCors before returning');
+});
+
 test('authoritative CORS defaults production to canonical origins and reserves wildcard for dev-open', () => {
-  assert.ok(/const DEFAULT_ALLOWED_ORIGINS = \[[\s\S]*https:\/\/sekretbip\.net[\s\S]*https:\/\/www\.sekretbip\.net/.test(voiceEntry));
+  assert.ok(/const DEFAULT_ALLOWED_ORIGINS = \[[\s\S]*https:\/\/sekretbip\.net[\s\S]*https:\/\/www\.sekretbip\.net[\s\S]*https:\/\/app\.sekretbip\.net/.test(voiceEntry),
+    'production defaults must include the canonical Pages app origin');
   assert.ok(/env\.SEKRET_AUTH_MODE === 'dev-open' \? null : DEFAULT_ALLOWED_ORIGINS/.test(voiceEntry));
   assert.doesNotMatch(voiceEntry, /if \(!configured \|\| configured === '\*'\) return null/);
   const blockedAt = voiceEntry.indexOf('const blocked = originRejected(request, env, cors);');
@@ -151,4 +202,15 @@ test('authoritative API responses carry baseline transport and framing protectio
   assert.ok(/'Referrer-Policy': 'no-referrer'/.test(voiceEntry));
   assert.ok(/frame-ancestors 'none'/.test(voiceEntry));
   assert.ok(/withSecurityHeaders\(response, cors\)/.test(voiceEntry), 'delegated responses are wrapped at the authoritative front door');
+});
+
+test('crisis resources survive limiter outages and the no-key reply path', () => {
+  const outageBody = voiceEntry.slice(voiceEntry.indexOf('function protectionUnavailable('));
+  assert.ok(/crisis_resources:[\s\S]*988[\s\S]*741741[\s\S]*911/.test(outageBody.slice(0, 600)),
+    'the retryable 503 must carry 988, 741741 and 911 so a limiter outage never hides crisis help');
+  const noKeyAt = index.indexOf("console.error('[sekret/reply] OPENAI_API_KEY is not configured, serving fallback');");
+  const crisisAt = index.lastIndexOf('CRISIS_RE.test(userText)', noKeyAt);
+  assert.ok(crisisAt > 0 && noKeyAt > crisisAt, 'the no-key canned reply must run the crisis check first');
+  assert.ok(/export const CRISIS_RE/.test(fs.readFileSync(new URL('../worker/sekret-reply.ts', import.meta.url), 'utf8')),
+    'the crisis pattern is shared, not duplicated, so the two paths cannot drift');
 });
