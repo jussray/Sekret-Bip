@@ -19,6 +19,10 @@ export function createBridgeLearningStore(env:BridgeLearningStoreEnv,fetchImpl:B
   const links=await linkResponse.json() as ParentLinkRow[];
   const link=links[0];
   if(!link||link.id!==row.parent_link_id||link.teen_user_id!==row.teen_user_id||link.parent_user_id!==row.parent_user_id||link.status!=='active'||link.is_active!==true)return null;
+  const enrollmentResponse=await fetchImpl(`${url}/rest/v1/bridge_learning_rollout?parent_link_id=eq.${encodeURIComponent(row.parent_link_id)}&select=parent_link_id`,{headers:headers(key)});
+  if(!enrollmentResponse.ok)throw new Error('learning_enrollment_lookup_failed');
+  const enrollments=await enrollmentResponse.json() as Array<{parent_link_id:string}>;
+  if(!Array.isArray(enrollments)||enrollments.length!==1||enrollments[0]?.parent_link_id!==row.parent_link_id)return null;
   return row;
  }
  return Object.freeze({fetchAuthorizedSession});
