@@ -22,3 +22,5 @@ test('Bridge Learning remains fail-closed to private study data',()=>{
   assert.match(migration,/Never stores private Study Buddy history, journals, companion chats/i);
   assert.doesNotMatch(service,/journal_entries|mood_history|voice_notes|companion/i);
 });
+
+test('recipient must explicitly accept an invited session',()=>{assert.match(migration,/accept_bridge_learning_session/);assert.match(migration,/s\.state='invited'/);assert.match(migration,/s\.initiated_by='teen'.*v_user_id=s\.parent_user_id/s);assert.match(migration,/s\.initiated_by='parent'.*v_user_id=s\.teen_user_id/s);assert.match(migration,/state='working_together'/);});
