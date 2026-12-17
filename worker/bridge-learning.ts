@@ -18,15 +18,19 @@ export async function handleBridgeLearningTeach(request:Request,env:Env,principa
  if(!rollout(env.BRIDGE_LEARNING_ROLLOUT,principal.userId))return json({error:'bridge_learning_disabled'},403,cors);
  let body:{sessionId?:unknown;message?:unknown;strategyKey?:unknown};
  try{body=await request.json() as typeof body}catch{return json({error:'Invalid JSON'},400,cors)}
+ if(!body||typeof body!=='object'||Array.isArray(body))return json({error:'Invalid JSON body'},400,cors);
  const sessionId=typeof body.sessionId==='string'?body.sessionId.trim():''; const message=typeof body.message==='string'?body.message.trim():'';
  if(!sessionId||!message)return json({error:'sessionId and message are required'},400,cors);
  if(message.length>2000)return json({error:'message too long'},400,cors);
- const session=await createBridgeLearningStore(env).fetchAuthorizedSession(sessionId,principal.userId);
+ const store=createBridgeLearningStore(env);
+ const session=await store.fetchAuthorizedSession(sessionId,principal.userId);
  if(!session)return json({error:'learning session not found'},404,cors);
  if(!env.OPENAI_API_KEY)return json({reply:'The tutor is unavailable right now. Keep the shared session open and try again later.',strategyKey:'service-unavailable',needsOutsideHelp:false,replySource:'fallback'},503,cors);
  const model=getModels({OPENAI_API_KEY:env.OPENAI_API_KEY,OPENAI_CHAT_MODEL:env.OPENAI_CHAT_MODEL}).chat;
  const response=await fetch('https://api.openai.com/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${env.OPENAI_API_KEY}`},body:JSON.stringify({model,temperature:.3,max_tokens:450,response_format:{type:'json_object'},messages:[{role:'system',content:SYSTEM},{role:'user',content:JSON.stringify({subject:session.subject,topic:session.topic,currentTurn:message,previousStrategyKey:typeof body.strategyKey==='string'?body.strategyKey:null})}]})});
  if(!response.ok)return json({error:'tutor unavailable'},502,cors);
+ const current=await store.fetchAuthorizedSession(sessionId,principal.userId);
+ if(!current||current.parent_link_id!==session.parent_link_id||current.subject!==session.subject||current.topic!==session.topic)return json({error:'learning session no longer available'},403,cors);
  const data=await response.json() as {choices?:Array<{message?:{content?:string}}>} ;
  try{const parsed=JSON.parse(data.choices?.[0]?.message?.content||'{}');if(!validTutorOutput(parsed))throw new Error();return json({reply:parsed.reply.trim(),strategyKey:parsed.strategyKey.trim(),needsOutsideHelp:parsed.needsOutsideHelp,replySource:'openai',model},200,cors)}catch{return json({error:'invalid tutor response'},502,cors)}
 }
