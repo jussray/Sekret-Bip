@@ -6,7 +6,7 @@
 // ─ Step 0: email + password  |  Step 1: username  |  Step 2: review + submit
 // ─ All Supabase auth logic, anonymous upgrade, ambiguous-error recovery preserved.
 
-import React, { useState, useRef, useCallback } from 'react';
+import React, { useState, useRef, useCallback, useEffect } from 'react';
 import {
   View,
   Text,
@@ -23,11 +23,14 @@ import {
 import { router, useLocalSearchParams } from 'expo-router';
 import { useVerificationContext } from '@/context/VerificationContext';
 import type { AccountSide } from '@/features/identity/accountProfile';
+import { buildEmailConfirmationRedirectUrl } from '@/features/auth/emailConfirmation';
+import { createConfirmationResend } from '@/features/auth/confirmationResend.mjs';
 import {
   fetchPostAuthBootstrap,
   ONBOARDING_SIDE_KEY,
 } from '@/services/auth/postAuthBootstrap';
 import { getSupabase } from '@/utils/supabase';
+import { trackAnalyticsEvent } from '@/utils/telemetry';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 // ─── Error helpers ────────────────────────────────────────────────────────
@@ -90,6 +93,7 @@ type SignupMetadata = Readonly<{
   account_side: AccountSide;
   username: string;
   signup_source: 'sekret-bip';
+  welcome_email_version: 1;
 }>;
 
 function buildSignupMetadata(side: AccountSide, username: string): SignupMetadata {
@@ -97,6 +101,7 @@ function buildSignupMetadata(side: AccountSide, username: string): SignupMetadat
     account_side: side,
     username: username.trim(),
     signup_source: 'sekret-bip',
+    welcome_email_version: 1,
   };
 }
 
@@ -128,6 +133,20 @@ export default function SignupScreen() {
   const [loading, setLoading]     = useState(false);
   const [success, setSuccess]     = useState(false);
   const [successMessage, setSuccessMessage] = useState('');
+  const [resendAccepted, setResendAccepted] = useState(false);
+  const [resendWait, setResendWait] = useState(0);
+  const [resendLoading, setResendLoading] = useState(false);
+  const [resendFeedback, setResendFeedback] = useState('');
+  const resendAcceptedRef = useRef(false);
+  const resendBusyRef = useRef(false);
+  const resend = useRef(createConfirmationResend()).current;
+
+  useEffect(() => {
+    if (resendWait <= 0 || resendAccepted) return;
+    const timer = setTimeout(() => setResendWait(resend.remainingMs()), Math.min(resendWait, 1000));
+    return () => clearTimeout(timer);
+  }, [resendWait, resendAccepted, resend]);
+
 
   const slideAnim = useRef(new Animated.Value(0)).current;
   const shakeAnim = useRef(new Animated.Value(0)).current;
@@ -166,9 +185,53 @@ export default function SignupScreen() {
 
   function showConfirmationSuccess(message?: string) {
     setSuccessMessage(
-      message ?? `We sent a confirmation link to ${email.trim()}.\nOpen it, then come back and sign in.`,
+      message ?? `Check ${email.trim()} for a confirmation link.\nThis screen cannot verify delivery. If no message arrives, check spam and contact support before trying to create another account.`,
     );
     setSuccess(true);
+  }
+
+  // Allow retry after failed transport, but only one accepted resend per view.
+  // Supabase still owns account checks, email confirmation, and sending limits.
+  async function handleResendConfirmation() {
+    if (!success || resendAcceptedRef.current || resendBusyRef.current) return;
+    const sb = getSupabase();
+    if (!sb) {
+      setResendFeedback('We could not request another link right now. Please try again later.');
+      return;
+    }
+    resendBusyRef.current = true;
+    setResendLoading(true);
+    setResendFeedback('');
+    try {
+      const result = await resend.request(email, (recipient) => sb.auth.resend({
+        type: 'signup',
+        email: recipient,
+        options: { emailRedirectTo: buildEmailConfirmationRedirectUrl(preferredSide) },
+      }));
+      if (result === 'accepted') {
+        resendAcceptedRef.current = true;
+        setResendAccepted(true);
+        setResendFeedback('Request accepted. A link may arrive if this account still needs confirmation. Check spam too.');
+      } else if (result === 'throttled') {
+        setResendFeedback('Please wait before requesting another confirmation link.');
+      } else {
+        setResendFeedback('We could not request another link right now. Please try again later.');
+      }
+    } finally {
+      setResendWait(resend.remainingMs());
+      resendBusyRef.current = false;
+      setResendLoading(false);
+    }
+  }
+
+  // A 504 only proves that the request reached Auth, not that the account
+  // was persisted or a confirmation email was delivered.
+  function showUnconfirmedSignupOutcome() {
+    setSuccess(false);
+    setError(
+      'The account server timed out. We cannot confirm that your account was created or that a confirmation email was sent. Please try again later.',
+    );
+    shakeCard();
   }
 
   async function recoverAmbiguousSignup(
@@ -176,6 +239,7 @@ export default function SignupScreen() {
     signupEmail: string,
     signupPassword: string,
     metadata: SignupMetadata,
+    redirectTo: string,
     initialError: unknown,
   ): Promise<boolean> {
     await delay(SIGNUP_RECOVERY_DELAY_MS);
@@ -201,9 +265,7 @@ export default function SignupScreen() {
     // signUp again here: duplicate submissions can emit duplicate confirmation
     // emails and consume the project-wide email-send quota.
     if (initialSignupReachedAuth) {
-      showConfirmationSuccess(
-        `The account server received your signup request, but confirmation is delayed for ${signupEmail}.\nCheck your inbox before trying again.`,
-      );
+      showUnconfirmedSignupOutcome();
       return true;
     }
 
@@ -213,7 +275,7 @@ export default function SignupScreen() {
       const { data: retryData, error: retryError } = await sb.auth.signUp({
         email: signupEmail,
         password: signupPassword,
-        options: { data: metadata },
+        options: { emailRedirectTo: redirectTo, data: metadata },
       });
       if (!retryError) {
         if (retryData.session?.user) {
@@ -230,9 +292,7 @@ export default function SignupScreen() {
         return true;
       }
       if (isAmbiguousSignupError(retryError) && hasAuthServerResponse(retryError)) {
-        showConfirmationSuccess(
-          `The account server received your signup request, but confirmation is delayed for ${signupEmail}.\nCheck your inbox before trying again.`,
-        );
+        showUnconfirmedSignupOutcome();
         return true;
       }
     } catch (retryError) {
@@ -241,9 +301,7 @@ export default function SignupScreen() {
     }
 
     if (isAmbiguousSignupError(retryThrown) && hasAuthServerResponse(retryThrown)) {
-      showConfirmationSuccess(
-        `The account server received your signup request, but confirmation is delayed for ${signupEmail}.\nCheck your inbox before trying again.`,
-      );
+      showUnconfirmedSignupOutcome();
       return true;
     }
     return false;
@@ -278,6 +336,11 @@ export default function SignupScreen() {
     const p = password;
     const metadata = buildSignupMetadata(preferredSide, username);
 
+    void trackAnalyticsEvent('signup_attempted', {
+      side: preferredSide,
+      age_band: null,
+    });
+
     setLoading(true);
     const sb = getSupabase();
 
@@ -290,6 +353,8 @@ export default function SignupScreen() {
       setLoading(false);
       return;
     }
+
+    const redirectTo = buildEmailConfirmationRedirectUrl(preferredSide);
 
     try {
       await AsyncStorage.setItem(ONBOARDING_SIDE_KEY, preferredSide);
@@ -304,14 +369,17 @@ export default function SignupScreen() {
         if (refreshErr0 || !refreshed0.user?.is_anonymous) {
           await sb.auth.signOut();
         } else {
-          const { error: upgradeError } = await sb.auth.updateUser({
-            email: e,
-            password: p,
-            data: metadata,
-          });
+          const { error: upgradeError } = await sb.auth.updateUser(
+            {
+              email: e,
+              password: p,
+              data: metadata,
+            },
+            { emailRedirectTo: redirectTo },
+          );
           if (upgradeError) {
             if (isAmbiguousSignupError(upgradeError)) {
-              const recovered = await recoverAmbiguousSignup(sb, e, p, metadata, upgradeError);
+              const recovered = await recoverAmbiguousSignup(sb, e, p, metadata, redirectTo, upgradeError);
               if (recovered) return;
             }
             const msg = upgradeError.message.toLowerCase();
@@ -326,7 +394,12 @@ export default function SignupScreen() {
             return;
           }
           const { data: refreshed, error: refreshError } = await sb.auth.getSession();
-          if (!refreshError && refreshed.session?.user && !refreshed.session.user.is_anonymous) {
+          if (
+            !refreshError
+            && refreshed.session?.user
+            && !refreshed.session.user.is_anonymous
+            && Boolean(refreshed.session.user.email_confirmed_at)
+          ) {
             await finishAuthenticatedSignup(refreshed.session.user.id);
           } else {
             showConfirmationSuccess();
@@ -338,11 +411,11 @@ export default function SignupScreen() {
       const { data: signUpData, error: authErr } = await sb.auth.signUp({
         email: e,
         password: p,
-        options: { data: metadata },
+        options: { emailRedirectTo: redirectTo, data: metadata },
       });
       if (authErr) {
         if (isAmbiguousSignupError(authErr)) {
-          const recovered = await recoverAmbiguousSignup(sb, e, p, metadata, authErr);
+          const recovered = await recoverAmbiguousSignup(sb, e, p, metadata, redirectTo, authErr);
           if (recovered) return;
         }
         setError(readableAuthError(authErr));
@@ -359,7 +432,7 @@ export default function SignupScreen() {
       if (isAmbiguousSignupError(caught)) {
         const sb2 = getSupabase();
         if (sb2) {
-          const recovered = await recoverAmbiguousSignup(sb2, e, p, metadata, caught);
+          const recovered = await recoverAmbiguousSignup(sb2, e, p, metadata, redirectTo, caught);
           if (recovered) return;
         }
       }
@@ -386,6 +459,21 @@ export default function SignupScreen() {
           >
             <Text style={s.btnText}>Go to Sign In</Text>
           </TouchableOpacity>
+          <TouchableOpacity
+            style={s.resendBtn}
+            onPress={handleResendConfirmation}
+            disabled={resendAccepted || resendLoading || resendWait > 0}
+            accessibilityRole="button"
+            accessibilityLabel="Resend confirmation link"
+            accessibilityState={{ disabled: resendAccepted || resendLoading || resendWait > 0 }}
+          >
+            {resendLoading
+              ? <ActivityIndicator color={PURPLE} size="small" />
+              : <Text style={s.resendBtnText}>{resendAccepted ? 'Request accepted' : resendWait > 0 ? `Try again in ${Math.ceil(resendWait / 1000)}s` : 'Resend confirmation link'}</Text>}
+          </TouchableOpacity>
+          {resendFeedback
+            ? <Text style={s.resendFeedback} accessibilityRole="alert">{resendFeedback}</Text>
+            : null}
         </View>
       </View>
     );
@@ -410,7 +498,7 @@ export default function SignupScreen() {
         </View>
 
         <Text style={s.tagline}>
-          {preferredSide === 'parent' ? 'create your Parent Space' : 'create your space'}
+          {preferredSide === 'parent' ? 'Set up your Parent Space' : 'Your space, your story.'}
         </Text>
 
         {/* Step progress dots */}
@@ -556,7 +644,7 @@ export default function SignupScreen() {
           {/* ── Step 2: review + submit ── */}
           {step === 2 && (
             <View style={s.stepInner}>
-              <Text style={s.stepHint}>You're almost in 🎉</Text>
+              <Text style={s.stepHint}>One last check 💜</Text>
 
               <View style={s.reviewCard}>
                 <ReviewRow label="Email"    value={email.trim()} />
@@ -772,6 +860,19 @@ const s = StyleSheet.create({
   switchCta: { color: '#a78bfa', fontSize: 14, fontWeight: '700' },
 
   // Success
+  resendBtn: {
+    minHeight: 44,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 14,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: PURPLE,
+  },
+  resendBtnText: { color: '#c4b5fd', fontWeight: '700', fontSize: 14 },
+  resendFeedback: { color: TEXT, fontSize: 13, textAlign: 'center', lineHeight: 19 },
   successCard: {
     flex: 1,
     alignItems: 'center',
