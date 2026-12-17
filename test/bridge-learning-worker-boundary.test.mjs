@@ -25,3 +25,57 @@ test('input and output screening precede delivery and final consent check',()=>{
  const delivery=worker.indexOf('reply:parsed.reply.trim()');
  assert.ok(input>=0&&input<generation&&generation<output&&output<consent&&consent<delivery);
 });
+
+test('provider errors never release unscreened or revoked tutor responses', async (t) => {
+  const { stripTypeScriptTypes } = await import('node:module');
+  // Run the checked-in handler with only its model and storage dependencies stubbed.
+  const source = worker.replace(/^import .*;\r?\n/gm, '');
+  const instantiate = new Function('fetch', 'getModels', 'createBridgeLearningStore',
+    stripTypeScriptTypes(source).replace('export async function', 'async function') +
+    '\nreturn handleBridgeLearningTeach;');
+  const session = { parent_link_id: 'test-link', subject: 'Math', topic: 'Fractions' };
+  const valid = () => Response.json({ choices: [{ message: { content: JSON.stringify({
+    reply: 'Try one half.', strategyKey: 'example', needsOutsideHelp: false,
+  }) } }] });
+  const cases = [
+    { name: 'network rejection', generation: 'reject', status: 502, error: 'tutor unavailable', calls: ['input', 'chat'] },
+    { name: 'malformed envelope', generation: 'malformed', status: 502, error: 'invalid tutor response', calls: ['input', 'chat'] },
+    { name: 'input flagged', flagged: 'input', status: 422, calls: ['input'] },
+    { name: 'output flagged', flagged: 'output', status: 503, calls: ['input', 'chat', 'output'] },
+    { name: 'consent revoked during generation', revokeAt: 2, status: 403, calls: ['input', 'chat'] },
+    { name: 'consent revoked during output screening', revokeAt: 3, status: 403, calls: ['input', 'chat', 'output'] },
+    { name: 'valid response', status: 200, calls: ['input', 'chat', 'output'] },
+  ];
+  for (const v of cases) {
+    await t.test(v.name, async () => {
+      const calls = [];
+      let reads = 0;
+      const provider = async (input) => {
+        const path = new URL(input).pathname;
+        if (path.endsWith('/moderations')) {
+          const phase = calls.length === 0 ? 'input' : 'output';
+          calls.push(phase);
+          return Response.json({ results: [{ flagged: v.flagged === phase }] });
+        }
+        assert.equal(path, '/v1/chat/completions');
+        calls.push('chat');
+        if (v.generation === 'reject') throw new Error('fixture network down');
+        return v.generation === 'malformed' ? new Response('not JSON') : valid();
+      };
+      const handler = instantiate(provider, () => ({ chat: 'fixture-model' }), () => ({
+        fetchAuthorizedSession: async () => (++reads === v.revokeAt ? null : session),
+      }));
+      const response = await handler(new Request('https://fixture.invalid/teach', {
+        method: 'POST',
+        body: JSON.stringify({ sessionId: 'fixture', message: 'How do halves work?' }),
+      }), { BRIDGE_LEARNING_ROLLOUT: 'enabled', OPENAI_API_KEY: 'fixture-only' },
+      { kind: 'user', userId: 'fixture-user' }, {});
+      assert.equal(response.status, v.status);
+      assert.deepEqual(calls, v.calls);
+      const result = await response.json();
+      if (v.error) assert.deepEqual(result, { error: v.error });
+      if (v.status === 200) assert.equal(result.reply, 'Try one half.');
+      else assert.equal(Object.hasOwn(result, 'reply'), false);
+    });
+  }
+});
