@@ -7,6 +7,7 @@ const DEFAULT_FRONTEND_RELEASE_URL = 'https://app.sekretbip.net/.well-known/sekr
 const DEFAULT_BACKEND_HEALTH_URL = 'https://api.sekretbip.net/health';
 const DEFAULT_EVIDENCE_PATH = 'artifacts/production-release-endpoint-probe.json';
 const DEFAULT_CLOUDFLARE_EVIDENCE_PATH = 'artifacts/cloudflare-native-deploy.json';
+const CLOUDFLARE_ACCESS_BLOCK_MARKERS = ['cloudflare access', 'that account does not have access'];
 
 function safeString(value) {
   return typeof value === 'string' && value.trim() ? value.trim() : null;
@@ -20,6 +21,39 @@ function isCloudflareAccessUrl(rawUrl) {
   } catch {
     return false;
   }
+}
+
+function hasCloudflareAccessBlockMarker(rawBody) {
+  if (typeof rawBody !== 'string') return false;
+  const normalized = rawBody.toLowerCase();
+  return CLOUDFLARE_ACCESS_BLOCK_MARKERS.some((marker) => normalized.includes(marker));
+}
+export function hasCloudflareAccessHtmlMarker(rawBody) {
+  if (typeof rawBody !== 'string' || !rawBody) return false;
+  const normalized = rawBody.toLowerCase();
+  if (!normalized.includes('cloudflare access')) return false;
+  return (
+    normalized.includes('<title>sign in') ||
+    normalized.includes('/cdn-cgi/access/') ||
+    normalized.includes('that account does not have access')
+  );
+}
+
+// Distinct from Cloudflare Access (Zero Trust SSO login): this is Cloudflare's
+// WAF-layer bot/managed-challenge page (Bot Fight Mode, "I'm Under Attack
+// Mode", or a custom WAF challenge rule). A service-token Access bypass does
+// NOT clear this — it needs a WAF/Bot Fight Mode exception for the route.
+// Discovered 2026-10-18 on #696: the verifier polled blind for ~30 minutes
+// because this page was indistinguishable from "worker not yet deployed".
+export function hasCloudflareChallengeHtmlMarker(rawBody) {
+  if (typeof rawBody !== 'string' || !rawBody) return false;
+  const normalized = rawBody.toLowerCase();
+  return (
+    normalized.includes('_cf_chl_opt') ||
+    normalized.includes('/cdn-cgi/challenge-platform/') ||
+    normalized.includes('checking your browser before accessing') ||
+    (normalized.includes('just a moment') && normalized.includes('cloudflare'))
+  );
 }
 
 export function sanitizeObservedUrl(rawUrl) {
@@ -42,6 +76,11 @@ export function classifyEndpointProbe(evidence) {
   if (evidence?.redirected && isCloudflareAccessUrl(evidence?.finalUrl)) {
     return 'cloudflare-access-intercepted';
   }
+  if ((evidence?.status === 401 || evidence?.status === 403) && evidence?.accessBlockPage === true) {
+    return 'cloudflare-access-intercepted';
+  }
+  if (evidence?.accessBlockPage === true) return 'cloudflare-access-intercepted';
+  if (evidence?.challengeBlockPage === true) return 'cloudflare-challenge-intercepted';
   if (evidence?.jsonState === 'fetch-error') return 'fetch-error';
   if (evidence?.ok !== true) return 'http-error';
   if (evidence?.jsonState !== 'ok') return 'invalid-json';
@@ -66,13 +105,37 @@ export async function probeJsonEndpoint(rawUrl, {fetchImpl = fetch, accessAuth} 
     const contentType = safeString(response.headers.get('content-type'));
     let json = null;
     let jsonState = response.ok ? 'invalid' : 'skipped-non-ok';
+    let accessBlockPage = false;
+    let challengeBlockPage = false;
 
-    if (response.ok) {
+    // Cloudflare's WAF-layer bot/managed challenge is commonly served as a
+    // non-2xx HTML response to non-browser clients, so this check must not
+    // be gated on response.ok the way the JSON parse below is — an un-ok
+    // response is exactly the shape a challenge page takes.
+    if (contentType?.toLowerCase().startsWith('text/html') && typeof response.clone === 'function') {
+      try {
+        const responseBody = await response.clone().text();
+        accessBlockPage = hasCloudflareAccessHtmlMarker(responseBody);
+        if (!accessBlockPage) challengeBlockPage = hasCloudflareChallengeHtmlMarker(responseBody);
+      } catch {
+        accessBlockPage = false;
+        challengeBlockPage = false;
+      }
+    }
+
+    if (response.ok && !accessBlockPage && !challengeBlockPage) {
       try {
         json = await response.json();
         jsonState = 'ok';
       } catch {
         jsonState = 'invalid';
+      }
+    } else if (response.status === 401 || response.status === 403) {
+      try {
+        const responseBody = await response.text();
+        accessBlockPage = accessBlockPage || hasCloudflareAccessBlockMarker(responseBody);
+      } catch {
+        accessBlockPage = false;
       }
     }
 
@@ -83,6 +146,8 @@ export async function probeJsonEndpoint(rawUrl, {fetchImpl = fetch, accessAuth} 
       ok: response.ok,
       redirected: response.redirected,
       jsonState,
+      accessBlockPage,
+      challengeBlockPage,
     };
     const evidence = {
       requestedUrl: rawUrl,
@@ -92,7 +157,8 @@ export async function probeJsonEndpoint(rawUrl, {fetchImpl = fetch, accessAuth} 
       redirected: response.redirected,
       contentType,
       jsonState,
-      accessBlockPage: false,
+      accessBlockPage,
+      challengeBlockPage,
       accessServiceAuthConfigured: resolvedAccessAuth.configured,
       commitSha: safeString(json?.commitSha),
       releaseSha: safeString(json?.releaseSha),
@@ -140,13 +206,29 @@ export async function collectProductionReleaseEndpointEvidence({
     backend.classification === 'cloudflare-access-intercepted' ? 'backend' : null,
   ].filter(Boolean);
 
+  // Symmetric to blockedByAccess: a WAF/bot-challenge block is a distinct
+  // failure mode from an Access-login block (see hasCloudflareChallengeHtmlMarker)
+  // and must not be silently folded into "observed" or misreported as Access.
+  const blockedByChallenge = [
+    frontend.classification === 'cloudflare-challenge-intercepted' ? 'frontend' : null,
+    backend.classification === 'cloudflare-challenge-intercepted' ? 'backend' : null,
+  ].filter(Boolean);
+
+  const status =
+    blockedByAccess.length > 0
+      ? 'cloudflare-access-intercepted'
+      : blockedByChallenge.length > 0
+        ? 'cloudflare-challenge-intercepted'
+        : 'observed';
+
   return {
     version: 3,
     observedAt: new Date().toISOString(),
     expectedSha: safeString(expectedSha)?.toLowerCase() ?? null,
-    status: blockedByAccess.length > 0 ? 'cloudflare-access-intercepted' : 'observed',
+    status,
     accessServiceAuthConfigured: accessAuth.configured,
     blockedByAccess,
+    blockedByChallenge,
     frontend,
     backend,
   };
@@ -160,18 +242,23 @@ export function writeProductionReleaseEndpointEvidence(evidence, evidencePath = 
 
 export function buildCloudflareAccessBlockerEvidence(evidence) {
   const expectedSha = safeString(evidence?.expectedSha)?.toLowerCase() ?? null;
+  const readinessState =
+    evidence?.status === 'cloudflare-challenge-intercepted'
+      ? 'cloudflare-challenge-intercepted'
+      : 'cloudflare-access-intercepted';
   return {
     version: 5,
     commitSha: expectedSha,
     expectedSha,
     status: 'failed',
     complete: false,
-    readinessState: 'cloudflare-access-intercepted',
+    readinessState,
     observerError: null,
     transportBlocker: {
-      status: 'cloudflare-access-intercepted',
+      status: readinessState,
       accessServiceAuthConfigured: evidence?.accessServiceAuthConfigured === true,
       blockedSurfaces: Array.isArray(evidence?.blockedByAccess) ? [...evidence.blockedByAccess] : [],
+      blockedByChallenge: Array.isArray(evidence?.blockedByChallenge) ? [...evidence.blockedByChallenge] : [],
       frontendClassification: safeString(evidence?.frontend?.classification),
       backendClassification: safeString(evidence?.backend?.classification),
     },
@@ -208,6 +295,11 @@ async function main() {
   if (evidence.status === 'cloudflare-access-intercepted') {
     writeCloudflareAccessBlockerEvidence(evidence);
     throw new Error(`CLOUDFLARE_ACCESS_INTERCEPTED surfaces=${evidence.blockedByAccess.join(',')}`);
+  }
+
+  if (evidence.status === 'cloudflare-challenge-intercepted') {
+    writeCloudflareAccessBlockerEvidence(evidence);
+    throw new Error(`CLOUDFLARE_CHALLENGE_INTERCEPTED surfaces=${evidence.blockedByChallenge.join(',')}`);
   }
 }
 

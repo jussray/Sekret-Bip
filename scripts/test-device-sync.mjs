@@ -37,16 +37,23 @@ test('root router protects authenticated areas through centralized route access'
   assert.match(routeAccess, /suspended/);
 });
 
-test('a second device restores side and onboarding from the server profile', () => {
+test('restored-session routing uses the authoritative profile and consent bootstrap', () => {
   const index = read('app/index.tsx');
+  const bootstrap = read('src/services/auth/postAuthBootstrap.ts');
   const profile = read('src/features/identity/accountProfile.ts');
 
-  assert.match(index, /hydrateAccountProfile\(buildSide\)/);
+  assert.match(index, /const result = await bootstrapModule\.fetchPostAuthBootstrap\(buildSide\)/);
+  assert.match(index, /setAccountProfile\(result\.profile\)/);
+  assert.match(index, /setRequiredConsentsComplete\(result\.requiredConsentsComplete\)/);
   assert.match(index, /accountProfile\?\.accountSide \?\? buildSide \?\? userSide/);
-  assert.match(index, /setUserSide\(profile\.accountSide\)/);
+  assert.match(index, /setUserSide\(result\.accountSide\)/);
   assert.match(index, /accountProfile\?\.onboardingComplete/);
   assert.doesNotMatch(index, /AsyncStorage/);
 
+  assert.match(bootstrap, /await hydrateAccountProfileForRouting\(requestedSide\)/);
+  assert.match(bootstrap, /return await hydrateAccountProfile\(preferredSide\)/);
+  assert.match(bootstrap, /const accountSide = profile\?\.accountSide \?\? requestedSide/);
+  assert.match(bootstrap, /await consentService\.load\(user\.id\)/);
   assert.match(profile, /\.from\('app_profiles'\)/);
   assert.match(profile, /const remote = await loadServerAccountProfile\(\)/);
   assert.match(profile, /await cacheAccountProfile\(remote\)/);
@@ -113,5 +120,17 @@ test('legacy API imports resolve to the canonical src implementation', () => {
   assert.match(bridge, /export \* from '\.\.\/src\/utils\/api'/);
   for (const name of ['fetchSekretReply', 'fetchSekretVoice', 'fetchSekretTranscribe']) {
     assert.match(canonical, new RegExp(`export async function ${name}`));
+  }
+});
+
+test('signup and guardian onboarding do not restore the retired account port', () => {
+  const signup = read('app/(auth)/signup.tsx');
+  assert.match(signup, /await fetchPostAuthBootstrap\(preferredSide\)/);
+  assert.doesNotMatch(signup, /profile-setup/);
+  const guardianOnboarding = read('app/(onboarding)/parent-link.tsx');
+  assert.match(guardianOnboarding, /await redeemInviteCodeResult\(normalized\)/);
+  const retiredTables = /\b(?:parent_teen_invites|parent_teen_links|teen_guardian_shares)\b/;
+  for (const path of ['src/features/identity/accountProfile.ts', 'app/(onboarding)/parent-link.tsx', 'app/(auth)/parent-link-verify.tsx']) {
+    assert.doesNotMatch(read(path), retiredTables, path);
   }
 });

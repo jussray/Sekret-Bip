@@ -13,8 +13,22 @@ on:
       - 'test/cloudflare-workers-build-trigger-failure-evidence.test.mjs'
       - 'test/controlled-alpha-activation.test.mjs'
       - 'test/main-contract-drift-proof.test.mjs'
+      - 'test/sekret-control-room-contracts.test.mjs'
       - 'supabase/migrations/20260806024500_harden_uos_set_updated_at_search_path.sql'
       - 'test/uos-trigger-search-path.test.mjs'
+      - 'scripts/verify-supabase-production-schema.mjs'
+      - 'test/supabase-bridge-production-receipt-alias.test.mjs'
+      - 'test/app-domain-founder-command-contract.test.mjs'
+      - 'test/auth-email-provider-contract.test.mjs'
+      - 'test/cloudflare-native-deploy.test.mjs'
+      - 'test/cloudflare-token-verification-fallback.test.mjs'
+      - 'test/founder-preview-unlock.test.mjs'
+      - '.github/workflows/app-domain-founder-command.yml'
+      - '.github/workflows/auth-email-provider.yml'
+      - 'scripts/verify-cloudflare-native-deploy.mjs'
+      - 'scripts/verify-cloudflare-worker-branch-authority.mjs'
+      - 'scripts/verify-firewall-v10.mjs'
+      - 'app/(teen)/_layout.tsx'
       - '.github/workflows/main-contract-drift-exact-head.yml'
       - 'package.json'
       - 'wrangler.toml'
@@ -74,6 +88,20 @@ jobs:
           test/controlled-alpha-activation.test.mjs
           test/main-contract-drift-proof.test.mjs
           test/uos-trigger-search-path.test.mjs
+          test/app-domain-founder-command-contract.test.mjs
+          test/auth-email-provider-contract.test.mjs
+          test/cloudflare-native-deploy.test.mjs
+          test/cloudflare-token-verification-fallback.test.mjs
+          test/founder-preview-unlock.test.mjs
+
+      - name: Install and verify media test dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          ffmpeg -version
+          ffprobe -version
 
       - name: Run complete unit suite
         run: npm test
