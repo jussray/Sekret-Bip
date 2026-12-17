@@ -41,7 +41,7 @@ export async function listBridgeLearningSessions(
   const sb = getSupabase();
   if (!sb) return unavailable();
   const { data, error } = await sb.from('bridge_learning_sessions')
-    .select('id,parent_link_id,teen_user_id,parent_user_id,subject,topic,state,initiated_by,created_at,updated_at,expires_at,completed_at,revoked_at')
+    .select('id,parent_link_id,teen_user_id,parent_user_id,subject,topic,state,initiated_by,created_at,updated_at,expires_at,accepted_at,accepted_by,completed_at,revoked_at')
     .order('updated_at', { ascending: false });
   if (error) return { ok: false, code: 'server_error', message: 'Could not load shared learning sessions.', retryable: true };
   return { ok: true, value: (data ?? []).map((row: any) => ({
