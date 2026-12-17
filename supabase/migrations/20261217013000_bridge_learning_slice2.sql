@@ -1,5 +1,13 @@
 begin;
 
+-- Empty by default; only trusted service administration can enroll a pair.
+create table if not exists public.bridge_learning_rollout (
+  parent_link_id uuid primary key references public.parent_links(id) on delete cascade
+);
+alter table public.bridge_learning_rollout enable row level security;
+revoke all on public.bridge_learning_rollout from public, anon, authenticated;
+grant select, insert, update, delete on public.bridge_learning_rollout to service_role;
+
 create table if not exists public.bridge_learning_sessions (
   id uuid primary key default gen_random_uuid(),
   parent_link_id uuid not null references public.parent_links(id) on delete cascade,
@@ -73,6 +81,9 @@ begin
   if not found or v_link.parent_user_id is null then
     raise exception 'active_parent_link_required' using errcode='42501';
   end if;
+  if not exists (select 1 from public.bridge_learning_rollout where parent_link_id=v_link.id) then
+    raise exception 'bridge_learning_disabled' using errcode='42501';
+  end if;
   v_role := case when v_link.teen_user_id=v_user_id then 'teen' else 'parent' end;
   insert into public.bridge_learning_sessions(
     parent_link_id,teen_user_id,parent_user_id,subject,topic,initiated_by,expires_at
@@ -97,6 +108,7 @@ begin
     set state='working_together', accepted_at=now(), accepted_by=v_user_id, updated_at=now()
     where s.id=p_session_id and s.state='invited' and s.revoked_at is null
       and (s.expires_at is null or s.expires_at > now())
+      and exists(select 1 from public.bridge_learning_rollout r where r.parent_link_id=s.parent_link_id)
       and v_user_id in (s.teen_user_id,s.parent_user_id)
       and ((s.initiated_by='teen' and v_user_id=s.parent_user_id) or (s.initiated_by='parent' and v_user_id=s.teen_user_id))
       and exists(select 1 from public.parent_links pl where pl.id=s.parent_link_id and pl.status='active' and pl.is_active=true
