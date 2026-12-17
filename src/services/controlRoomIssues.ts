@@ -46,7 +46,7 @@ async function listAllIssues(limit = 300): Promise<NormalizedIssue[]> {
     .order('last_seen_at', { ascending: false })
     .limit(limit);
   if (error) {
-    console.warn('[controlRoomIssues] listAllIssues error:', error.message);
+    console.warn('CONTROL_ROOM_ISSUES_LIST_FAILED');
     return [];
   }
   return (data ?? []).map((issue) => ({
@@ -68,7 +68,7 @@ export const controlRoomIssuesService = {
       .update({ resolved: true, resolved_at: new Date().toISOString() })
       .eq('id', auditEventId);
     if (error) {
-      console.warn('[controlRoomIssues] resolveAuditEvent error:', error.message);
+      console.warn('CONTROL_ROOM_AUDIT_EVENT_RESOLVE_FAILED');
       return false;
     }
     return true;
