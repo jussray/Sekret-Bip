@@ -20,13 +20,21 @@ async function registerAndSync(): Promise<void> {
   if (!supabase) return;
 
   const { data: { session } } = await supabase.auth.getSession();
-  if (!session?.user) return;
+  if (!session?.user || session.user.is_anonymous || !session.user.email_confirmed_at) return;
+
+  // Push registration is a protected account side effect. A cached token alone
+  // never grants it: recheck the same user's email status with Supabase Auth.
+  const { data: identity, error: identityError } = await supabase.auth.getUser();
+  if (
+    identityError || !identity.user || identity.user.id !== session.user.id
+    || identity.user.is_anonymous || !identity.user.email_confirmed_at
+  ) return;
 
   const registration = await registerForPushNotificationsAsync();
   if (registration.token) await syncExpoPushToken(registration.token);
 
   if (__DEV__ && registration.reason) {
-    console.info('[notifications]', registration.reason);
+    console.info('NOTIFICATIONS_REGISTRATION_UNAVAILABLE');
   }
 }
 
@@ -35,22 +43,22 @@ export function NotificationBootstrap() {
     if (Platform.OS === 'web') return;
 
     void configureNotificationHandling();
-    void registerAndSync().catch((error) => {
-      if (__DEV__) console.info('[notifications] initial sync failed', error);
+    void registerAndSync().catch(() => {
+      if (__DEV__) console.info('NOTIFICATIONS_INITIAL_SYNC_FAILED');
     });
 
     const supabase = getSupabase();
     const authSubscription = supabase?.auth.onAuthStateChange((event, session) => {
-      if ((event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') && session?.user) {
-        void registerAndSync().catch((error) => {
-          if (__DEV__) console.info('[notifications] auth sync failed', error);
+      if ((event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') && session?.user && !session.user.is_anonymous && session.user.email_confirmed_at) {
+        void registerAndSync().catch(() => {
+          if (__DEV__) console.info('NOTIFICATIONS_AUTH_SYNC_FAILED');
         });
       }
     }).data.subscription;
 
-    const pushTokenSubscription = Notifications.addPushTokenListener((devicePushToken) => {
-      void registerAndSync().catch((error) => {
-        if (__DEV__) console.info('[notifications] token refresh sync failed', error, devicePushToken.type);
+    const pushTokenSubscription = Notifications.addPushTokenListener(() => {
+      void registerAndSync().catch(() => {
+        if (__DEV__) console.info('NOTIFICATIONS_TOKEN_REFRESH_SYNC_FAILED');
       });
     });
 
