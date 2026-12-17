@@ -4,6 +4,10 @@ import type { AccountSide } from '@/features/identity/accountProfile';
 
 export type EmailConfirmationUrlResult =
   | {
+      kind: 'code';
+      code: string;
+    }
+  | {
       kind: 'tokens';
       accessToken: string;
       refreshToken: string;
@@ -16,13 +20,13 @@ export type EmailConfirmationUrlResult =
       kind: 'missing';
     };
 
-export function buildEmailConfirmationRedirectUrl(side: AccountSide): string {
-  const queryParams = { emailConfirmed: '1', side };
+export function buildEmailConfirmationRedirectUrl(side?: AccountSide): string {
+  const queryParams = side ? { emailConfirmed: '1', side } : { emailConfirmed: '1' };
 
   if (Platform.OS === 'web' && typeof window !== 'undefined') {
     const redirect = new URL('/login', window.location.origin);
     redirect.searchParams.set('emailConfirmed', '1');
-    redirect.searchParams.set('side', side);
+    if (side) redirect.searchParams.set('side', side);
     return redirect.toString();
   }
 
@@ -63,6 +67,11 @@ export function parseEmailConfirmationUrl(
   if (accessToken && refreshToken) {
     return { kind: 'tokens', accessToken, refreshToken };
   }
+
+  // PKCE confirmations return a short-lived one-time authorization code
+  // instead of access/refresh tokens. Exchange it in the native caller.
+  const code = params.get('code')?.trim() || '';
+  if (code) return { kind: 'code', code };
 
   return { kind: 'missing' };
 }

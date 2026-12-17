@@ -4,7 +4,14 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const PROHIBITED_BRANCH = /(?:^|[-/])(?:v\d+|current-main|copy|backup|duplicate)(?:$|[-/])/i;
+// Parent Circle V2 is the documented product/API name, not a branch revision.
+// Keep the exception scoped to its canonical cutover mission, including its original commit suffix.
+const PRODUCT_VERSION_BRANCH = /^fix\/parent-circle-v2-rpc-cutover(?:-[a-f0-9]{7,40})?$/i;
 const DEFAULT_STALE_DAYS = 30;
+
+export function isProhibitedBranchName(name) {
+  return PROHIBITED_BRANCH.test(name) && !PRODUCT_VERSION_BRANCH.test(name);
+}
 
 function git(args, { rootDir, allowFailure = false } = {}) {
   const result = spawnSync('git', args, {
@@ -58,7 +65,7 @@ export function auditBranchHygiene({ rootDir = process.cwd(), staleDays = DEFAUL
       const name = branch.ref.replace(/^origin\//, '');
       const merged = isMergedIntoMain(rootDir, branch.ref);
       const daysOld = ageDays(branch.committedAt);
-      const prohibited = PROHIBITED_BRANCH.test(name);
+      const prohibited = isProhibitedBranchName(name);
       let classification = 'active-branch';
 
       if (name === headBranch) classification = 'current-mission-branch';
@@ -97,7 +104,7 @@ function main() {
   const rootDir = process.cwd();
   const { staleDays, strictHistory, report } = parseArgs(process.argv.slice(2));
   const audit = auditBranchHygiene({ rootDir, staleDays });
-  const currentProhibited = PROHIBITED_BRANCH.test(audit.headBranch);
+  const currentProhibited = isProhibitedBranchName(audit.headBranch);
   const historicalDebt = audit.branches.filter((branch) =>
     branch.classification === 'prohibited-versioned-or-duplicate'
     || branch.classification === 'merged-awaiting-cleanup'
@@ -113,6 +120,7 @@ function main() {
     policy: {
       oneLogicalChangeOneBranchOnePr: true,
       prohibitedPattern: PROHIBITED_BRANCH.source,
+      productVersionPattern: PRODUCT_VERSION_BRANCH.source,
       staleDays,
       automaticDeletion: false,
     },
