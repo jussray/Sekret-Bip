@@ -386,3 +386,24 @@ test('branch hygiene distinguishes the documented Parent Circle V2 API from dupl
     assert.equal(isProhibitedBranchName(name), prohibited, name);
   }
 });
+
+test('Bridge tutor controlled HTTP errors are classified without allowing false success', () => {
+  const root = temporaryDirectory('bridge-failure-truth');
+  try {
+    write(root, 'config/failure-truth-allowlist.json', fs.readFileSync(
+      path.join(repositoryRoot, 'config/failure-truth-allowlist.json'), 'utf8'));
+    const source = fs.readFileSync(path.join(repositoryRoot, 'worker/bridge-learning.ts'), 'utf8');
+    write(root, 'worker/bridge-learning.ts', source);
+    const findings = auditFailureTruth({ rootDir: root });
+    assert.equal(findings.length, 4);
+    assert.equal(findings.filter(f => f.classification === 'explicit-result-failure').length, 3);
+    assert.equal(findings.filter(f => f.classification === 'truthful-fallback').length, 1);
+    const mutant = source.replace("catch{return json({error:'Invalid JSON'},400,cors)}",
+      "catch{setTutorSuccess(true);return json({error:'Invalid JSON'},400,cors)}");
+    assert.notEqual(mutant, source);
+    write(root, 'worker/bridge-learning.ts', mutant);
+    assert.ok(auditFailureTruth({ rootDir: root }).some(f => f.classification === 'suspicious-success'));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
