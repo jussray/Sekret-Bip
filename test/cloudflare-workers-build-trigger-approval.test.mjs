@@ -36,7 +36,7 @@ function trigger({ buildCommand = '', deployCommand = '' } = {}) {
   };
 }
 
-test('automatic pushes validate the contract while provider control remains explicit workflow_dispatch', () => {
+test('trusted main readback isolates token preflight while mutation remains explicit workflow_dispatch', () => {
   const workflow = fs.readFileSync(
     new URL('../.github/workflows/cloudflare-workers-build-trigger.yml', import.meta.url),
     'utf8',
@@ -44,11 +44,61 @@ test('automatic pushes validate the contract while provider control remains expl
 
   assert.match(workflow, /push:\n\s+branches: \[main\]/);
   assert.match(workflow, /pull_request:\n\s+branches: \[main\]/);
-  assert.match(workflow, /if: github\.event_name == 'workflow_dispatch'/);
-  assert.match(workflow, /if: inputs\.apply == true/);
-  assert.doesNotMatch(workflow, /if: github\.event_name != 'pull_request'/);
-  assert.doesNotMatch(workflow, /Require provider trigger to already be safe on main push/);
+  assert.match(
+    workflow,
+    /if: github\.event_name == 'workflow_dispatch' \|\| \(github\.event_name == 'push' && github\.ref == 'refs\/heads\/main'\)/,
+  );
+  assert.match(workflow, /Require Cloudflare control-plane credentials/);
+  assert.match(workflow, /Preflight dedicated Builds token/);
+  assert.match(workflow, /id: dedicated_preflight/);
+  assert.match(workflow, /Preflight general Cloudflare token fallback/);
+  assert.match(workflow, /id: general_preflight/);
+  assert.match(workflow, /TOKEN_PREFLIGHT_FAILED source=\$\{source\}/);
+  assert.match(workflow, /account-scoped-token-not-supported-by-workers-builds-api/);
+  assert.match(workflow, /TOKEN_PREFLIGHT source=\$\{source\} shape=\$\{shape\} result=accepted/);
+  assert.match(workflow, /Read trigger with dedicated Builds token/);
+  assert.match(workflow, /if: steps\.dedicated_preflight\.outcome == 'success'/);
+  assert.match(workflow, /if: steps\.dedicated_read\.outcome != 'success'/);
+  assert.match(workflow, /Read trigger with general Cloudflare token fallback/);
+  assert.match(
+    workflow,
+    /if: steps\.dedicated_read\.outcome != 'success' && steps\.general_preflight\.outcome == 'success'/,
+  );
+  assert.match(workflow, /DEDICATED_PREFLIGHT_OUTCOME: \$\{\{ steps\.dedicated_preflight\.outcome \}\}/);
+  assert.match(workflow, /GENERAL_PREFLIGHT_OUTCOME: \$\{\{ steps\.general_preflight\.outcome \}\}/);
+  assert.match(workflow, /preflight=\$\{attempt\.preflight\}/);
+  assert.match(workflow, /continue-on-error: true/);
+  assert.match(workflow, /WORKERS_TRIGGER_READBACK_ATTEMPT/);
+  assert.match(workflow, /provider_code=\$\{providerCode\(receipt\)\}/);
+  assert.match(workflow, /token-verify-failed/);
+  assert.match(workflow, /workers-scripts-read-failed/);
+  assert.match(workflow, /workers-ci-read-failed/);
+  assert.match(workflow, /token-selection-failed/);
+  const tokenVerifyClassification = workflow.indexOf("return 'token-verify-failed';");
+  const workerReadClassification = workflow.indexOf("return 'workers-scripts-read-failed';");
+  const triggerReadClassification = workflow.indexOf("return 'workers-ci-read-failed';");
+  const genericTokenClassification = workflow.indexOf("return 'token-selection-failed';");
+  assert.ok(tokenVerifyClassification >= 0);
+  assert.ok(workerReadClassification > tokenVerifyClassification);
+  assert.ok(triggerReadClassification > workerReadClassification);
+  assert.ok(genericTokenClassification > triggerReadClassification);
+  assert.doesNotMatch(workflow, /\|API Token\/i\.test\(message\)/);
+  assert.match(workflow, /WORKERS_TRIGGER_PROVIDER_READBACK_FAILED/);
+  assert.match(workflow, /WORKERS_TRIGGER_READBACK_SELECTED/);
+  assert.match(workflow, /Require provider trigger to already be safe on main push/);
+  assert.match(workflow, /WORKERS_TRIGGER_MAIN_READBACK_UNSAFE/);
+  assert.match(workflow, /WORKERS_TRIGGER_MAIN_READBACK_SAFE/);
+  assert.match(
+    workflow,
+    /if: github\.event_name == 'workflow_dispatch' && inputs\.apply == true && steps\.select_readback\.outputs\.selected == 'dedicated-builds-token'/,
+  );
+  assert.match(
+    workflow,
+    /if: github\.event_name == 'workflow_dispatch' && inputs\.apply == true && steps\.select_readback\.outputs\.selected == 'general-cloudflare-token'/,
+  );
+  assert.match(workflow, /ref: \$\{\{ env\.EXPECTED_HEAD_SHA \}\}/);
   assert.doesNotMatch(workflow, /github\.event_name == 'push' \|\| inputs\.apply == true/);
+  assert.doesNotMatch(workflow, /if: github\.event_name != 'pull_request'/);
 });
 
 test('rollback restores an originally absent deploy command after failed readback', async () => {

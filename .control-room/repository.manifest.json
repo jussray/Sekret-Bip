@@ -8,11 +8,31 @@
   },
   "verification": {
     "requiredSignals": [
-      { "id": "typecheck", "name": "Typecheck", "required": true },
-      { "id": "lint", "name": "Lint", "required": true },
-      { "id": "unit-tests", "name": "Unit Tests", "required": true },
-      { "id": "rls-audit", "name": "RLS Audit", "required": true },
-      { "id": "runtime-truth", "name": "Runtime Truth Contracts", "required": true }
+      {
+        "id": "typecheck",
+        "name": "Typecheck",
+        "required": true
+      },
+      {
+        "id": "lint",
+        "name": "Lint",
+        "required": true
+      },
+      {
+        "id": "unit-tests",
+        "name": "Unit Tests",
+        "required": true
+      },
+      {
+        "id": "rls-audit",
+        "name": "RLS Audit",
+        "required": true
+      },
+      {
+        "id": "runtime-truth",
+        "name": "Runtime Truth Contracts",
+        "required": true
+      }
     ]
   },
   "capabilities": [
@@ -25,7 +45,11 @@
         "src/utils/sync.ts",
         "scripts/test-device-sync.mjs"
       ],
-      "requiredSignals": ["typecheck", "unit-tests", "rls-audit"],
+      "requiredSignals": [
+        "typecheck",
+        "unit-tests",
+        "rls-audit"
+      ],
       "usageAssertions": [
         {
           "id": "teen-onboarding-saves-private-profile",
@@ -58,7 +82,11 @@
         "supabase/functions/bridge-share-create/index.ts",
         "supabase/functions/bridge-share-revoke/index.ts"
       ],
-      "requiredSignals": ["typecheck", "unit-tests", "rls-audit"],
+      "requiredSignals": [
+        "typecheck",
+        "unit-tests",
+        "rls-audit"
+      ],
       "usageAssertions": [
         {
           "id": "bridge-screen-sends-metadata-signal",
@@ -90,7 +118,10 @@
         "supabase/migrations/20260715060000_harden_consent_and_deletion_runtime_truth.sql",
         "test/runtime-truth-contract.test.mjs"
       ],
-      "requiredSignals": ["typecheck", "runtime-truth"],
+      "requiredSignals": [
+        "typecheck",
+        "runtime-truth"
+      ],
       "usageAssertions": [
         {
           "id": "consent-service-calls-atomic-rpc",
@@ -116,7 +147,10 @@
         "supabase/migrations/20260715060000_harden_consent_and_deletion_runtime_truth.sql",
         "test/runtime-truth-contract.test.mjs"
       ],
-      "requiredSignals": ["runtime-truth", "rls-audit"],
+      "requiredSignals": [
+        "runtime-truth",
+        "rls-audit"
+      ],
       "usageAssertions": [
         {
           "id": "settings-request-deletion",
@@ -155,7 +189,10 @@
         "app/(teen)/pages/[id].tsx",
         "test/supabase-worker-ai-reply-contract.test.mjs"
       ],
-      "requiredSignals": ["typecheck", "unit-tests"],
+      "requiredSignals": [
+        "typecheck",
+        "unit-tests"
+      ],
       "usageAssertions": [
         {
           "id": "pages-screen-calls-companion-api",
@@ -172,6 +209,42 @@
       ]
     },
     {
+      "id": "production-authorization-boundary",
+      "description": "Requires production Supabase authorization evidence to prove the canonical Circle role boundary and zero PostgreSQL PUBLIC-role policies before release truth can be promoted.",
+      "status": "active",
+      "evidencePaths": [
+        "scripts/verify-supabase-production-schema.mjs",
+        "scripts/publish-production-release-observation.mjs",
+        "supabase/migrations/20260824223800_restore_circle_authenticated_policy_roles.sql",
+        "supabase/migrations/20261204230802_harden_remaining_public_identity_policy_roles.sql",
+        "test/supabase-social-rls-runtime-witness.test.mjs"
+      ],
+      "requiredSignals": [
+        "rls-audit",
+        "runtime-truth"
+      ],
+      "usageAssertions": [
+        {
+          "id": "production-schema-witness-counts-circle-roles",
+          "path": "scripts/verify-supabase-production-schema.mjs",
+          "marker": "SUPABASE_CIRCLE_POLICY_ROLE_DRIFT",
+          "description": "The production verifier blocks release if the four canonical Circle policies are not authenticated-only."
+        },
+        {
+          "id": "production-schema-witness-rejects-public-role-policies",
+          "path": "scripts/verify-supabase-production-schema.mjs",
+          "marker": "SUPABASE_PUBLIC_POLICY_ROLE_DRIFT",
+          "description": "The production verifier blocks release if any public-schema policy targets PostgreSQL PUBLIC."
+        },
+        {
+          "id": "release-observation-surfaces-authorization-counts",
+          "path": "scripts/publish-production-release-observation.mjs",
+          "marker": "PUBLIC-role policies",
+          "description": "The release/control-room observation exposes the authorization count instead of flattening drift into a generic schema failure."
+        }
+      ]
+    },
+    {
       "id": "repository-truth-enforcement",
       "description": "Inventories failure handling and branch state so false success and duplicate work cannot hide behind green-looking output.",
       "status": "active",
@@ -183,7 +256,10 @@
         "test/repository-truth-gates.test.mjs",
         "implementation-ledger.extensions/repository-truth-enforcement.json"
       ],
-      "requiredSignals": ["unit-tests", "runtime-truth"],
+      "requiredSignals": [
+        "unit-tests",
+        "runtime-truth"
+      ],
       "usageAssertions": [
         {
           "id": "failure-truth-blocks-success-in-catch",
