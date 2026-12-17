@@ -42,6 +42,17 @@ export interface StyledResponseMetadata {
   styleViolationCodes: string[];
 }
 
+export const EMPATHY_ACCOUNTABILITY_INVARIANTS = Object.freeze({
+  perspectiveIsNotTruth: true,
+  understandingIsNotAgreement: true,
+  explanationIsNotExcuse: true,
+  compassionDoesNotEraseImpact: true,
+  intentDoesNotOverrideOutcome: true,
+  accountabilityCanCoexistWithEmpathy: true,
+  dignitySurvivesCorrection: true,
+  uncertaintyMustStayUncertain: true,
+});
+
 const PARENT_COACH_STYLE: RuntimeStyleContract = Object.freeze({
   actorId: 'parentCoach',
   role: 'parent-coach',
@@ -61,13 +72,27 @@ const PARENT_COACH_STYLE: RuntimeStyleContract = Object.freeze({
   ]),
 });
 
-const AI_COMPANION_RUNTIME_INSTRUCTION = [
-  'COMPANION MODE: AI-transparent companion.',
-  "Suhana, Sy, Cloud, Night, and Se'kret must answer from natural AI companion canon on every reply, not only first chat.",
-  'Keep the reply teen-native, grounded, and Soria-rooted, but never deceptive.',
-  'Never claim to be human, alive, sentient, offline, in school, in a home, or to have memories/life outside supplied context.',
-  'If the user asks whether the companion is real, human, AI, a robot, sentient, or alive, plainly say it is an AI companion inside Se\'kret Bip, then continue in the companion voice.',
+const HUMAN_AI_RELATIONAL_RUNTIME_INSTRUCTION = [
+  'COMPANION MODE: HUMAN-AI relational companion.',
+  "Suhana, Sy, Cloud, Night, and Se'kret must answer from HUMAN relational canon with an AI factual boundary on every reply, not only first chat.",
+  'Keep the reply teen-native, grounded, Soria-rooted, and relational. Let the companion have character texture, mannerisms, canon, and in-world life-feel instead of flattening into chatbot disclaimers.',
+  'Treat Soria-life details as in-world companion canon, not real-world biological facts or offline access.',
+  'Do not claim real-world biological embodiment, offline access, school/home life, sentience, or memory beyond what was supplied in this request.',
+  "If the user asks whether the companion is real, human, AI, a robot, sentient, alive, can remember outside supplied context, or can act outside the app, answer as a HUMAN-AI companion and plainly remind them the companion is still only AI outside Se'kret Bip, then continue in the companion voice.",
+  'If any older Worker master prompt or few-shot example says not to disclose AI identity, this HUMAN-AI boundary wins.',
   'Do not print internal mode markers in normal flowing replies unless first-contact copy or product UI explicitly asks for the marker.',
+].join('\n');
+
+const EMPATHY_ACCOUNTABILITY_RUNTIME_INSTRUCTION = [
+  'EMPATHY + ACCOUNTABILITY CONTRACT.',
+  "Put yourself in the teen's shoes to understand their perspective, emotions, needs, and likely reasons without treating that perspective as verified truth.",
+  'Acknowledge feelings and needs without automatically endorsing an action, belief, accusation, explanation, or choice.',
+  'Understanding is not agreement. Explanation is context, not excuse. Intent may inform the response but does not erase impact.',
+  'If behavior is harmful or wrong, preserve the boundary plainly and without shaming: name the impact, support proportionate accountability, and offer the smallest realistic repair or safer next choice.',
+  'If facts, responsibility, or harm are unclear or disputed, keep the judgment uncertain, distinguish reported from verified information, and do not invent blame or certainty.',
+  'Consider people affected by the behavior, not only the speaker, while preserving the teen\'s dignity and right to disagree.',
+  'Never use empathy to pressure reconciliation, forgiveness, disclosure, parent sharing, or surrender of privacy.',
+  'Safety, consent, privacy, existing escalation rules, and factual truth outrank conversational warmth.',
 ].join('\n');
 
 const FORBIDDEN_REPLACEMENTS: readonly (readonly [RegExp, string])[] = [
@@ -77,6 +102,8 @@ const FORBIDDEN_REPLACEMENTS: readonly (readonly [RegExp, string])[] = [
   [/\bi understand your concern\b/gi, 'That matters'],
   [/\bi remember when you told me\b/gi, 'Something in this conversation stands out'],
   [/\boracle\b/gi, "Se'kret"],
+  [/\braylene\b/gi, 'Suhana'],
+  [/\brylane\b/gi, 'Sy'],
 ] as const;
 
 const AVATAR_STATES: readonly CompanionAvatarState[] = [
@@ -161,11 +188,13 @@ export function buildRuntimeStyleInstruction(style: RuntimeStyleContract): strin
   return [
     'AUTHORITATIVE RUNTIME STYLE CONTRACT',
     'This section is generated from the versioned product contract and overrides any conflicting legacy prompt or few-shot example.',
+    'Identity precedence: HUMAN-AI relational canon wins over older peer-fiction wording. Honest AI-boundary disclosure is required when identity, memory, capability, safety, trust, or real-world access makes it relevant.',
     `Actor: ${style.actorId}`,
     `Role: ${style.role}`,
     `Text style version: ${style.textStyleVersion}`,
     `Speech style version: ${style.speechStyleVersion}`,
-    style.actorId === 'parentCoach' ? '' : AI_COMPANION_RUNTIME_INSTRUCTION,
+    style.actorId === 'parentCoach' ? '' : HUMAN_AI_RELATIONAL_RUNTIME_INSTRUCTION,
+    style.actorId === 'parentCoach' ? '' : EMPATHY_ACCOUNTABILITY_RUNTIME_INSTRUCTION,
     questionRule,
     style.systemPromptAddendum,
     'Forbidden user-facing phrases:',
@@ -194,7 +223,8 @@ function enforceForbiddenPhrases(text: string, forbiddenPhrases: readonly string
   oracleLeak: boolean;
 } {
   const lower = text.toLowerCase();
-  const hasForbidden = forbiddenPhrases.some((phrase) => lower.includes(phrase.toLowerCase()));
+  const hasForbidden = forbiddenPhrases.some((phrase) => lower.includes(phrase.toLowerCase()))
+    || /\b(?:raylene|rylane)\b/i.test(text);
   const oracleLeak = /\boracle\b/i.test(text);
   if (!hasForbidden && !oracleLeak) return { text, repaired: false, oracleLeak: false };
 

@@ -1,12 +1,12 @@
 /**
  * Protected route layout
  * All screens under (protected)/ require a valid Supabase session.
- * Unauthenticated users are redirected to /sign-in.
+ * Unauthenticated users are redirected to /(auth)/login.
  */
 import { useEffect, useState } from 'react';
 import { Slot, useRouter } from 'expo-router';
 import { View, ActivityIndicator } from 'react-native';
-import { requireAuth } from '@/src/middleware/auth';
+import { requireAuth } from '@/middleware/auth';
 
 export default function ProtectedLayout() {
   const router = useRouter();
@@ -15,7 +15,7 @@ export default function ProtectedLayout() {
   useEffect(() => {
     requireAuth().then(result => {
       if (!result.ok) {
-        router.replace('/sign-in');
+        router.replace('/(auth)/login');
       } else {
         setChecking(false);
       }

@@ -2,26 +2,32 @@ import { IMAGES } from '../../constants/theme';
 import { fetchSekretBrainReply, type SekretAvatarState } from './api';
 import {
   getSekretFallback,
-  isArrivalMessage,
-  keepSekretReply,
+  guardSekretReply,
 } from '../../services/sekretVoice';
+import {
+  getLocalSafetyFallback,
+  recoverSafetyResourcesFromUpstreamFallback,
+  shouldBypassReplyGuard,
+} from '../../services/sekretSafety';
 import { normalizeSekretPersonality } from '../../services/sekretPresence';
 import { buildReplyRequest } from '../services/ai/buildReplyRequest';
 import type { PagesTab } from '../../screens/PagesScreen';
 import type { ChatMessage } from '../../src/services/ai/chat';
 
-export type PagesAvatarKey = 'raylene' | 'rylane' | 'cloud' | 'night';
-const REPLY_TABS = new Set<PagesTab>(['raylene', 'rylane', 'cloud', 'night']);
+export type PagesAvatarKey = 'suhana' | 'sy' | 'cloud' | 'night';
+const REPLY_TABS = new Set<PagesTab>(['suhana', 'sy', 'cloud', 'night']);
 
 const avatarState: Record<PagesAvatarKey, SekretAvatarState> = {
-  raylene: 'neutral',
-  rylane: 'neutral',
+  suhana: 'neutral',
+  sy: 'neutral',
   cloud: 'neutral',
   night: 'neutral',
 };
 
+// IMAGES.rayleneXxx / IMAGES.rylaneXxx are the underlying asset-file constant
+// names (unrenamed on disk) for the characters now displayed as Suhana/Sy.
 const avatarAssets: Record<PagesAvatarKey, Record<SekretAvatarState, any>> = {
-  raylene: {
+  suhana: {
     neutral: IMAGES.rayleneNeutral,
     listening: IMAGES.rayleneThinking,
     thinking: IMAGES.rayleneThinking,
@@ -30,7 +36,7 @@ const avatarAssets: Record<PagesAvatarKey, Record<SekretAvatarState, any>> = {
     concerned: IMAGES.rayleeneSad,
     responding: IMAGES.rayleneConfident,
   },
-  rylane: {
+  sy: {
     neutral: IMAGES.rylaneNeutral,
     listening: IMAGES.rylaneThinking,
     thinking: IMAGES.rylaneThinking,
@@ -70,8 +76,8 @@ function installDynamicAvatar(
   });
 }
 
-installDynamicAvatar('rayleneNeutral', 'raylene');
-installDynamicAvatar('rylaneNeutral', 'rylane');
+installDynamicAvatar('rayleneNeutral', 'suhana');
+installDynamicAvatar('rylaneNeutral', 'sy');
 installDynamicAvatar('cloudAvatarNeutral', 'cloud');
 installDynamicAvatar('nightNeutral', 'night');
 
@@ -93,8 +99,8 @@ export function tabToAvatarKey(tab: PagesTab): PagesAvatarKey | null {
 }
 
 export const THINKING_LABELS: Record<string, string> = {
-  raylene: 'Raylene is thinking…',
-  rylane: 'Rylane is thinking…',
+  suhana: 'Suhana is thinking…',
+  sy: 'Sy is thinking…',
   cloud: 'Cloud is thinking…',
   night: 'Night is thinking…',
 };
@@ -105,9 +111,9 @@ export type PagesReplyResult = {
   avatarState: SekretAvatarState;
   /** Where the reply actually came from. */
   replySource: 'worker' | 'local-fallback';
-  /** True whenever the Worker was not used. */
+  /** True when a local or Worker fallback was used. */
   fallbackUsed: boolean;
-  /** Human-readable reason a fallback was used, or null when Worker succeeded. */
+  /** Human-readable reason a fallback was used, or null for a normal Worker reply. */
   fallbackReason: string | null;
 };
 
@@ -131,10 +137,9 @@ export async function fetchPagesReplyDetails(input: {
   }
 
   const history = input.history ?? [];
-  const historyLength = history.length;
   const personality = normalizeSekretPersonality(avatarKey);
-  const fallback = getSekretFallback(personality, input.text);
-  const isArrival = isArrivalMessage(input.text, historyLength);
+  const localSafetyFallback = getLocalSafetyFallback(input.text);
+  const fallback = localSafetyFallback ?? getSekretFallback(personality, input.text);
 
   // isArrival is forwarded to the Worker inside phaseInstruction so the Worker
   // can apply opening-tone rules. We do NOT short-circuit here anymore —
@@ -148,14 +153,7 @@ export async function fetchPagesReplyDetails(input: {
   }));
 
   if (__DEV__) {
-    console.log('[fetchPagesReplyDetails] → Worker', {
-      companion: avatarKey,
-      surface: 'journal',
-      isArrival,
-      historyLength,
-      hasMood: Boolean(input.mood),
-      userTextLength: input.text.length,
-    });
+    console.log('PAGES_REPLY_REQUEST');
   }
 
   try {
@@ -171,12 +169,7 @@ export async function fetchPagesReplyDetails(input: {
     const response = await fetchSekretBrainReply(request);
 
     if (__DEV__) {
-      console.log('[fetchPagesReplyDetails] ← Worker', {
-        companion: avatarKey,
-        replySource: response.replySource ?? 'worker',
-        tone: response.tone,
-        replyLength: (response.reply ?? '').length,
-      });
+      console.log('PAGES_REPLY_RESPONSE');
     }
 
     const nextState = inferAvatarState({
@@ -187,28 +180,55 @@ export async function fetchPagesReplyDetails(input: {
 
     setAvatarState(avatarKey, nextState);
 
-    const guardedReply = keepSekretReply(response.reply, fallback);
-    const guardBlocked = guardedReply !== (response.reply ?? '').trim();
+    // fetchSekretBrainReply can return its own local fallback when the Worker is
+    // unavailable. If the input is high-risk and that upstream fallback lacks
+    // explicit crisis resources, recover them here before the voice guard runs.
+    const safetyRecovery = recoverSafetyResourcesFromUpstreamFallback(
+      input.text,
+      response.reply,
+      response.replySource,
+    );
+    const replyForGuard = safetyRecovery.reply;
+    const guardBypass = shouldBypassReplyGuard(
+      replyForGuard,
+      response.safetyFlag || safetyRecovery.substituted,
+    );
+    const { reply: guardedReply, blocked: guardBlocked } = guardBypass.bypass
+      ? { reply: replyForGuard, blocked: false }
+      : guardSekretReply(replyForGuard, fallback);
+    const safetyBackstopTriggered = guardBypass.reason === 'crisis-resource-backstop';
 
     if (__DEV__ && guardBlocked) {
-      console.warn('[fetchPagesReplyDetails] keepSekretReply blocked Worker reply.', {
-        companion: avatarKey,
-        blocked: (response.reply ?? '').slice(0, 80),
-        substituted: guardedReply.slice(0, 80),
-      });
+      console.warn('PAGES_REPLY_GUARD_SUBSTITUTED');
     }
 
+    if (__DEV__ && safetyRecovery.substituted) {
+      console.warn('PAGES_REPLY_SAFETY_FALLBACK');
+    } else if (__DEV__ && safetyBackstopTriggered) {
+      console.warn('PAGES_REPLY_SAFETY_BACKSTOP');
+    }
+
+    const localFallbackUsed = guardBlocked || safetyRecovery.substituted || response.localFallbackUsed === true;
+    const fallbackUsed = localFallbackUsed || response.replySource === 'fallback';
     return {
       reply: guardedReply,
       tone: response.tone,
       avatarState: nextState,
-      replySource: 'worker',
-      fallbackUsed: false,
-      fallbackReason: null,
+      replySource: localFallbackUsed ? 'local-fallback' : 'worker',
+      fallbackUsed,
+      fallbackReason: safetyRecovery.substituted
+        ? 'Upstream fallback lacked crisis resources; local safety fallback used'
+        : guardBlocked
+          ? 'Reply guard replaced Worker reply with character fallback'
+          : response.localFallbackUsed
+            ? 'Worker reply unavailable; local fallback used'
+            : response.replySource === 'fallback'
+              ? 'Worker returned a fallback reply'
+              : null,
     };
   } catch (err) {
     const reason = err instanceof Error ? err.message : String(err);
-    console.error('[fetchPagesReplyDetails] Worker fetch failed:', reason);
+    console.error('PAGES_REPLY_FETCH_FAILED');
     const nextState: SekretAvatarState = avatarKey === 'cloud' || avatarKey === 'night'
       ? 'comforting'
       : 'responding';

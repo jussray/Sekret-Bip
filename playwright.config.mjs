@@ -1,17 +1,9 @@
-import fs from 'node:fs';
 import { defineConfig, devices } from '@playwright/test';
+import { resolvePlaywrightExecutablePath } from './scripts/playwright-executable.mjs';
 
 const PORT = 4173;
 const BASE_URL = `http://127.0.0.1:${PORT}`;
-const installedChromium = [
-  '/opt/pw-browsers/chromium',
-  '/usr/bin/google-chrome',
-  '/usr/bin/google-chrome-stable',
-  '/usr/bin/chromium',
-].find(candidate => fs.existsSync(candidate));
-const executablePath =
-  process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE ||
-  installedChromium;
+const executablePath = resolvePlaywrightExecutablePath();
 
 export default defineConfig({
   testDir: './e2e',

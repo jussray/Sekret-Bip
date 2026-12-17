@@ -7,6 +7,7 @@ export const RELATIONSHIP_FEATURE_FLAGS: Readonly<RelationshipFeatureFlagMap> = 
   // Public behavior remains fail-closed. Founder Preview may open only the
   // implemented features below inside Expo Go/development.
   bridgeLearning: 'internal',
+
   // Controlled-alpha surfaces are available only to founder, internal, and beta
   // audiences. Public production builds remain closed until a separate founder
   // decision promotes them after authorization, deletion, and journey evidence.

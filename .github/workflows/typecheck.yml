@@ -3,6 +3,9 @@ name: Type Check
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
@@ -10,10 +13,29 @@ jobs:
   typecheck:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '24'
           cache: npm
-      - run: npm ci
+      - name: Install dependencies
+        id: install
+        shell: bash
+        run: |
+          status=0
+          npm ci >/dev/null 2>&1 || status=$?
+          printf 'npm_ci_exit=%s\n' "$status" > npm-ci-status.txt
+          if [ "$status" -ne 0 ]; then
+            echo "::error::npm ci failed (exit $status); no raw install log was published."
+          fi
+          exit "$status"
+      - name: Upload bounded npm install status
+        if: always() && steps.install.outcome != 'skipped'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: npm-ci-status-current
+          path: npm-ci-status.txt
+          if-no-files-found: error
       - run: npm run type-check

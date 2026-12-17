@@ -1,75 +1,58 @@
-# Repo Knowledge Refresh — 2026-07-20
+# Repo Knowledge Refresh — baseline 2026-07-20, refreshed 2026-08-09
 
-This is the current agent-orientation checkpoint for Se'kret Bip after the late-July repo surge. Use it to prevent stale agents from operating from the old pre-router or pre-Control-Room map.
-
-## Why this exists
-
-A 17-day-old mental model is no longer safe in this repository. The July 3, 2026 shipping-fix audit commit `990b3cab6986ecdefe65966aa226bdecaf5649e2` is now hundreds of commits behind `main`. A focused compare from that commit to `main` showed `main` **878 commits ahead** with new agent skills, Control Room manifests, Expo Router auth/onboarding surfaces, Cloudflare and GitHub workflow changes, Product Design assets/tokens, companion canon docs, and runtime evidence scaffolding.
-
-Do not treat older summaries that say the app is a one-file prototype, has no `app/` directory, has no Supabase auth, or has no route groups as current truth. Those were once useful drift reports; they are now stale unless tied to the exact commit they inspected.
+This is the current agent-orientation checkpoint for Se'kret Bip. It preserves the July 20 filename for continuity but supersedes the earlier July 23, July 30, and July 31 status narratives where this refresh records newer authority.
 
 ## Current repository authority
 
-- Canonical active repo: `jussray/Sekret-Bip`.
 - Default branch: `main`.
-- Current product architecture: React Native + Expo Router + TypeScript frontend, Supabase Auth/Postgres/RLS/Storage/Edge Functions, Cloudflare Worker API, and Cloudflare Pages web deployment.
-- Current app shape includes `app/(auth)`, `app/(onboarding)`, `app/(teen)`, `app/(parent)`, `app/(dev)`, Worker code, Supabase migrations/functions, `e2e/` Playwright tests, `.agents/skills/*`, Control Room docs/manifests, and Product Design/design-token artifacts.
-- Cloudflare Worker authority currently names the backend Worker as `sekret-backend`; Cloudflare Pages project authority is `sekret-bip`.
+- Reviewed application baseline: `824b4dcffb9e0ffc7468a002f0390cbba98d79ae`. Later documentation-only merges may advance `main` without changing application evidence.
+- Current launch gate: `docs/LAUNCH_GATE_STATUS_2026-07-31.md`.
+- P0 live-release blocker: [#696](https://github.com/jussray/Sekret-Bip/issues/696).
+- Cloudflare branch-control gate: [#646](https://github.com/jussray/Sekret-Bip/issues/646) is closed/completed as of 2026-08-03; provider-side branch-control proof was accepted and PR #712 added repository defense in depth. It is no longer an open implementation-branch blocker.
+- Canonical frontend: Cloudflare Pages project `sekret-bip`.
+- Canonical backend: Worker `sekret-backend`, entry point `worker/voice-entry.ts`.
+- Canonical public release marker: `https://sekretbip.net/.well-known/sekret-release.json`.
 
-## Current checkpoint observed in this refresh
+## What is merged
 
-- `main` contains `4daaa99449ef8570869c2c79b8a41c5cdfa5a676`, `fix forgot password JSX string`, repairing the malformed JSX newline in `app/(auth)/forgot-password.tsx`.
-- Draft PR #567, branch `agent/fix-cloudflare-worker-name`, now points at `f8cb7cb9ccf0de5207a5a921179e71ee972f9d33` after receiving the same JSX export fix on top of the Worker-name change.
-- PR #567 currently changes exactly `wrangler.toml` and `app/(auth)/forgot-password.tsx`.
-- GitHub showed `Cookie Contract Mirror` completed successfully on PR #567 head `f8cb7cb9ccf0de5207a5a921179e71ee972f9d33`.
-- No local build, Playwright, or Expo export was run from ChatGPT's runtime during this refresh because that runtime could not resolve `github.com`. Treat this as connector-verified repo state, not local build proof.
-- Cloudflare Pages/Expo export success is still a separate witness. Do not infer Cloudflare success from the GitHub cookie-contract check.
+- PR #595: canonical onboarding-state repair.
+- PR #596: Crew invite behavior contract.
+- PR #688: restored-session account switching fails closed.
+- PR #691: current main-contract authority repair.
+- PR #695: Cloudflare operator-document reconciliation, exact-head contract, unit suite, and type-check.
+- PR #698: password-recovery route continuity, with PR #690 closed as preserved history.
+- PR #700: reconstructed Calm mood/plan controls repair; PR #692, its stale mixed-stack predecessor, is closed and preserved only as historical source.
+- PR #701: canonical Suhana/Sy companion naming in Teen and Parent Settings.
+- PR #703, #704, #706: repository failure-truth auditor, branch-hygiene inventory gate, and post-merge Repository Truth/Calm/Product Design verification, including a parser-typo repair.
+- PR #712: repository-side branch-control defense in depth after the founder/provider-side #646 proof was accepted.
 
-## Active launch/product-design bottleneck
+A merge proves repository history only. It does not automatically prove the live Pages deployment, Supabase state, production auth, browser flow, or device behavior.
 
-Founder Access Recovery Gate remains the primary user-facing blocker until Ray can personally get inside Se'kret Bip on device.
+## Live production finding
 
-The proof path is:
+The local web build emits both `dist/.well-known/sekret-release.json` and `dist/release.json`. A fresh read-only production check saw application fallbacks instead of JSON at both public paths. Therefore:
 
-1. signup renders and submits with the intended Supabase client/env;
-2. login renders and authenticates a permanent account;
-3. session persists across reload/app restart;
-4. email confirmation and deep-link redirects do not trap the account;
-5. consent saves before durable age/role/onboarding milestones;
-6. age, role, name, and onboarding routes do not dead-end;
-7. logout clears private transient onboarding/account cache;
-8. Ray verifies the path on device.
+- do not call the live web frontend an exact release of current `main`;
+- do not infer a Pages deploy from a green repository workflow;
+- do not use the legacy `/release.json` URL as current release authority;
+- route Cloudflare dashboard configuration and artifact verification through #696.
 
-No launch-proof language is allowed until that real device/user journey is observed.
+## Open merge candidates
 
-## Product Design instruction
+This refresh does not use older statements such as “there are no open pull requests” as current truth. Re-check live GitHub state before any merge decision. Merged work still needs separate real-account, browser, and physical-device proof before it counts as launch evidence.
 
-For Product Design work, prioritize the founder/account access recovery journey before broad visual exploration:
+## Evidence discipline
 
-- login;
-- signup;
-- forgot password;
-- reset password;
-- email confirmation/deep link;
-- onboarding welcome/age/consent/role/name path;
-- post-auth bootstrap route;
-- logout/session cleanup.
+Keep code, exact-head CI, merge-SHA CI, Cloudflare deployment, live Supabase, production browser, physical-device, and real-account witnesses separate. A green signal in one layer does not prove another.
 
-Use screenshots, rendered prototypes, Playwright/web evidence, and device evidence as distinct proof layers. Figma, Canva, and static design artifacts may guide visual decisions, but they do not prove Supabase auth, route persistence, consent writes, session storage, Cloudflare deployment, or real device behavior.
+## Current primary launch order
 
-## Agent operating rules from this refresh
+1. Restore the public release marker and exact production witness for the intended `main` SHA through #696.
+2. Preserve #646's completed provider-side branch-control evidence and PR #712 repository defense; re-check current Cloudflare/release truth when deployment evidence is material without reopening #646 by assumption.
+3. Complete separate real-account, browser, and device proof for the merged auth and Calm surfaces.
+4. Continue independent authorization, deletion, relationship/Bridge, device, accessibility, legal, safeguarding, moderation, support, backup, restore, incident, and rollback gates.
+5. Keep L4 and L5 out of launch scope unless the founder explicitly changes it.
 
-1. Start every nontrivial session with `AGENTS.md`, `SPRINT.md`, `.agents/skills/bip-current-state/SKILL.md`, and the most relevant issue/PR authority.
-2. For release, CI, Cloudflare, or cross-repo truth, check Founder Control Room authority before claiming completion.
-3. Keep repository state, GitHub Actions state, Cloudflare build/deploy state, Supabase state, Playwright state, device state, and Product Design state separate. Do not blend witnesses.
-4. If GitHub Actions has no jobs, no steps, or no logs, classify that as infrastructure evidence, not a code regression.
-5. If Cloudflare fails after the JSX repair, classify the next concrete failure from the new log instead of reusing the previous syntax-error diagnosis.
-6. Do not delete preserved Ray/Juss work to make the repo look cleaner. Mark stale paths, preserve future lanes behind docs/flags/routes, and only remove unsafe or truly obsolete material.
-7. Do not perform production deploys, Supabase DDL/DML, credential changes, paid-capacity changes, external publication, deletion, or DNS/Worker authority changes without explicit founder approval.
+## Historical note
 
-## Immediate next proof loop
-
-- Watch the Cloudflare build for PR #567 head `f8cb7cb9ccf0de5207a5a921179e71ee972f9d33`.
-- If it fails, repair the new concrete failure only.
-- If it passes, run the founder access recovery Product Design QA and auth/onboarding proof path.
-- Update the relevant PR/issue docs with exact-head evidence, but keep launch-proof claims blocked until Ray verifies the app on device.
+Earlier July 23 prose in previous revisions described PR #595 and PR #596 as drafts. They are merged historical milestones, not current repair candidates. Earlier July 30 prose described PR #692 as a draft needing a rebase; it is closed, and its Calm-controls repair is merged repository history through PR #700. Earlier July 31 prose classified #646 as open; live issue authority now records it closed/completed as of 2026-08-03.
