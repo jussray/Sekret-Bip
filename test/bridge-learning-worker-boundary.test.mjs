@@ -11,3 +11,43 @@ test('tutor output is schema validated and extra model fields are not reflected'
 
 test('tutor rechecks authorization after generation before returning content',()=>{const generation=worker.indexOf('await fetch(\'https://api.openai.com');const recheck=worker.indexOf('await store.fetchAuthorizedSession',generation);assert.ok(generation>=0&&recheck>generation&&recheck<worker.indexOf('reply:parsed.reply.trim()'));});
 test('null and array request bodies are rejected',()=>assert.match(worker,/!body\|\|typeof body!==\x27object\x27\|\|Array\.isArray\(body\)/));
+
+test('tutor returns controlled provider errors and still denies revoked access', async (t) => {
+  const { stripTypeScriptTypes } = await import('node:module');
+  const fixtureSource = worker.replace(/^import .*;\r?\n/gm, '');
+  const instantiate = new Function('fetch', 'getModels', 'createBridgeLearningStore',
+    stripTypeScriptTypes(fixtureSource).replace('export async function', 'async function') +
+    '\nreturn handleBridgeLearningTeach;');
+  const session = { parent_link_id: 'test-link', subject: 'Math', topic: 'Fractions' };
+  const valid = () => Response.json({
+    choices: [{ message: { content: JSON.stringify({
+      reply: 'Try one half.', strategyKey: 'example', needsOutsideHelp: false,
+    }) } }],
+  });
+  const cases = [
+    ['network rejection', async () => { throw new Error('network down'); }, false, 502, 'tutor unavailable'],
+    ['malformed provider envelope', async () => new Response('not JSON'), false, 502, 'invalid tutor response'],
+    ['valid response', async () => valid(), false, 200, null],
+    ['consent revoked during generation', async () => valid(), true, 403, 'learning session no longer available'],
+  ];
+  for (const [name, provider, revoked, status, error] of cases) {
+    await t.test(name, async () => {
+      let reads = 0;
+      const handler = instantiate(provider, () => ({ chat: 'fixture-model' }), () => ({
+        fetchAuthorizedSession: async () => (++reads === 2 && revoked ? null : session),
+      }));
+      const response = await handler(new Request('https://fixture.invalid/teach', {
+        method: 'POST',
+        body: JSON.stringify({ sessionId: 'fixture', message: 'How do halves work?' }),
+      }), { BRIDGE_LEARNING_ROLLOUT: 'enabled', OPENAI_API_KEY: 'fixture-only' },
+      { kind: 'user', userId: 'fixture-user' }, {});
+      assert.equal(response.status, status);
+      const result = await response.json();
+      if (error) {
+        assert.deepEqual(result, { error });
+      } else {
+        assert.equal(result.reply, 'Try one half.');
+      }
+    });
+  }
+});
