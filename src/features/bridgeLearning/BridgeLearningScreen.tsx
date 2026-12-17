@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { BridgeLearningSession } from './types';
-import { listBridgeLearningSessions, revokeBridgeLearningSession } from '@/services/bridgeLearningService';
+import { acceptBridgeLearningSession, listBridgeLearningSessions, revokeBridgeLearningSession } from '@/services/bridgeLearningService';
 
 export function BridgeLearningScreen({ side }: { side: 'teen' | 'parent' }) {
   const [sessions,setSessions]=useState<BridgeLearningSession[]>([]);
@@ -15,6 +15,13 @@ export function BridgeLearningScreen({ side }: { side: 'teen' | 'parent' }) {
     setLoading(false);
   },[]);
   useEffect(()=>{void load()},[load]);
+  const accept=async(session:BridgeLearningSession)=>{
+    const isRecipient=(session.initiatedBy==='teen'&&side==='parent')||(session.initiatedBy==='parent'&&side==='teen');
+    if(session.state!=='invited'||!isRecipient) return;
+    const result=await acceptBridgeLearningSession(session.id,'internal');
+    setMessage(result.ok&&result.value.accepted ? 'Shared learning session accepted.' : result.ok ? 'This invitation is no longer available.' : result.message);
+    if(result.ok&&result.value.accepted) await load();
+  };
   const revoke=async(id:string)=>{
     if(side!=='teen') return;
     const result=await revokeBridgeLearningSession(id,'internal');
@@ -32,6 +39,8 @@ export function BridgeLearningScreen({ side }: { side: 'teen' | 'parent' }) {
       <Text style={styles.subject}>{session.subject}</Text>
       <Text style={styles.topic}>{session.topic}</Text>
       <Text style={styles.meta}>{session.state.replaceAll('_',' ')} · started by {session.initiatedBy}</Text>
+      {session.state==='invited' && ((session.initiatedBy==='teen'&&side==='parent')||(session.initiatedBy==='parent'&&side==='teen')) ?
+        <Pressable accessibilityRole="button" onPress={()=>void accept(session)} style={styles.accept}><Text style={styles.acceptText}>Accept shared session</Text></Pressable> : null}
       {side==='teen' && !['revoked','expired','completed'].includes(session.state) ?
         <Pressable accessibilityRole="button" onPress={()=>void revoke(session.id)} style={styles.stop}><Text style={styles.stopText}>End shared session</Text></Pressable> : null}
     </View>)}
@@ -47,6 +56,8 @@ const styles=StyleSheet.create({
  card:{backgroundColor:'#17112d',borderRadius:20,padding:18,gap:7,borderWidth:1,borderColor:'#312e55'},
  subject:{color:'#fff',fontSize:18,fontWeight:'800'},topic:{color:'#ddd6fe',fontSize:15},
  meta:{color:'#94a3b8',fontSize:12,textTransform:'capitalize'},
+ accept:{marginTop:8,alignSelf:'flex-start',borderRadius:14,backgroundColor:'#ddd6fe',paddingHorizontal:14,paddingVertical:10},
+ acceptText:{color:'#17112d',fontWeight:'900'},
  stop:{marginTop:8,alignSelf:'flex-start',borderRadius:14,borderWidth:1,borderColor:'#fca5a5',paddingHorizontal:14,paddingVertical:10},
  stopText:{color:'#fecaca',fontWeight:'800'}
 });
