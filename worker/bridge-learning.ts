@@ -1,0 +1,25 @@
+import type { Principal } from './auth';
+import { getModels } from './config/models';
+import { createBridgeLearningStore, type BridgeLearningStoreEnv } from './bridge-learning-store';
+
+interface Env extends BridgeLearningStoreEnv { OPENAI_API_KEY?:string; OPENAI_CHAT_MODEL?:string; BRIDGE_LEARNING_ROLLOUT?:string; }
+const SYSTEM=`You are Se'kret Bip's Learning Bridge tutor. Teach the current shared topic without judging intelligence, age, grade, or ability. Use a short explanation, then one concrete example, then ask the learner to try. Never request or infer private journal, mood, companion-chat, medical, school-account, or unrelated Study Buddy history. Do not diagnose. If the question requires professional or unavailable source material, say that outside help is needed. Return JSON only with reply, strategyKey, needsOutsideHelp.`;
+function json(data:unknown,status:number,cors:Record<string,string>){return new Response(JSON.stringify(data),{status,headers:{...cors,'Content-Type':'application/json'}})}
+function rollout(raw:string|undefined,userId:string){const v=raw?.trim();if(!v||v==='disabled')return false;if(v==='enabled')return true;return v.split(',').map(x=>x.trim()).includes(userId)}
+export async function handleBridgeLearningTeach(request:Request,env:Env,principal:Principal,cors:Record<string,string>):Promise<Response>{
+ if(principal.kind!=='user')return json({error:'user_jwt_required'},403,cors);
+ if(!rollout(env.BRIDGE_LEARNING_ROLLOUT,principal.userId))return json({error:'bridge_learning_disabled'},403,cors);
+ let body:{sessionId?:unknown;message?:unknown;strategyKey?:unknown};
+ try{body=await request.json() as typeof body}catch{return json({error:'Invalid JSON'},400,cors)}
+ const sessionId=typeof body.sessionId==='string'?body.sessionId.trim():''; const message=typeof body.message==='string'?body.message.trim():'';
+ if(!sessionId||!message)return json({error:'sessionId and message are required'},400,cors);
+ if(message.length>2000)return json({error:'message too long'},400,cors);
+ const session=await createBridgeLearningStore(env).fetchAuthorizedSession(sessionId,principal.userId);
+ if(!session)return json({error:'learning session not found'},404,cors);
+ if(!env.OPENAI_API_KEY)return json({reply:'The tutor is unavailable right now. Keep the shared session open and try again later.',strategyKey:'service-unavailable',needsOutsideHelp:false,replySource:'fallback'},503,cors);
+ const model=getModels({OPENAI_API_KEY:env.OPENAI_API_KEY,OPENAI_CHAT_MODEL:env.OPENAI_CHAT_MODEL}).chat;
+ const response=await fetch('https://api.openai.com/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${env.OPENAI_API_KEY}`},body:JSON.stringify({model,temperature:.3,max_tokens:450,response_format:{type:'json_object'},messages:[{role:'system',content:SYSTEM},{role:'user',content:JSON.stringify({subject:session.subject,topic:session.topic,currentTurn:message,previousStrategyKey:typeof body.strategyKey==='string'?body.strategyKey:null})}]})});
+ if(!response.ok)return json({error:'tutor unavailable'},502,cors);
+ const data=await response.json() as {choices?:Array<{message?:{content?:string}}>} ;
+ try{const parsed=JSON.parse(data.choices?.[0]?.message?.content||'{}');if(typeof parsed.reply!=='string'||typeof parsed.strategyKey!=='string')throw new Error();return json({...parsed,replySource:'openai',model},200,cors)}catch{return json({error:'invalid tutor response'},502,cors)}
+}
