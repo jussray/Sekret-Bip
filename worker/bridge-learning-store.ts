@@ -10,12 +10,13 @@ export function createBridgeLearningStore(env:BridgeLearningStoreEnv,fetchImpl:B
   const sessionResponse=await fetchImpl(`${url}/rest/v1/bridge_learning_sessions?id=eq.${encodeURIComponent(sessionId)}&or=(teen_user_id.eq.${encodeURIComponent(userId)},parent_user_id.eq.${encodeURIComponent(userId)})&select=id,parent_link_id,teen_user_id,parent_user_id,subject,topic,state,revoked_at,expires_at`,{headers:headers(key)});
   if(!sessionResponse.ok)throw new Error('learning_session_lookup_failed');
   const sessions=await sessionResponse.json() as BridgeLearningSessionRow[]; const row=sessions[0]??null;
-  if(!row||row.revoked_at||!['working_together','teen_stumped','parent_stumped','both_stumped','sekret_teaching','trying_again','teach_back'].includes(row.state))return null;
-  if(row.expires_at&&new Date(row.expires_at).getTime()<=Date.now())return null;
+  if(!row||row.id!==sessionId||(row.teen_user_id!==userId&&row.parent_user_id!==userId)||row.revoked_at||!['working_together','teen_stumped','parent_stumped','both_stumped','sekret_teaching','trying_again','teach_back'].includes(row.state))return null;
+  if(row.expires_at){const expiry=Date.parse(row.expires_at);if(!Number.isFinite(expiry)||expiry<=Date.now())return null;}
   const linkResponse=await fetchImpl(`${url}/rest/v1/parent_links?id=eq.${encodeURIComponent(row.parent_link_id)}&teen_user_id=eq.${encodeURIComponent(row.teen_user_id)}&parent_user_id=eq.${encodeURIComponent(row.parent_user_id)}&status=eq.active&is_active=eq.true&select=id,teen_user_id,parent_user_id,status,is_active`,{headers:headers(key)});
   if(!linkResponse.ok)throw new Error('parent_link_lookup_failed');
   const links=await linkResponse.json() as ParentLinkRow[];
-  if(!links[0])return null;
+  const link=links[0];
+  if(!link||link.id!==row.parent_link_id||link.teen_user_id!==row.teen_user_id||link.parent_user_id!==row.parent_user_id||link.status!=='active'||link.is_active!==true)return null;
   return row;
  }
  return Object.freeze({fetchAuthorizedSession});
