@@ -982,3 +982,15 @@ test('manifest workflowStartupName exclusion clears only the startup record', ()
   assert.deepEqual(selected.map((entry) => entry.name), ['merge-membrane']);
   assert.equal(selected[0].state, 'failed');
 });
+
+test('Marketplace SSO identifies a claimed target without granting provider authority', () => {
+  const url = (ref) => 'https://vercel.com/api/marketplace/sso?product_id=supabase&resource_id=' + ref;
+  const run = (details_url) => check({app:{slug:'supabase'}, conclusion:'skipped', details_url});
+  const canonical = classifyProviderAuthority(run(url(BIP_SUPABASE)));
+  assert.equal(canonical.providerTarget, BIP_SUPABASE);
+  assert.equal(canonical.providerAuthority, 'unknown-target');
+  assert.equal(canonical.authorityDisposition, 'blocked');
+  assert.equal(classifyProviderAuthority(run(url(FOREIGN_SUPABASE))).providerAuthority, 'foreign-target');
+  assert.equal(classifyProviderAuthority(run(url(BIP_SUPABASE)+'&resource_id='+FOREIGN_SUPABASE)).providerTarget, null);
+  assert.equal(classifyProviderAuthority(run(url(BIP_SUPABASE).replace('vercel.com','vercel.com.example.org'))).providerTarget, null);
+});
