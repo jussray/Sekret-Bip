@@ -11,3 +11,17 @@ test('tutor output is schema validated and extra model fields are not reflected'
 
 test('tutor rechecks authorization after generation before returning content',()=>{const generation=worker.indexOf('await fetch(\'https://api.openai.com');const recheck=worker.indexOf('await store.fetchAuthorizedSession',generation);assert.ok(generation>=0&&recheck>generation&&recheck<worker.indexOf('reply:parsed.reply.trim()'));});
 test('null and array request bodies are rejected',()=>assert.match(worker,/!body\|\|typeof body!==\x27object\x27\|\|Array\.isArray\(body\)/));
+
+test('moderation denies unavailable or flagged results',()=>{
+ assert.match(worker,/if\(!response\.ok\)return false/);
+ assert.match(worker,/flagged===false/);
+ assert.match(worker,/catch \{return false;\}/);
+});
+test('input and output screening precede delivery and final consent check',()=>{
+ const input=worker.indexOf('await passesSafetyScreen(env.OPENAI_API_KEY,JSON.stringify');
+ const generation=worker.indexOf("await fetch('https://api.openai.com/v1/chat/completions'");
+ const output=worker.indexOf('await passesSafetyScreen(env.OPENAI_API_KEY,parsed.reply)');
+ const consent=worker.indexOf('const finalSession=await store.fetchAuthorizedSession');
+ const delivery=worker.indexOf('reply:parsed.reply.trim()');
+ assert.ok(input>=0&&input<generation&&generation<output&&output<consent&&consent<delivery);
+});
