@@ -30,5 +30,6 @@ test('sendCompanionMessage applies the voice guard without replacing safety repl
   assert.match(source, /guardBypass\.bypass\s*\?\s*\{ reply: safetyRecovery\.reply, blocked: false \}/);
   assert.match(source, /result\.safetyFlag \|\| safetyRecovery\.substituted/);
   assert.match(source, /getLocalSafetyFallback\(input\.text\) \?\? getSekretFallback\(companionId, input\.text\)/);
-  assert.match(source, /replySource:\s*guardBlocked \? 'fallback'/);
+  assert.match(source, /replySource:\s*guardBlocked \|\| safetyRecovery\.substituted \? 'fallback'/);
+  assert.match(source, /safetyFlag:\s*result\.safetyFlag \|\| safetyRecovery\.substituted/);
 });
