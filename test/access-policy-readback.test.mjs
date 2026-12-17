@@ -1,0 +1,144 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {assess, observe, summarize} from '../scripts/access-policy-readback.mjs';
+const stamp=data=>{const receipt={...data,observedAt:'2026-12-04T21:00:00.000Z'};return {...receipt,digest:'sha256:'+createHash('sha256').update(JSON.stringify(receipt)).digest('hex')};};
+const policy=(id,decision,include,app_count=1)=>({id,decision,include,app_count});
+const everyone={everyone:{}};
+const app=(id,policies)=>({id,policies});
+const snapshot=(apps=[],reusable=[])=>({apps,reusable});
+test('public bypass remains open even with an Allow policy',()=>{
+ const r=assess(snapshot([app('a',[policy('p','allow',[{email_domain:{domain:'example.org'}}]),policy('b','bypass',[everyone])])]));
+ assert.equal(r.status,'review_required');assert.equal(r.findings[0].kind,'unrestricted_bypass');assert.equal(r.canClose,false);
+});
+test('Everyone allow is flagged',()=>assert.equal(assess(snapshot([app('a',[policy('p','allow',[everyone])])])).findings[0].kind,'unrestricted_allow'));
+test('malformed email selectors are flagged without exposing addresses',()=>{const r=assess(snapshot([],[policy('p','allow',[{email:{email:'a@example.org b@example.org'}}])]));assert.deepEqual(r.findings,[{appId:null,policyId:'p',kind:'malformed_email'}]);});
+test('unused broad domain is review only',()=>assert.equal(assess(snapshot([],[policy('p','allow',[{email_domain:{domain:'gmail.com'}}],0)])).findings[0].kind,'unused_consumer_domain'));
+test('clean inventory is not closure authorization',()=>{const r=assess(snapshot([app('a',[policy('p','allow',[{email:{email:'a@example.org'}}])])]));assert.equal(r.status,'no_listed_conditions');assert.equal(r.canClose,false);});
+test('missing policy data fails closed',()=>assert.throws(()=>assess(snapshot([{id:'a'}]))));
+const appList = 'apps';
+const reusableList = 'policies';
+const appPolicies = id => `apps/${id}/policies`;
+const respond = (page, result, totalPages = 1, totalCount = result.length) => ({
+ ok: true,
+ json: async () => ({
+  success: true, result,
+  result_info: {page, count: result.length, total_pages: totalPages, total_count: totalCount},
+ }),
+});
+function providerFixture(pages) {
+ const seen = [];
+ const fetcher = async (url, {method}) => {
+  assert.equal(method, 'GET');
+  const parsed = new URL(url);
+  assert.equal(parsed.origin, 'https://api.cloudflare.com');
+  const path = parsed.pathname.split('/access/')[1];
+  const key = `${path}:${parsed.searchParams.get('page')}`;
+  assert.ok(pages.has(key), `Unexpected readback: ${key}`);
+  assert.ok(!seen.includes(key), `Duplicate readback: ${key}`);
+  seen.push(key);
+  return pages.get(key);
+ };
+ return {seen, fetcher};
+}
+const readbackOptions = {account: 'a'.repeat(32), token: 'test-token'};
+test('follows all app and policy pages using only GET', async () => {
+ const pages = new Map([
+  [`${appList}:1`, respond(1, [{id: 'a'}], 2, 2)],
+  [`${appList}:2`, respond(2, [{id: 'b'}], 2, 2)],
+  [`${reusableList}:1`, respond(1, [])],
+  [`${appPolicies('a')}:1`, respond(1, [])],
+  [`${appPolicies('b')}:1`, respond(1, [policy('p1','allow',[{email_domain:{domain:'example.org'}}])], 2, 2)],
+  [`${appPolicies('b')}:2`, respond(2, [policy('p2','bypass',[everyone])], 2, 2)],
+ ]);
+ const {seen, fetcher} = providerFixture(pages);
+ const result = await observe({...readbackOptions, fetcher});
+ assert.deepEqual(seen.slice().sort(), Array.from(pages.keys()).sort());
+ assert.equal(result.appCount, 2);
+ assert.equal(result.status, 'review_required');
+ assert.deepEqual(result.findings, [{appId: 'b', policyId: 'p2', kind: 'unrestricted_bypass'}]);
+ assert.equal(result.canClose, false);
+ assert.equal(result.canAuthorizeMutation, false);
+});
+
+test('rejects a policy inventory whose total count changes between pages', async () => {
+ const {fetcher} = providerFixture(new Map([
+  [`${appList}:1`, respond(1, [])],
+  [`${reusableList}:1`, respond(1, [policy('p1','deny',[everyone])], 2, 2)],
+  [`${reusableList}:2`, respond(2, [policy('p2','deny',[everyone])], 2, 3)],
+ ]));
+ await assert.rejects(observe({...readbackOptions, fetcher}), /READBACK_CHANGED/);
+});
+test('unavailable provider evidence does not pass',async()=>{await assert.rejects(observe({account:'a'.repeat(32),token:'test-token',fetcher:async()=>({ok:false,status:403})}),/HTTP_403/)});
+
+test('conditional Everyone, deny, and Service Auth stay distinct',()=>{
+ const r=assess(snapshot([app('a',[
+   {...policy('b','bypass',[everyone]),require:[{device_posture:{}}]},
+   policy('c','deny',[everyone]),policy('d','non_identity',[everyone]),
+ ])]));
+ assert.deepEqual(r.findings.map(f=>f.kind),['conditional_bypass_everyone_review','service_auth_everyone_review']);
+});
+test('malformed rules and repeated applications block rather than look green',()=>{
+ assert.throws(()=>assess(snapshot([app('a',[policy('b','bypass',[null])])])),/INVALID_POLICY_RULES/);
+ assert.throws(()=>assess(snapshot([app('a',[]),app('a',[])])),/INVALID_APPLICATION/);
+});
+test('published receipt is bound to exact repository source but contains no policy or app identifiers',async()=>{
+ const r=stamp(assess(snapshot([app('private-app-fixture',[policy('private-policy-fixture','bypass',[everyone])])])));
+ const p={repository:'jussray/Sekret-Bip',sha:'a'.repeat(40),runId:'2',attempt:'1'};
+ assert.equal(summarize(r,p).findingCounts.unrestricted_bypass,1);
+ assert.doesNotMatch(JSON.stringify(summarize(r,p)),/private-.+-fixture/);
+ assert.equal(summarize(r,p).canAuthorizeMutation,false);
+ assert.throws(()=>summarize(r,{...p,sha:'main'}),/SUBJECT_INVALID/);
+});
+
+
+test('receipt publishing persists sanitized evidence without printing provider data',async()=>{
+ const {mkdtempSync,readFileSync,rmSync}=await import('node:fs');
+ const {tmpdir}=await import('node:os');
+ const {join}=await import('node:path');
+ const {persistReceipt}=await import('../scripts/access-policy-readback.mjs');
+ const dir=mkdtempSync(join(tmpdir(),'bip-readback-'));
+ try{
+  const output=join(dir,'nested','receipt.json');
+  const receipt=stamp(assess(snapshot([app('private-app-fixture',[policy('private-policy-fixture','bypass',[everyone])])])));
+  persistReceipt(receipt,{repository:'jussray/Sekret-Bip',sha:'a'.repeat(40),runId:'2',attempt:'1'},output);
+  const raw=readFileSync(output,'utf8');
+  assert.doesNotMatch(raw,/private-.+-fixture/);
+  const result=JSON.parse(raw);
+  assert.equal(result.findingCounts.unrestricted_bypass,1);
+  assert.equal(result.canAuthorizeMutation,false);
+  assert.equal(result.sha,'a'.repeat(40));
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+const subject={repository:'jussray/Sekret-Bip',sha:'a'.repeat(40),runId:'2',attempt:'1'};
+const good=()=>stamp(assess({apps:[],reusable:[]}));
+test('rejects unstamped observation',()=>assert.throws(()=>summarize({findings:[]},subject),/RECEIPT_INVALID/));
+test('rejects changed observation',()=>assert.throws(()=>summarize({...good(),appCount:1},subject),/RECEIPT_INVALID/));
+test('rejects zero SHA',()=>assert.throws(()=>summarize(good(),{...subject,sha:'0'.repeat(40)}),/SUBJECT_INVALID/));
+test('rejects arbitrary finding kind even when digest matches',()=>assert.throws(()=>summarize(stamp({...assess({apps:[],reusable:[]}),status:'review_required',findings:[{appId:null,policyId:'p',kind:'private-unapproved-value'}]}),subject),/RECEIPT_INVALID/));
+test('rejects invalid observation time',()=>assert.throws(()=>summarize({...good(),observedAt:'not-a-date'},subject),/RECEIPT_INVALID/));
+test('rejects changed observation timestamp even when valid ISO',()=>assert.throws(()=>summarize({...good(),observedAt:'2026-12-04T22:00:00.000Z'},subject),/RECEIPT_INVALID/));
+test('valid provider observation remains non-authorizing',async()=>{const r=await observe({account:'a'.repeat(32),token:'test-token',fetcher:async()=>({ok:true,json:async()=>({success:true,result:[],result_info:{page:1,total_pages:0,total_count:0}})})});const result=summarize(r,subject);assert.equal(result.status,'no_listed_conditions');assert.equal(result.canClose,false);assert.equal(result.canAuthorizeMutation,false);assert.match(result.observationDigest,/^sha256:[a-f0-9]{64}$/);});
+
+test('relay error paths keep provider bodies private and fail closed', async () => {
+ const {readFileSync}=await import('node:fs');
+ const workflow=readFileSync(new URL('../.github/workflows/control-room-test-ledger.yml',import.meta.url),'utf8');
+ const relay=workflow.split('      - name: Relay sanitized proof through FCR to Chief\n')[1];
+ assert.ok(relay);
+ assert.match(relay,/GITHUB_OIDC_HTTP_\$\{oidcResponse\.status\}/);
+ assert.match(relay,/FCR_PROOF_RELAY_HTTP_\$\{relayResponse\.status\}/);
+ assert.match(relay,/GITHUB_OIDC_INVALID_JSON/);
+ assert.match(relay,/FCR_PROOF_RELAY_INVALID_JSON/);
+ assert.doesNotMatch(relay,/(?:oidcText|relayText)\.slice\(/);
+ assert.match(relay,/relay\.sourceRevision !== process\.env\.EXPECTED_HEAD_SHA/);
+ assert.match(relay,/github\.event_name == 'push' && github\.ref == 'refs\/heads\/main'/);
+ assert.doesNotMatch(relay,/continue-on-error:\s*true/);
+});
+
+test('receipt validation uses a constant-time digest comparison', async () => {
+ const {readFileSync}=await import('node:fs');
+ const source=readFileSync(new URL('../scripts/access-policy-readback.mjs',import.meta.url),'utf8');
+ assert.match(source,/timingSafeEqual/);
+ assert.doesNotMatch(source,/digest!=='sha256:'/);
+});
