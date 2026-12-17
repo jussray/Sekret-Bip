@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createBridgeLearningStore } from '../worker/bridge-learning-store.ts';
 const env={SUPABASE_URL:'https://fixture.supabase.co',SUPABASE_SERVICE_ROLE_KEY:'fixture-only'};
-const session={id:'s',parent_link_id:'l',teen_user_id:'t',parent_user_id:'p',subject:'Math',topic:'Fractions',state:'working_together',revoked_at:null,expires_at:'2099-01-01T00:00:00Z'};
+const session={id:'s',parent_link_id:'l',teen_user_id:'t',parent_user_id:'p',subject:'Math',topic:'Fractions',state:'working_together',initiated_by:'teen',accepted_by:'p',accepted_at:'2026-01-01T00:00:00Z',revoked_at:null,expires_at:'2099-01-01T00:00:00Z'};
 const link={id:'l',teen_user_id:'t',parent_user_id:'p',status:'active',is_active:true};
 function store(s,l){return createBridgeLearningStore(env,async input=>Response.json(String(input).includes('/parent_links?')?l:s));}
 test('accepted linked participant receives session',async()=>assert.deepEqual(await store([session],[link]).fetchAuthorizedSession('s','t'),session));
@@ -12,3 +12,6 @@ test('revoked relationship denied',async()=>assert.equal(await store([session],[
 test('missing relationship denied',async()=>assert.equal(await store([session],[]).fetchAuthorizedSession('s','p'),null));
 test('wrong relationship pair denied',async()=>assert.equal(await store([session],[{...link,parent_user_id:'other'}]).fetchAuthorizedSession('s','p'),null));
 test('invalid expiry denied',async()=>assert.equal(await store([{...session,expires_at:'invalid'}],[link]).fetchAuthorizedSession('s','t'),null));
+
+test('active state without explicit acceptance is denied',async()=>assert.equal(await store([{...session,accepted_at:null}],[link]).fetchAuthorizedSession('s','t'),null));
+test('initiator cannot accept own invitation',async()=>assert.equal(await store([{...session,accepted_by:'t'}],[link]).fetchAuthorizedSession('s','t'),null));
