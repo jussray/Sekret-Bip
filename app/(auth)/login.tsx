@@ -133,6 +133,13 @@ export default function LoginScreen() {
             return;
           }
 
+          if (parsed.kind === 'code') {
+            const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(parsed.code);
+            if (exchangeError) {
+              setError('We could not finish confirming your email. You can sign in manually or request a new confirmation link.');
+              return;
+            }
+          }
           if (parsed.kind === 'tokens') {
             const { error: sessionError } = await supabase.auth.setSession({
               access_token: parsed.accessToken,

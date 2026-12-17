@@ -13,9 +13,8 @@ test('API release probe uses the current typed health route, not obsolete /versi
   assert.doesNotThrow(() => verifyReleaseIdentity({...api,
     payload:{ok:true,releaseSha:expectedSha,version:{tag:expectedSha}}}));
 });
-test('rejects a healthy-looking body without both matching API identity witnesses', () => {
-  for (const payload of [{ok:true,message:expectedSha},{ok:true,releaseSha:expectedSha},
-    {ok:true,releaseSha:expectedSha,version:{tag:'b'.repeat(40)}},
+test('rejects a healthy-looking body without the matching baked API release identity', () => {
+  for (const payload of [{ok:true,message:expectedSha},{ok:true,releaseSha:'b'.repeat(40),version:{tag:expectedSha}},
     {ok:false,releaseSha:expectedSha,version:{tag:expectedSha}}]) {
     assert.throws(() => verifyReleaseIdentity({...api,payload}), /exact healthy production/);
   }
@@ -36,4 +35,12 @@ test('blocks foreign hosts and refuses an omitted or shortened expected commit',
   for (const value of [undefined,'a'.repeat(8)]) {
     assert.throws(() => verifyReleaseIdentity({...web,expectedSha:value,payload:webMarker}), /Exact current-main/);
   }
+});
+
+test('provider version metadata is not the baked release identity', () => {
+  for (const version of [undefined, {tag:null}, {tag:'provider-tag-is-metadata'}, {tag:expectedSha}]) {
+    assert.doesNotThrow(() => verifyReleaseIdentity({...api,payload:{ok:true,releaseSha:expectedSha,version}}));
+  }
+  assert.throws(() => verifyReleaseIdentity({...api,payload:{ok:true,version:{tag:expectedSha}}}), /exact healthy production/);
+  assert.throws(() => verifyReleaseIdentity({...api,payload:{ok:true,releaseSha:'b'.repeat(40),version:{tag:expectedSha}}}), /exact healthy production/);
 });

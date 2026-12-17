@@ -17,7 +17,10 @@ const contract = JSON.parse(
   readFileSync(resolve(process.cwd(), 'config/domain-authority.json'), 'utf8'),
 ) as DomainContract;
 const surfaces = contract.surfaces.filter((s) => s.required !== false || process.env.DOMAIN_INCLUDE_OPTIONAL === '1');
-const expectedSha = process.env.DOMAIN_EXPECTED_SHA;
+const expectedSha = process.env.DOMAIN_VERIFIED_COMMIT;
+if (!expectedSha || !/^[a-f0-9]{40}$/.test(expectedSha)) {
+  throw new Error('Set DOMAIN_VERIFIED_COMMIT to the full current main commit before running domain proof');
+}
 
 test('domain contract is exact-production scoped', () => {
   expect(contract.schemaVersion).toBe(1);

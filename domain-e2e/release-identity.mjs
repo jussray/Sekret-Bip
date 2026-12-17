@@ -19,7 +19,7 @@ export function verifyReleaseIdentity({surface, origin, expectedSha, payload}) {
         payload.environment !== 'production' || payload.branch !== 'main' ||
         payload.canonicalUrl !== 'https://sekretbip.net' || payload.commitSha !== expectedSha)
       throw new Error('Frontend marker does not identify the exact production Bip commit');
-  } else if (payload.ok !== true || payload.releaseSha !== expectedSha || payload.version?.tag !== expectedSha) {
+  } else if (payload.ok !== true || payload.releaseSha !== expectedSha) {
     throw new Error('API health does not identify the exact healthy production Bip commit');
   }
 }

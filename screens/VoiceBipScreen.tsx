@@ -49,6 +49,7 @@ import {
   type DimensionValue, Platform,
 } from 'react-native';
 import { PresenceAvatar } from '../components/PresenceAvatar';
+import { ScrapbookBackdrop, SCRAPBOOK_PAGES_THEME } from '../components/pages/ScrapbookBackdrop';
 import { usePresence } from '../hooks/usePresence';
 import {
   getPresenceTime,
@@ -641,8 +642,13 @@ export function VoiceBipScreen({
 
   return (
     <View style={[styles.root, { backgroundColor: '#0d0914' }]}>
+      <ScrapbookBackdrop />
       <AmbientWeatherOverlay />
       <ScrollView style={styles.scrollView} contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+        <View style={styles.scrapbookTitlePaper}>
+          <Text style={styles.scrapbookTitle}>Voice Bips ♡</Text>
+          <Text style={styles.scrapbookSubtitle}>say it your way · your voice belongs to you</Text>
+        </View>
 
         {/* Avatar Voice Bip — each companion keeps an independent identity. */}
         <View style={styles.avatarSelector}>
@@ -1069,14 +1075,17 @@ const styles = StyleSheet.create({
   root:               { flex: 1, backgroundColor: '#0d0914' },
   scrollView:          { flex: 1 },
   scroll:             { paddingBottom: 100, ...(Platform.OS === 'web' ? { maxWidth: 520, width: '100%', alignSelf: 'center' as const } : {}) },
+  scrapbookTitlePaper: { alignSelf: 'center', marginTop: 16, marginBottom: 13, backgroundColor: 'rgba(29,12,45,0.86)', borderWidth: 1, borderColor: SCRAPBOOK_PAGES_THEME.glassBorder, paddingHorizontal: 22, paddingVertical: 12, borderRadius: 8, transform: [{ rotate: '-1deg' }] },
+  scrapbookTitle: { fontFamily: SCRAPBOOK_PAGES_THEME.handwriting, color: SCRAPBOOK_PAGES_THEME.pink, textAlign: 'center', fontSize: 31, fontWeight: '900' },
+  scrapbookSubtitle: { color: '#f1e4f5', textAlign: 'center', fontFamily: SCRAPBOOK_PAGES_THEME.handwriting, fontSize: 13 },
   avatarSelector:     { flexDirection: 'row', gap: 8, paddingHorizontal: 12, paddingTop: 12, paddingBottom: 8 },
-  avatarOption:       { flex: 1, minWidth: 0, alignItems: 'center', borderRadius: 14, borderWidth: 1, borderColor: 'rgba(196,181,253,0.18)', backgroundColor: 'rgba(13,9,20,0.72)', paddingVertical: 8, paddingHorizontal: 4 },
+  avatarOption:       { flex: 1, minWidth: 0, minHeight: 52, alignItems: 'center', borderRadius: 16, borderWidth: 1, borderColor: SCRAPBOOK_PAGES_THEME.glassBorder, backgroundColor: SCRAPBOOK_PAGES_THEME.glass, paddingVertical: 8, paddingHorizontal: 4 },
   avatarOptionEmoji:  { fontSize: 18, marginBottom: 3 },
   avatarOptionName:   { color: '#9b91aa', fontSize: 11, fontWeight: '800' },
   avatarIntro:        { paddingHorizontal: 16, paddingBottom: 12 },
   avatarRole:         { fontSize: 10, fontWeight: '900', letterSpacing: 0.8, textTransform: 'uppercase', marginBottom: 3 },
   avatarGreeting:     { color: '#f5f0ff', fontSize: 16, lineHeight: 22, fontWeight: '700' },
-  roomWrap:           { position: 'relative', width: '100%', height: Platform.OS === 'web' ? 240 : 340, marginBottom: 16, overflow: 'hidden' },
+  roomWrap:           { position: 'relative', width: '100%', height: Platform.OS === 'web' ? 240 : 340, marginBottom: 16, overflow: 'hidden', borderRadius: 23, borderWidth: 1, borderColor: SCRAPBOOK_PAGES_THEME.glassBorder },
   roomImage:          { width: '100%', height: '100%' },
   environmentLayer:  { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
   heroAvatar:         { position: 'absolute', bottom: -20, alignSelf: 'center', width: '88%', height: '82%', opacity: 0.16, tintColor: '#fff' },
@@ -1125,7 +1134,7 @@ const styles = StyleSheet.create({
 
   // Float cards
   floatCard:          {
-    marginHorizontal: 16, marginBottom: 12, borderRadius: 18, borderWidth: 1, padding: 16,
+    marginHorizontal: 16, marginBottom: 12, borderRadius: 20, borderWidth: 1, padding: 16,
     shadowOpacity: 0.3, shadowRadius: 12, shadowOffset: { width: 0, height: 0 },
   },
   savedLabel:         { fontSize: 15, fontWeight: '700', textAlign: 'center' },

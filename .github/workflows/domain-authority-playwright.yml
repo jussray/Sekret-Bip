@@ -7,6 +7,7 @@ on:
       - 'config/domain-authority.json'
       - 'domain-e2e/**'
       - 'test/domain-release-identity.test.mjs'
+      - 'test/domain-release-target.test.mjs'
       - 'playwright.domain.config.ts'
       - '.github/workflows/domain-authority-playwright.yml'
   workflow_dispatch:
@@ -30,7 +31,7 @@ jobs:
         with:
           ref: ${{ env.EXPECTED_HEAD_SHA }}
           persist-credentials: false
-          fetch-depth: 1
+          fetch-depth: 0
 
       - name: Verify exact candidate head
         shell: bash
@@ -53,18 +54,29 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       - name: Verify typed public release identity
-        run: node --test test/domain-release-identity.test.mjs
+        run: node --test test/domain-release-identity.test.mjs test/domain-release-target.test.mjs
 
-      - name: Verify live production domains against current main
+      - name: Verify live production domains against independently resolved release
         shell: bash
         run: |
           set -euo pipefail
           live_main() { git ls-remote --exit-code origin refs/heads/main | cut -f1; }
-          DOMAIN_EXPECTED_SHA="$(live_main)"
-          [[ "$DOMAIN_EXPECTED_SHA" =~ ^[a-f0-9]{40}$ ]]
-          export DOMAIN_EXPECTED_SHA
+          repository_head="$(live_main)"
+          [[ "$repository_head" =~ ^[a-f0-9]{40}$ ]]
+          git fetch --no-tags origin refs/heads/main
+          test "$(git rev-parse FETCH_HEAD)" = "$repository_head"
+          mkdir -p test-results/domain-authority
+          receipt="$RUNNER_TEMP/domain-release-target.json"
+          node domain-e2e/resolve-release-target.mjs "$repository_head" > "$receipt"
+          DOMAIN_VERIFIED_COMMIT="$(jq -er '.releaseTargetSha' "$receipt")"
+          [[ "$DOMAIN_VERIFIED_COMMIT" =~ ^[a-f0-9]{40}$ ]]
+          export DOMAIN_VERIFIED_COMMIT
           npx playwright test -c playwright.domain.config.ts
-          test "$(live_main)" = "$DOMAIN_EXPECTED_SHA"
+          test "$(live_main)" = "$repository_head"
+          node domain-e2e/resolve-release-target.mjs "$repository_head" > "$RUNNER_TEMP/domain-release-target-final.json"
+          cmp "$receipt" "$RUNNER_TEMP/domain-release-target-final.json"
+          mkdir -p test-results/domain-authority
+          cp "$receipt" test-results/domain-authority/release-target.json
 
       - name: Upload domain proof artifacts
         if: always()
