@@ -8,3 +8,6 @@ test('service-role tutor lookup revalidates active parent authority',()=>{assert
 test('invited and terminal sessions cannot reach tutor',()=>{assert.match(store,/working_together/);assert.doesNotMatch(store,/\['invited'/);assert.match(store,/teach_back/);});
 
 test('tutor output is schema validated and extra model fields are not reflected',()=>{assert.match(worker,/validTutorOutput/);assert.match(worker,/typeof v\.needsOutsideHelp==='boolean'/);assert.match(worker,/reply:parsed\.reply\.trim\(\),strategyKey:parsed\.strategyKey\.trim\(\),needsOutsideHelp:parsed\.needsOutsideHelp/);assert.doesNotMatch(worker,/json\(\{\.\.\.parsed/);});
+
+test('tutor rechecks authorization after generation before returning content',()=>{const generation=worker.indexOf('await fetch(\'https://api.openai.com');const recheck=worker.indexOf('await store.fetchAuthorizedSession',generation);assert.ok(generation>=0&&recheck>generation&&recheck<worker.indexOf('reply:parsed.reply.trim()'));});
+test('null and array request bodies are rejected',()=>assert.match(worker,/!body\|\|typeof body!==\x27object\x27\|\|Array\.isArray\(body\)/));
