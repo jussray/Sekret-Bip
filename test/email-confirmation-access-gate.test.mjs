@@ -55,3 +55,10 @@ test('native push registration stays behind the provider-confirmed-email gate', 
   assert.match(notificationBootstrap, /!identity\.user\.email_confirmed_at/);
   assert.match(notificationBootstrap, /!session\.user\.is_anonymous && session\.user\.email_confirmed_at/);
 });
+
+test('email code login never enrolls and keeps confirmation gate', () => {
+  assert.match(login, /signInWithOtp\(\{ email: e, options: \{ shouldCreateUser: false \} \}\)/);
+  assert.match(login, /verifyOtp\(\{ email: e, token, type: 'email' \}\)/);
+  assert.match(login, /is_anonymous \|\| !data\.session\.user\.email_confirmed_at/);
+  assert.doesNotMatch(login, /shouldCreateUser: true/);
+});
