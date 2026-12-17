@@ -6,8 +6,13 @@ on:
     paths:
       - "control-room.manifest.json"
       - ".control-room/repository.manifest.json"
+      - ".control-room/plugin-management.json"
+      - ".control-room/council-residency.contract.json"
       - "scripts/verify-control-room-tests.mjs"
+      - "scripts/verify-plugin-management-contract.mjs"
+      - "scripts/verify-protected-intelligence-contract.mjs"
       - "test/control-room-tests-catalog.test.mjs"
+      - "test/control-room-production-authorization-capability.test.mjs"
       - "test/ai-skill-gap-blueprint-workflow.test.mjs"
       - "test/juss-os-command-contract.test.mjs"
       - "AGENTS.md"
@@ -25,8 +30,13 @@ on:
     paths:
       - "control-room.manifest.json"
       - ".control-room/repository.manifest.json"
+      - ".control-room/plugin-management.json"
+      - ".control-room/council-residency.contract.json"
       - "scripts/verify-control-room-tests.mjs"
+      - "scripts/verify-plugin-management-contract.mjs"
+      - "scripts/verify-protected-intelligence-contract.mjs"
       - "test/control-room-tests-catalog.test.mjs"
+      - "test/control-room-production-authorization-capability.test.mjs"
       - "test/ai-skill-gap-blueprint-workflow.test.mjs"
       - "test/juss-os-command-contract.test.mjs"
       - "AGENTS.md"
@@ -79,14 +89,23 @@ jobs:
       - name: Parse-check catalog verifier
         run: node --check scripts/verify-control-room-tests.mjs
 
+      - name: Verify protected intelligence and live-proof contract
+        run: node scripts/verify-protected-intelligence-contract.mjs
+
       - name: Run focused catalog contracts
         run: node --test test/control-room-tests-catalog.test.mjs
+
+      - name: Verify production authorization capability
+        run: node --test test/control-room-production-authorization-capability.test.mjs
 
       - name: Run governed gap-to-merge workflow contract
         run: node --test test/ai-skill-gap-blueprint-workflow.test.mjs
 
       - name: Verify portable Juss OS command contract
         run: node --test test/juss-os-command-contract.test.mjs
+
+      - name: Verify ChatGPT plugin management contract
+        run: node scripts/verify-plugin-management-contract.mjs
 
       - name: Verify dynamic package-script and workflow inventory
         run: node scripts/verify-control-room-tests.mjs

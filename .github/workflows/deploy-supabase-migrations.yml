@@ -8,7 +8,7 @@ on:
         required: true
         type: string
       mode:
-        description: 'Dry-run previews only; apply may mutate the production database'
+        description: 'Dry-run previews the production migration plan; apply executes pending migration SQL'
         required: true
         default: dry-run
         type: choice
@@ -77,7 +77,7 @@ jobs:
           esac
 
       - name: Check out exact target
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: ${{ inputs.target_sha }}
           fetch-depth: 1
@@ -102,7 +102,7 @@ jobs:
           }
 
       - name: Set up Supabase CLI
-        uses: supabase/setup-cli@v1
+        uses: supabase/setup-cli@ab058987d8d6c725971f6cf9d0b5c98467e30bd1
         with:
           version: 2.113.0
 
@@ -131,6 +131,34 @@ jobs:
           set -euo pipefail
           supabase link --project-ref "$SUPABASE_PROJECT_REF"
 
+      - name: Audit live migration versions without altering history
+        shell: bash
+        env:
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          command -v psql >/dev/null || {
+            echo 'psql is required for the read-only migration ledger check.' >&2
+            exit 1
+          }
+          mkdir -p artifacts
+          ledger="$(mktemp)"
+          trap 'rm -f "$ledger"' EXIT
+          export PGPASSWORD="$SUPABASE_DB_PASSWORD"
+          export PGHOST="aws-1-us-east-1.pooler.supabase.com"
+          export PGPORT=5432
+          export PGDATABASE=postgres
+          export PGUSER="postgres.${SUPABASE_PROJECT_REF}"
+          export PGSSLMODE=require
+          # Read migration versions only. Never invoke repair or apply a missing version.
+          psql --no-psqlrc --quiet --tuples-only --no-align \
+            --set ON_ERROR_STOP=1 \
+            --command "select coalesce(jsonb_agg(jsonb_build_object('version',version) order by version),'[]'::jsonb)::text from supabase_migrations.schema_migrations" \
+            > "$ledger"
+          node scripts/audit-supabase-migration-versions.mjs \
+            --remote-file "$ledger" \
+            --output artifacts/supabase-migration-version-live-audit.json
+
       - name: Preview production migration plan
         shell: bash
         env:
@@ -141,7 +169,17 @@ jobs:
           mkdir -p artifacts
           supabase db push --linked --dry-run 2>&1 | tee artifacts/supabase-db-push-dry-run.txt
 
-      - name: Re-verify current main immediately before apply
+      - name: Verify production schema before mutation
+        if: ${{ inputs.mode == 'apply' }}
+        shell: bash
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          node scripts/verify-supabase-production-schema.mjs
+
+      - name: Re-verify current main immediately before mutation
         if: ${{ inputs.mode == 'apply' }}
         shell: bash
         env:
@@ -150,9 +188,9 @@ jobs:
           set -euo pipefail
           git fetch --no-tags --depth=1 origin main
           current_main="$(git rev-parse FETCH_HEAD)"
-          printf 'apply_target=%s\ncurrent_main=%s\n' "$TARGET_SHA" "$current_main"
+          printf 'mutation_target=%s\ncurrent_main=%s\n' "$TARGET_SHA" "$current_main"
           test "$TARGET_SHA" = "$current_main" || {
-            echo 'Main advanced after dry-run; refusing production migration apply.' >&2
+            echo 'Main advanced after pre-mutation proof; refusing production migration mutation.' >&2
             exit 1
           }
 
@@ -167,21 +205,23 @@ jobs:
           mkdir -p artifacts
           supabase db push --linked 2>&1 | tee artifacts/supabase-db-push-apply.txt
 
-      - name: Verify exact production schema after apply
+      - name: Verify exact production schema after mutation
         if: ${{ inputs.mode == 'apply' }}
         shell: bash
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          REQUIRE_OPEN_BIP_CATALOG: 'true'
         run: |
           set -euo pipefail
           node scripts/verify-supabase-production-schema.mjs
 
       - name: Retain migration evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: supabase-production-migration-${{ inputs.mode }}-${{ inputs.target_sha }}
           path: |
+            artifacts/supabase-migration-version-live-audit.json
             artifacts/supabase-db-push-dry-run.txt
             artifacts/supabase-db-push-apply.txt
             artifacts/supabase-production-schema.json
