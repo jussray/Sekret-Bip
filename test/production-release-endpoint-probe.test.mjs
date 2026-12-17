@@ -31,6 +31,13 @@ function mockResponse({
     url,
     redirected,
     headers: mockHeaders(headers),
+    clone() {
+      return {
+        async text() {
+          return body;
+        },
+      };
+    },
     async json() {
       if (json instanceof Error) throw json;
       return json;
@@ -77,40 +84,124 @@ test('redacts Cloudflare Access redirect authority and query metadata before evi
   assert.doesNotMatch(retained, /private-team|secret-kid|signed-payload|opaque|[?&#]/);
 });
 
-test('classifies a Cloudflare Access default forbidden page without treating every 403 as Access', async () => {
-  const accessProbe = await probeJsonEndpoint('https://app.sekretbip.net/.well-known/sekret-release.json', {
+test('classifies a same-host 200 Cloudflare Access sign-in page without retaining the HTML', async () => {
+  const accessHtml = '<!DOCTYPE html><html><head><title>Sign in ・ Cloudflare Access</title></head><body>/cdn-cgi/access/login</body></html>';
+  const probe = await probeJsonEndpoint('https://app.sekretbip.net/.well-known/sekret-release.json', {
     fetchImpl: async () =>
       mockResponse({
-        status: 403,
-        headers: {'content-type': 'text/html'},
-        body: '<html><title>Cloudflare Access</title><body>That account does not have access</body></html>',
+        status: 200,
+        url: 'https://app.sekretbip.net/.well-known/sekret-release.json',
+        redirected: false,
+        headers: {'content-type': 'text/html; charset=UTF-8'},
+        body: accessHtml,
+        json: new SyntaxError('not JSON'),
       }),
   });
 
-  assert.equal(accessProbe.accessBlockPage, true);
-  assert.equal(accessProbe.classification, 'cloudflare-access-intercepted');
-
-  const genericForbidden = await probeJsonEndpoint('https://app.sekretbip.net/.well-known/sekret-release.json', {
-    fetchImpl: async () =>
-      mockResponse({
-        status: 403,
-        headers: {'content-type': 'text/html'},
-        body: '<html><body>Forbidden</body></html>',
-      }),
-  });
-
-  assert.equal(genericForbidden.accessBlockPage, false);
-  assert.equal(genericForbidden.classification, 'http-error');
+  assert.equal(probe.accessBlockPage, true);
+  assert.equal(probe.classification, 'cloudflare-access-intercepted');
+  const retained = JSON.stringify(probe);
+  assert.doesNotMatch(retained, /Sign in|Cloudflare Access|cdn-cgi\/access\/login/);
 });
 
-test('collects Access blocking only for positively identified surfaces', async () => {
+test('does not promote ordinary same-host HTML into a Cloudflare Access claim', async () => {
+  const probe = await probeJsonEndpoint('https://app.sekretbip.net/.well-known/sekret-release.json', {
+    fetchImpl: async () =>
+      mockResponse({
+        status: 200,
+        url: 'https://app.sekretbip.net/.well-known/sekret-release.json',
+        redirected: false,
+        headers: {'content-type': 'text/html'},
+        body: '<html><head><title>Maintenance</title></head><body>Please retry later</body></html>',
+        json: new SyntaxError('not JSON'),
+      }),
+  });
+
+  assert.equal(probe.accessBlockPage, false);
+  assert.equal(probe.classification, 'invalid-json');
+});
+
+test('treats an opaque forbidden response with no challenge/Access markers as a plain HTTP error', async () => {
+  const forbidden = await probeJsonEndpoint('https://app.sekretbip.net/.well-known/sekret-release.json', {
+    fetchImpl: async () =>
+      mockResponse({
+        status: 403,
+        headers: {'content-type': 'text/html'},
+      }),
+  });
+
+  assert.equal(forbidden.accessBlockPage, false);
+  assert.equal(forbidden.challengeBlockPage, false);
+  assert.equal(forbidden.classification, 'http-error');
+});
+
+test('classifies a non-2xx Cloudflare WAF/bot-challenge page distinctly from an Access block', async () => {
+  const challengeHtml =
+    '<!DOCTYPE html><html><head><title>Just a moment...</title></head><body>' +
+    '<div id="cf-wrapper">Checking your browser before accessing api.sekretbip.net.</div>' +
+    '<script>var a=document.getElementById("_cf_chl_opt");</script>' +
+    '<div class="cdn-cgi/challenge-platform/h/g/orchestrate/chl_page"></div>' +
+    '</body></html>';
+  const probe = await probeJsonEndpoint('https://api.sekretbip.net/health', {
+    fetchImpl: async () =>
+      mockResponse({
+        status: 403,
+        url: 'https://api.sekretbip.net/health',
+        redirected: false,
+        headers: {'content-type': 'text/html; charset=UTF-8'},
+        body: challengeHtml,
+        json: new SyntaxError('not JSON'),
+      }),
+  });
+
+  assert.equal(probe.accessBlockPage, false);
+  assert.equal(probe.challengeBlockPage, true);
+  assert.equal(probe.classification, 'cloudflare-challenge-intercepted');
+});
+
+test('collects challenge blocking only for positively identified challenge surfaces', async () => {
+  const challengeHtml = '<html><head><title>Just a moment...</title></head><body>cloudflare _cf_chl_opt</body></html>';
+  const fetchImpl = async (url) => {
+    const target = new URL(String(url));
+    if (target.hostname === 'api.sekretbip.net') {
+      return mockResponse({
+        status: 503,
+        url: 'https://api.sekretbip.net/health',
+        headers: {'content-type': 'text/html'},
+        body: challengeHtml,
+        json: new SyntaxError('not JSON'),
+      });
+    }
+    return mockResponse({
+      status: 200,
+      url: 'https://app.sekretbip.net/.well-known/sekret-release.json',
+      json: {commitSha: 'b'.repeat(40)},
+    });
+  };
+
+  const evidence = await collectProductionReleaseEndpointEvidence({
+    expectedSha: 'b'.repeat(40),
+    fetchImpl,
+  });
+
+  assert.equal(evidence.version, 3);
+  assert.equal(evidence.status, 'cloudflare-challenge-intercepted');
+  assert.deepEqual(evidence.blockedByChallenge, ['backend']);
+  assert.deepEqual(evidence.blockedByAccess, []);
+  assert.equal(evidence.backend.classification, 'cloudflare-challenge-intercepted');
+  assert.equal(evidence.frontend.classification, 'ok');
+});
+
+test('collects Access blocking only for positively identified redirect surfaces', async () => {
   const fetchImpl = async (url) => {
     const target = new URL(String(url));
     if (target.hostname === 'app.sekretbip.net') {
       return mockResponse({
-        status: 403,
+        status: 200,
+        url: 'https://private-team.cloudflareaccess.com/cdn-cgi/access/login/app.sekretbip.net',
+        redirected: true,
         headers: {'content-type': 'text/html'},
-        body: '<html><body>Cloudflare Access — That account does not have access</body></html>',
+        json: new SyntaxError('not JSON'),
       });
     }
     return mockResponse({
@@ -125,6 +216,7 @@ test('collects Access blocking only for positively identified surfaces', async (
     fetchImpl,
   });
 
+  assert.equal(evidence.version, 3);
   assert.equal(evidence.status, 'cloudflare-access-intercepted');
   assert.deepEqual(evidence.blockedByAccess, ['frontend']);
   assert.equal(evidence.frontend.classification, 'cloudflare-access-intercepted');
@@ -150,4 +242,60 @@ test('keeps successful and malformed JSON classifications unchanged', async () =
       }),
   });
   assert.equal(invalidProbe.classification, 'invalid-json');
+});
+test('classifies an Access login as intercepted but not a generic forbidden response', async () => {
+  const accessLogin = await probeJsonEndpoint('https://app.sekretbip.net/.well-known/sekret-release.json', {
+    fetchImpl: async () =>
+      mockResponse({
+        status: 403,
+        url: 'https://private-team.cloudflareaccess.com/cdn-cgi/access/login/app.sekretbip.net',
+        redirected: true,
+        headers: { 'content-type': 'text/html' },
+        body: '<html><body>Cloudflare Access sign in</body></html>',
+        json: new SyntaxError('not JSON'),
+      }),
+  });
+  assert.equal(accessLogin.accessBlockPage, true);
+  assert.equal(accessLogin.classification, 'cloudflare-access-intercepted');
+
+  const genericForbidden = await probeJsonEndpoint('https://app.sekretbip.net/.well-known/sekret-release.json', {
+    fetchImpl: async () =>
+      mockResponse({
+        status: 403,
+        headers: { 'content-type': 'text/html' },
+        body: '<html><body>Forbidden</body></html>',
+      }),
+  });
+  assert.equal(genericForbidden.accessBlockPage, false);
+  assert.equal(genericForbidden.classification, 'http-error');
+});
+
+test('collects Access blocking for a forbidden Access body surface', async () => {
+  const fetchImpl = async (url) => {
+    const target = new URL(String(url));
+    if (target.hostname === 'app.sekretbip.net') {
+      return mockResponse({
+        status: 403,
+        headers: { 'content-type': 'text/html' },
+        body: '<html><body>Cloudflare Access: your account does not have access</body></html>',
+        json: new SyntaxError('not JSON'),
+      });
+    }
+    return mockResponse({
+      status: 200,
+      url: 'https://api.sekretbip.net/health',
+      json: { ok: true, releaseSha: 'b'.repeat(40) },
+    });
+  };
+
+  const evidence = await collectProductionReleaseEndpointEvidence({
+    expectedSha: 'b'.repeat(40),
+    fetchImpl,
+  });
+
+  assert.equal(evidence.version, 3);
+  assert.equal(evidence.status, 'cloudflare-access-intercepted');
+  assert.deepEqual(evidence.blockedByAccess, ['frontend']);
+  assert.equal(evidence.frontend.classification, 'cloudflare-access-intercepted');
+  assert.equal(evidence.backend.classification, 'ok');
 });
