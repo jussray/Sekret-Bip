@@ -61,6 +61,8 @@ export function buildSkipObservation({
   surface = 'local',
   workflow = null,
   runId = null,
+  runAttempt = null,
+  jobId = null,
   job = null,
 } = {}) {
   const core = {
@@ -77,6 +79,8 @@ export function buildSkipObservation({
     surface: clean(surface, 80),
     workflow: workflow ? clean(workflow, 200) : null,
     run_id: runId == null ? null : clean(runId, 80),
+    run_attempt: Number.isSafeInteger(runAttempt) && runAttempt > 0 ? String(runAttempt) : null,
+    job_id: Number.isSafeInteger(jobId) && jobId > 0 ? String(jobId) : null,
     job: job ? clean(job, 200) : null,
   };
   const identity = JSON.stringify([
@@ -89,6 +93,7 @@ export function buildSkipObservation({
     core.test_file,
     core.reason,
     core.classification,
+    ...(core.surface === 'github_actions' ? [core.run_id, core.run_attempt, core.job_id] : []),
   ]);
   const fingerprint = `test_skip:${hash(identity)}`;
   const proofCookie = `${PROOF_COOKIE_SCHEMA}:${hash(JSON.stringify([fingerprint, core.surface, core.outcome]))}`;
@@ -124,7 +129,9 @@ export function parseSkipMarker(line, trusted = {}) {
       classification: parsed.classification,
       surface: trusted.surface || parsed.surface,
       workflow: trusted.workflow || parsed.workflow,
-      runId: trusted.runId ?? parsed.run_id,
+      runId: trusted.surface === 'github_actions' ? trusted.runId ?? null : trusted.runId ?? parsed.run_id,
+      runAttempt: trusted.runAttempt ?? null,
+      jobId: trusted.jobId ?? null,
       job: trusted.job || parsed.job,
     });
   } catch {
