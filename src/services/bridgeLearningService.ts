@@ -53,6 +53,18 @@ export async function listBridgeLearningSessions(
   })) };
 }
 
+export async function acceptBridgeLearningSession(
+  sessionId: string,
+  audience: Audience = 'public',
+): Promise<RelationshipResult<{ accepted: boolean }>> {
+  if (!enabled(audience)) return unavailable();
+  const sb = getSupabase();
+  if (!sb) return unavailable();
+  const { data, error } = await sb.rpc('accept_bridge_learning_session', { p_session_id: sessionId });
+  if (error) return { ok: false, code: 'server_error', message: 'Could not accept the learning session.', retryable: true };
+  return { ok: true, value: { accepted: data === true } };
+}
+
 export async function revokeBridgeLearningSession(
   sessionId: string,
   audience: Audience = 'public',
