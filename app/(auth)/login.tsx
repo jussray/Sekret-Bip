@@ -440,9 +440,9 @@ export default function LoginScreen() {
           disabled={loading}
           activeOpacity={0.82}
           accessibilityRole="button"
-          accessibilityLabel="Log in with code"
+          accessibilityLabel="Verify sign-in code"
         >
-          <Text style={s.btnText}>Log in with code</Text>
+          <Text style={s.btnText}>Verify code</Text>
         </TouchableOpacity>
 
         <View style={s.dividerRow}>
