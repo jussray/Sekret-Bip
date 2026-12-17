@@ -5,6 +5,13 @@ import { createBridgeLearningStore, type BridgeLearningStoreEnv } from './bridge
 interface Env extends BridgeLearningStoreEnv { OPENAI_API_KEY?:string; OPENAI_CHAT_MODEL?:string; BRIDGE_LEARNING_ROLLOUT?:string; }
 const SYSTEM=`You are Se'kret Bip's Learning Bridge tutor. Teach the current shared topic without judging intelligence, age, grade, or ability. Use a short explanation, then one concrete example, then ask the learner to try. Never request or infer private journal, mood, companion-chat, medical, school-account, or unrelated Study Buddy history. Do not diagnose. If the question requires professional or unavailable source material, say that outside help is needed. Return JSON only with reply, strategyKey, needsOutsideHelp.`;
 function json(data:unknown,status:number,cors:Record<string,string>){return new Response(JSON.stringify(data),{status,headers:{...cors,'Content-Type':'application/json'}})}
+function validTutorOutput(value:unknown):value is {reply:string;strategyKey:string;needsOutsideHelp:boolean}{
+ if(!value||typeof value!=='object')return false;
+ const v=value as Record<string,unknown>;
+ return typeof v.reply==='string'&&v.reply.trim().length>0&&v.reply.length<=2400&&
+   typeof v.strategyKey==='string'&&v.strategyKey.trim().length>0&&v.strategyKey.length<=120&&
+   typeof v.needsOutsideHelp==='boolean';
+}
 function rollout(raw:string|undefined,userId:string){const v=raw?.trim();if(!v||v==='disabled')return false;if(v==='enabled')return true;return v.split(',').map(x=>x.trim()).includes(userId)}
 export async function handleBridgeLearningTeach(request:Request,env:Env,principal:Principal,cors:Record<string,string>):Promise<Response>{
  if(principal.kind!=='user')return json({error:'user_jwt_required'},403,cors);
@@ -21,5 +28,5 @@ export async function handleBridgeLearningTeach(request:Request,env:Env,principa
  const response=await fetch('https://api.openai.com/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${env.OPENAI_API_KEY}`},body:JSON.stringify({model,temperature:.3,max_tokens:450,response_format:{type:'json_object'},messages:[{role:'system',content:SYSTEM},{role:'user',content:JSON.stringify({subject:session.subject,topic:session.topic,currentTurn:message,previousStrategyKey:typeof body.strategyKey==='string'?body.strategyKey:null})}]})});
  if(!response.ok)return json({error:'tutor unavailable'},502,cors);
  const data=await response.json() as {choices?:Array<{message?:{content?:string}}>} ;
- try{const parsed=JSON.parse(data.choices?.[0]?.message?.content||'{}');if(typeof parsed.reply!=='string'||typeof parsed.strategyKey!=='string')throw new Error();return json({...parsed,replySource:'openai',model},200,cors)}catch{return json({error:'invalid tutor response'},502,cors)}
+ try{const parsed=JSON.parse(data.choices?.[0]?.message?.content||'{}');if(!validTutorOutput(parsed))throw new Error();return json({reply:parsed.reply.trim(),strategyKey:parsed.strategyKey.trim(),needsOutsideHelp:parsed.needsOutsideHelp,replySource:'openai',model},200,cors)}catch{return json({error:'invalid tutor response'},502,cors)}
 }
