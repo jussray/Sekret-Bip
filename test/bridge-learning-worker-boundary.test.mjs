@@ -6,3 +6,5 @@ test('model context is minimized to the active learning turn',()=>{assert.match(
 
 test('service-role tutor lookup revalidates active parent authority',()=>{assert.match(store,/parent_links/);assert.match(store,/status=eq\.active/);assert.match(store,/is_active=eq\.true/);assert.match(store,/parent_link_id/);});
 test('invited and terminal sessions cannot reach tutor',()=>{assert.match(store,/working_together/);assert.doesNotMatch(store,/\['invited'/);assert.match(store,/teach_back/);});
+
+test('tutor output is schema validated and extra model fields are not reflected',()=>{assert.match(worker,/validTutorOutput/);assert.match(worker,/typeof v\.needsOutsideHelp==='boolean'/);assert.match(worker,/reply:parsed\.reply\.trim\(\),strategyKey:parsed\.strategyKey\.trim\(\),needsOutsideHelp:parsed\.needsOutsideHelp/);assert.doesNotMatch(worker,/json\(\{\.\.\.parsed/);});
