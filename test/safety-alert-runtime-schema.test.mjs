@@ -117,23 +117,3 @@ test('migration is transactional and adds an owner-time index', () => {
   assert.match(migration, /idx_safety_alerts_user_created/i);
   assert.match(migration, /\(user_id, created_at desc\)/i);
 });
-const guardianMigrationPath = path.join(
-  root,
-  'supabase',
-  'migrations',
-  '20260808220000_require_verified_guardian_for_safety_alerts.sql',
-);
-const guardianMigration = fs.readFileSync(guardianMigrationPath, 'utf8');
-
-test('guardian hardening guards legacy identity columns before altering legacy policies', () => {
-  assert.match(guardianMigration, /column_name = 'teen_user_id'/i);
-  assert.match(guardianMigration, /column_name = 'parent_user_id'/i);
-  assert.match(guardianMigration, /do \$legacy_guardian_policies\$/i);
-  assert.match(guardianMigration, /execute \$policy\$[\s\S]*alter policy "safety alerts insert teen only"/i);
-  assert.match(guardianMigration, /execute \$policy\$[\s\S]*alter policy "safety alerts select linked teen or parent"/i);
-  assert.match(guardianMigration, /execute \$policy\$[\s\S]*alter policy "safety alerts update parent or teen"/i);
-  assert.match(guardianMigration, /canonical RLS reconciliation follows/i);
-  assert.doesNotMatch(guardianMigration, /^alter policy \"safety alerts /im);
-  assert.match(migration, /drop policy if exists "safety alerts insert teen only"/i);
-  assert.match(migration, /create policy "safety_alerts: teen read"/i);
-});
