@@ -3,10 +3,11 @@ import {readFileSync} from 'node:fs';
 import test from 'node:test';
 
 const workflow = readFileSync('.github/workflows/control-room-test-ledger.yml', 'utf8');
+const ci = readFileSync('.github/workflows/control-room-test-ledger-ci.yml', 'utf8');
 
 test('Control Room Test Ledger workflow is exact-head, credential-minimal, and action-pinned', () => {
   for (const required of [
-    'EXPECTED_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}',
+    'EXPECTED_HEAD_SHA: ${{ github.sha }}',
     'ref: ${{ env.EXPECTED_HEAD_SHA }}',
     'persist-credentials: false',
     'test "$actual" = "$EXPECTED_HEAD_SHA"',
@@ -43,7 +44,7 @@ test('failed observations still produce local sanitized evidence without masking
 
 test('trusted main can relay a failed observation only after sanitized receipt upload succeeds', () => {
   const relay = workflow.split('      - name: Relay sanitized proof through FCR to Chief\n')[1];
-  assert.ok(relay?.startsWith("        if: ${{ !cancelled() && steps.normalize-proof.outcome == 'success' && steps.upload-proof.outcome == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}\n"));
+  assert.ok(relay?.startsWith("        if: ${{ !cancelled() && steps.verify-relay-head.outcome == 'success' && steps.normalize-proof.outcome == 'success' && steps.upload-proof.outcome == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}\n"));
   assert.ok(!relay.includes("continue-on-error: true"));
 });
 
@@ -91,4 +92,29 @@ test('proof relay errors never log provider bodies or follow redirects', () => {
   assert.ok(relay.includes("'unverified-edge'"));
   assert.ok(relay.includes('relay.sourceReceiptId !== JSON.parse(proof).receiptId'));
   assert.ok(relay.includes("relay.contract !== 'juss/bip-fcr-chief-evidence@v1'"));
+});
+
+test('only exact-main push ledger binds Production; ordinary CI cannot acquire relay credentials', () => {
+  assert.match(workflow, /^on:\n  push:\n    branches: \[main\]\n\npermissions:/m);
+  assert.match(workflow, /publish-ledger:\n[^]*?environment:\n      name: Production\n      deployment: false/);
+  assert.match(workflow, /github\.repository == 'jussray\/Sekret-Bip' && github\.event_name == 'push' && github\.ref == 'refs\/heads\/main'/);
+  assert.match(workflow, /git ls-remote origin refs\/heads\/main[\s\S]+test "\$current" = "\$EXPECTED_HEAD_SHA"/);
+  for (const event of ['pull_request:', 'repository_dispatch:', 'workflow_dispatch:']) {
+    assert.ok(ci.includes(event));
+  }
+  assert.doesNotMatch(ci, /(?:^  push:|\benvironment:|\bid-token:|\bsecrets\.|FCR_BIP_PROOF_URL)/m);
+  assert.match(ci, /head\.sha \|\| github\.sha/);
+  const shared = (source) => source.split('      - name: Check out exact head\n')[2].split('      - name: Require current main before using relay secrets')[0].trim();
+  assert.equal(shared(workflow), shared(ci), 'both lanes retain identical ledger and upload behavior');
+});
+
+test('production and credential-free ledger workflows have unique names and both report failures', () => {
+  const router = readFileSync('.github/workflows/control-room-github-failures.yml', 'utf8');
+  const getName = (source) => /^name: (.+)$/m.exec(source)?.[1];
+  assert.equal(getName(workflow), 'Control Room Test Ledger');
+  assert.equal(getName(ci), 'Control Room Test Ledger CI');
+  const subscriptions = router.split('    workflows:\n')[1].split('    types:')[0];
+  for (const source of [workflow, ci]) {
+    assert.ok(subscriptions.split('\n').includes('      - ' + getName(source)));
+  }
 });
