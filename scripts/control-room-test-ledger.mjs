@@ -76,7 +76,23 @@ export function classifyProviderAuthority(run) {
     };
   }
 
-  const observedProjectRef = supabaseProjectRef(run?.details_url);
+  const directProjectRef = supabaseProjectRef(run?.details_url);
+  let marketplaceProjectRef = null;
+  try {
+    const url = new URL(clean(run?.details_url));
+    const products = url.searchParams.getAll('product_id');
+    const resources = url.searchParams.getAll('resource_id');
+    if (url.origin === 'https://vercel.com' && !url.username && !url.password &&
+        url.pathname === '/api/marketplace/sso' && products.length === 1 &&
+        products[0] === 'supabase' && resources.length === 1 &&
+        /^[a-z0-9]{20}$/.test(resources[0])) {
+      marketplaceProjectRef = resources[0];
+    }
+  } catch {
+    // Invalid or absent URLs provide no target evidence.
+    marketplaceProjectRef = null;
+  }
+  const observedProjectRef = directProjectRef || marketplaceProjectRef;
   if (!observedProjectRef) {
     return {
       providerAuthority: 'unknown-target',
@@ -94,6 +110,16 @@ export function classifyProviderAuthority(run) {
       expectedProviderTarget: PRODUCTION_PROJECT_REF,
       authorityDisposition: 'blocked',
       blockReason: 'supabase_project_mismatch',
+    };
+  }
+
+  if (!directProjectRef) {
+    return {
+      providerAuthority: 'unknown-target',
+      providerTarget: observedProjectRef,
+      expectedProviderTarget: PRODUCTION_PROJECT_REF,
+      authorityDisposition: 'blocked',
+      blockReason: 'supabase_marketplace_authority_unverified',
     };
   }
 
@@ -118,6 +144,25 @@ export function mapCheckState(run) {
   return 'unknown';
 }
 
+export function manifestExcludedCheckNames(manifest) {
+  const excluded = Array.isArray(manifest?.source?.excludedChecks)
+    ? manifest.source.excludedChecks
+    : [];
+  const names = new Set();
+  for (const entry of excluded) {
+    const checkName = clean(entry?.checkName);
+    if (checkName) names.add(checkName);
+    // Startup-failure records are named
+    // `Workflow startup: <workflow name> (<event>, workflow <id>)`; the id is
+    // not stable contract, so manifest exclusions may name the workflow and
+    // match that record prefix. Real check runs from the workflow keep their
+    // own job names and are never excluded by this entry.
+    const workflowStartupName = clean(entry?.workflowStartupName);
+    if (workflowStartupName) names.add(`Workflow startup: ${workflowStartupName} (`);
+  }
+  return names;
+}
+
 function loadManifestExcludedChecks() {
   try {
     const manifestPath = path.resolve(
@@ -125,10 +170,7 @@ function loadManifestExcludedChecks() {
       '../.control-room/test-ledger.manifest.json',
     );
     const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
-    const excluded = Array.isArray(manifest?.source?.excludedChecks)
-      ? manifest.source.excludedChecks
-      : [];
-    return new Set(excluded.map((entry) => clean(entry?.checkName)).filter(Boolean));
+    return manifestExcludedCheckNames(manifest);
   } catch {
     return new Set();
   }
@@ -141,7 +183,9 @@ export function selectLatestChecks(checkRuns, expectedSha, observerCheckName = '
   for (const run of Array.isArray(checkRuns) ? checkRuns : []) {
     if (!run || normalizeSha(run.head_sha) !== exactSha) continue;
     if (observerCheckName && clean(run.name) === observerCheckName) continue;
-    if (excludedCheckNames.size > 0 && excludedCheckNames.has(clean(run.name))) continue;
+    if (excludedCheckNames.size > 0 && [...excludedCheckNames].some((excluded) =>
+      clean(run.name) === excluded ||
+      (excluded.startsWith('Workflow startup: ') && clean(run.name).startsWith(excluded)))) continue;
     if (!clean(run.name)) continue;
 
     const key = checkKey(run);
@@ -500,9 +544,16 @@ function writeLedger(outputPath, ledger) {
 
 // Workflow startup failures may have no job or check-run record. Preserve the
 // failed startup by workflow identity and event until that same lane succeeds.
+// Founder ruling 2026-12-15: a startup_failure is also superseded when the
+// same workflow, branch and exact head succeeds under the twin pull-request
+// event (pull_request <-> pull_request_target). A real failure conclusion in
+// any lane of that workflow+branch blocks supersession; workflows with no
+// twin event (e.g. Merge Membrane, pull_request_target only) stay preserved.
 export function workflowStartupFailureChecks(runs, sha, repository) {
   const latest = new Map();
   const latestStartupFailure = new Map();
+  const twinEvent = {pull_request: 'pull_request_target', pull_request_target: 'pull_request'};
+  const realFailureLanes = new Set();
   for (const run of runs) {
     if (run?.head_sha !== sha) continue;
     if (String(run.path ?? '').split('@')[0] === '.github/workflows/control-room-test-ledger.yml') continue;
@@ -513,6 +564,9 @@ export function workflowStartupFailureChecks(runs, sha, repository) {
     const key = JSON.stringify([String(run.workflow_id), run.event, run.head_branch]);
     const old = latest.get(key);
     if (!old || BigInt(run.id) > BigInt(old.id)) latest.set(key, run);
+    if (run.status === 'completed' && run.conclusion === 'failure') {
+      realFailureLanes.add(JSON.stringify([String(run.workflow_id), run.head_branch]));
+    }
     const oldFailure = latestStartupFailure.get(key);
     if (run.status === 'completed' && run.conclusion === 'startup_failure' &&
         (!oldFailure || BigInt(run.id) > BigInt(oldFailure.id))) {
@@ -527,6 +581,12 @@ export function workflowStartupFailureChecks(runs, sha, repository) {
       ['queued', 'running'].includes(mapCheckState(newest));
     const run = latestStartupFailure.get(key) ?? (pendingRetry ? newest : null);
     if (!run) return [];
+    if (run.conclusion === 'startup_failure' && twinEvent[run.event] &&
+        !realFailureLanes.has(JSON.stringify([String(run.workflow_id), run.head_branch]))) {
+      const twin = latest.get(JSON.stringify(
+        [String(run.workflow_id), twinEvent[run.event], run.head_branch]));
+      if (twin?.status === 'completed' && twin.conclusion === 'success') return [];
+    }
     return [{
       id: String(run.id),
       name: `Workflow startup: ${run.name} (${run.event}, workflow ${run.workflow_id})`,
