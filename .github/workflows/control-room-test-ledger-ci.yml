@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       external_state_epoch:
-        description: Non-secret sha256 state epoch from the provider or authority that observed runtime state movement
+        description: Non-secret SHA-256 fingerprint of provider-observed runtime state
         required: false
         type: string
       external_state_source:
