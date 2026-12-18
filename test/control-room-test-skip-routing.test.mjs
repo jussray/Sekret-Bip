@@ -158,3 +158,33 @@ test('GitHub skip scanner binds observations to the exact run attempt and curren
   assert.match(scanner, /if \(shouldIngest && currentBlocker\)/);
   assert.match(scanner, /latestRun\.run_attempt > attempt/);
 });
+
+test('GitHub skip observations preserve run, attempt and job identity across all witnesses', () => {
+  const base = {repository:'jussray/Sekret-Bip',headSha:HEAD_A,runner:'github_actions_job',command:'CI',testId:'job:matrix',reason:'skipped',classification:'job_skipped',surface:'github_actions',runId:123,runAttempt:1,jobId:456};
+  const first = buildSkipObservation(base);
+  for (const changed of [{jobId:457},{runAttempt:2},{runId:124}]) {
+    const next = buildSkipObservation({...base,...changed});
+    assert.notEqual(next.fingerprint,first.fingerprint);
+    assert.notEqual(next.proof_cookie,first.proof_cookie);
+    assert.equal(next.proof_satisfied,false);
+  }
+  assert.equal(buildSkipObservation({...base}).fingerprint,first.fingerprint);
+  assert.equal(first.run_attempt,'1');
+  assert.equal(first.job_id,'456');
+  assert.equal(buildSkipObservation({...base,surface:'local'}).fingerprint,buildSkipObservation({...base,surface:'local',runId:null,runAttempt:null,jobId:null}).fingerprint);
+});
+
+test('untrusted log markers cannot supply provider attempt or job identity', () => {
+  const marker = TEST_SKIP_MARKER + JSON.stringify({test_id:'witness',run_id:'999',run_attempt:999,job_id:999,authority:true});
+  const trusted = {repository:'jussray/Sekret-Bip',headSha:HEAD_A,surface:'github_actions',workflow:'CI',runId:123,runAttempt:2,jobId:456,job:'matrix'};
+  const first = parseSkipMarker(marker,trusted);
+  assert.equal(first.run_id,'123');
+  assert.equal(first.run_attempt,'2');
+  assert.equal(first.job_id,'456');
+  assert.equal(first.authority,false);
+  assert.notEqual(parseSkipMarker(marker,{...trusted,jobId:457}).fingerprint,first.fingerprint);
+  const absent = parseSkipMarker(marker,{repository:trusted.repository,headSha:HEAD_A,surface:'github_actions'});
+  assert.equal(absent.run_id,null);
+  assert.equal(absent.run_attempt,null);
+  assert.equal(absent.job_id,null);
+});

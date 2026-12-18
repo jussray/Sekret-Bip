@@ -38,6 +38,9 @@ test('public entry and auth surfaces do not render private product data or secre
 
 test('public auth surfaces expose no parent surveillance or privileged controls', async ({ page }) => {
   await page.goto('/login');
+  await expect(page.getByLabel('Email', { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByLabel('Password', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Log in', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Log in', exact: true })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByLabel('Email', { exact: true })).toBeVisible();
   await expect(page.getByLabel('Password', { exact: true })).toBeVisible();
