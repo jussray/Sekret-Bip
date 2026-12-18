@@ -84,6 +84,12 @@ jobs:
           set -euo pipefail
           supabase start -x gotrue,realtime,storage-api,imgproxy,kong,mailpit,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
 
+      - name: Apply repository migrations to the local database
+        shell: bash
+        run: |
+          set -euo pipefail
+          supabase db reset --local
+
       - name: Prepare assertive rollback-contained proof
         shell: bash
         run: |
