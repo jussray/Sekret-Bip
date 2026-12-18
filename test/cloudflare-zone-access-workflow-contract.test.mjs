@@ -20,9 +20,6 @@ test('public front-door audit keeps PR contracts secretless and Production provi
     'actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f',
     'actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131',
     'artifact-ids: ${{ needs.provider_audit.outputs.evidence_artifact_id }}',
-    'github-token: ${{ github.token }}',
-    'repository: ${{ github.repository }}',
-    'run-id: ${{ github.run_id }}',
     'CLOUDFLARE_ACCESS_API_TOKEN: ${{ secrets.CLOUDFLARE_ACCESS_API_TOKEN }}',
     'CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_APP_BINDING_READ_API_TOKEN }}',
     'scripts/audit-cloudflare-app-binding-authority.mjs',
@@ -105,9 +102,10 @@ test('public front-door audit keeps PR contracts secretless and Production provi
   assert.ok(publisherJob.includes('permissions:\n      contents: read\n      actions: read\n      issues: write'), 'ledger publisher must carry only GitHub evidence-publication permissions');
   assert.ok(publisherJob.includes("github.event_name != 'pull_request'"), 'ledger publisher must never run on pull_request');
   assert.ok(publisherJob.includes('needs.provider_audit.outputs.evidence_artifact_id'), 'ledger publisher must consume only the immutable artifact from the Production provider job');
-  assert.ok(publisherJob.includes('github-token: ${{ github.token }}'), 'ledger publisher must use its scoped actions:read token for rerun-safe artifact retrieval');
-  assert.ok(publisherJob.includes('repository: ${{ github.repository }}'), 'ledger publisher artifact retrieval must stay bound to this repository');
-  assert.ok(publisherJob.includes('run-id: ${{ github.run_id }}'), 'ledger publisher artifact retrieval must stay bound to this workflow run');
+  const download = publisherJob.split('- name: Download retained provider evidence')[1]?.split('\n      - name:')[0];
+  assert.ok(download, 'ledger publisher must have a retained-evidence download step');
+  assert.ok(download.includes('artifact-ids: ${{ needs.provider_audit.outputs.evidence_artifact_id }}'), 'download must stay pinned to the current producer output');
+  assert.doesNotMatch(download, /github-token:|repository:|run-id:/, 'download must use the current workflow artifact service');
   assert.ok(publisherJob.includes('cloudflare-app-binding-authority.json'), 'ledger publisher must read the binding receipt rather than infer provider state');
   assert.ok(publisherJob.includes("method = existing ? 'PATCH' : 'POST'"), 'ledger publication must update the exact-main marker instead of blindly duplicating it');
   assert.ok(!publisherJob.includes('CLOUDFLARE_API_TOKEN'), 'ledger publisher must never receive a Cloudflare API token');

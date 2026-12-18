@@ -95,10 +95,6 @@ function safeWorkerRequestOperation(requestPath) {
   return null;
 }
 
-function errorMessage(error) {
-  return error instanceof Error ? error.message : String(error);
-}
-
 async function cfRequest(config, requestPath, options = {}, fetchImpl = fetch) {
   const response = await fetchImpl(`${API_BASE}${requestPath}`, {
     method: options.method || 'GET',
