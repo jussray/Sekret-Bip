@@ -30,6 +30,12 @@
       "contains": "local URI stays as fallback — not user-facing",
       "classification": "graceful-degradation",
       "reason": "Background Video Bip upload after the note is already saved locally. On failure the note keeps its local video URI and the 'uploading…' label clears in finally; no success state is set inside this catch."
+    },
+    {
+      "path": "worker/bridge-learning.ts",
+      "contains": "return json({error:'tutor unavailable'},502,cors);",
+      "classification": "explicit-result-failure",
+      "reason": "A rejected model request returns HTTP 502 without a reply, without bypassing moderation or participant rechecks."
     }
   ]
 }

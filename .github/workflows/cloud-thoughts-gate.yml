@@ -22,7 +22,7 @@ env:
 jobs:
   verify-cloud-thoughts:
     name: Canon, recovery, bundle, and authorization proof
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-22.04
     timeout-minutes: 25
 
     steps:
