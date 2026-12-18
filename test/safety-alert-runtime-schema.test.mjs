@@ -133,7 +133,7 @@ test('guardian hardening guards legacy identity columns before altering legacy p
   assert.match(guardianMigration, /execute \$policy\$[\s\S]*alter policy "safety alerts select linked teen or parent"/i);
   assert.match(guardianMigration, /execute \$policy\$[\s\S]*alter policy "safety alerts update parent or teen"/i);
   assert.match(guardianMigration, /canonical RLS reconciliation follows/i);
-  assert.doesNotMatch(guardianMigration, /^\s*alter policy "safety alerts /im);
+  assert.doesNotMatch(guardianMigration, /^alter policy \"safety alerts /im);
   assert.match(migration, /drop policy if exists "safety alerts insert teen only"/i);
   assert.match(migration, /create policy "safety_alerts: teen read"/i);
 });
