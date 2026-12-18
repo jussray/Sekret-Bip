@@ -269,7 +269,7 @@ export default function LoginScreen() {
       await sb.auth.signInWithOtp({ email: e, options: { shouldCreateUser: false } });
     } catch {
       // Keep account existence and provider details out of both feedback and logs.
-      if (__DEV__) console.warn('[auth] OTP request transport failed');
+      if (__DEV__) console.warn('AUTH_OTP_REQUEST_TRANSPORT_FAILED');
     } finally {
       setCodeFeedback('If this address has an account, a sign-in code may arrive. Check spam too.');
       setLoading(false);

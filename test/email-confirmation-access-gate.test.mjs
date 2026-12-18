@@ -89,7 +89,7 @@ test('OTP request keeps identical feedback and logs only a fixed dev transport m
         assert.deepEqual(errors, ['']);
         assert.deepEqual(feedback, ['', 'If this address has an account, a sign-in code may arrive. Check spam too.']);
         assert.deepEqual(loading, [true, false]);
-        assert.deepEqual(warnings, dev && outcome === 'transport-error' ? [['[auth] OTP request transport failed']] : []);
+        assert.deepEqual(warnings, dev && outcome === 'transport-error' ? [['AUTH_OTP_REQUEST_TRANSPORT_FAILED']] : []);
       });
     }
   }
