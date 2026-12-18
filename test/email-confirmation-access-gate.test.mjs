@@ -55,3 +55,42 @@ test('native push registration stays behind the provider-confirmed-email gate', 
   assert.match(notificationBootstrap, /!identity\.user\.email_confirmed_at/);
   assert.match(notificationBootstrap, /!session\.user\.is_anonymous && session\.user\.email_confirmed_at/);
 });
+
+test('email code login never enrolls and keeps confirmation gate', () => {
+  assert.match(login, /signInWithOtp\(\{ email: e, options: \{ shouldCreateUser: false \} \}\)/);
+  assert.match(login, /verifyOtp\(\{ email: e, token, type: 'email' \}\)/);
+  assert.match(login, /is_anonymous \|\| !data\.session\.user\.email_confirmed_at/);
+  assert.doesNotMatch(login, /shouldCreateUser: true/);
+});
+
+test('OTP request keeps identical feedback and logs only a fixed dev transport message', async (t) => {
+  const start = login.indexOf('async function handleRequestCode()');
+  const end = login.indexOf('async function handleVerifyCode()', start);
+  assert.ok(start >= 0 && end > start);
+  const build = new Function(
+    'loading', 'email', 'setError', 'setCodeFeedback', 'getSupabase',
+    'setLoading', 'shakeCard', '__DEV__', 'console',
+    login.slice(start, end) + '\nreturn handleRequestCode;',
+  );
+  for (const dev of [false, true]) {
+    for (const outcome of ['accepted', 'provider-error', 'transport-error']) {
+      await t.test(`${dev ? 'development' : 'production'}: ${outcome}`, async () => {
+        const feedback = [], warnings = [], loading = [], errors = [], requests = [];
+        const privateDetail = 'synthetic provider failure detail';
+        const request = build(false, ' fixture@example.invalid ', (v) => errors.push(v),
+          (v) => feedback.push(v), () => ({ auth: { async signInWithOtp(input) {
+            requests.push(input);
+            if (outcome === 'transport-error') throw new Error(privateDetail);
+            return { error: outcome === 'provider-error' ? new Error(privateDetail) : null };
+          } } }), (v) => loading.push(v), () => assert.fail('unexpected validation error'),
+          dev, { warn: (...args) => warnings.push(args) });
+        await request();
+        assert.deepEqual(requests, [{ email: 'fixture@example.invalid', options: { shouldCreateUser: false } }]);
+        assert.deepEqual(errors, ['']);
+        assert.deepEqual(feedback, ['', 'If this address has an account, a sign-in code may arrive. Check spam too.']);
+        assert.deepEqual(loading, [true, false]);
+        assert.deepEqual(warnings, dev && outcome === 'transport-error' ? [['AUTH_OTP_REQUEST_TRANSPORT_FAILED']] : []);
+      });
+    }
+  }
+});
