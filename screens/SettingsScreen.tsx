@@ -23,12 +23,12 @@ const VIBE_CONFIG: Record<string, {
   previewBg: any; glow: string; gtop: string; gbot: string;
 }> = {
   raylene: {
-    name: "Raylene's Room",  tagline: 'lavender · fairy lights · cozy bedroom',
+    name: "Suhana's Room",  tagline: 'lavender · fairy lights · cozy bedroom',
     emoji: '💜', previewBg: IMAGES.bgRayleneRoomEvening,
     glow: '#e879f9', gtop: 'rgba(80,0,80,0.55)',  gbot: 'rgba(20,0,45,0.90)',
   },
   rylane: {
-    name: "Rylane's Space",  tagline: 'midnight blue · city lights · chill night',
+    name: "Sy's Space",  tagline: 'midnight blue · city lights · chill night',
     emoji: '⚡', previewBg: IMAGES.bgRylaneRoomNight,
     glow: '#4DA3FF', gtop: 'rgba(0,20,70,0.55)',  gbot: 'rgba(0,8,30,0.90)',
   },
@@ -60,12 +60,12 @@ const SEKRET_PROFILES: Record<string, {
   name: string; emoji: string; title: string; tagline: string; avatar: any; accent: string;
 }> = {
   soft:   {
-    name: 'Raylene', emoji: '💜', title: 'Big Sis',
+    name: 'Suhana', emoji: '💜', title: 'Big Sis',
     tagline: 'warm, protective, emotionally real',
     avatar: IMAGES.rayleneNeutral, accent: '#e879f9',
   },
   rylane: {
-    name: 'Rylane',  emoji: '⚡', title: 'Loyal Bro',
+    name: 'Sy',  emoji: '⚡', title: 'Loyal Bro',
     tagline: 'street smart, down to earth, no cap',
     avatar: IMAGES.rylaneNeutral, accent: '#4DA3FF',
   },
@@ -117,7 +117,7 @@ export function SettingsScreen({
   const [inviteCode,    setInviteCode]    = useState('');
   const [isGenerating,  setIsGenerating]  = useState(false);
   const [codeInput,     setCodeInput]     = useState('');
-  const [redeemStatus,  setRedeemStatus]  = useState<'idle' | 'ok' | 'not_found' | 'error'>('idle');
+  const [redeemStatus,  setRedeemStatus]  = useState<'idle' | 'pending' | 'not_found' | 'error'>('idle');
   const [isRedeeming,   setIsRedeeming]   = useState(false);
 
   const [reportNote,    setReportNote]    = useState('');
@@ -144,7 +144,7 @@ export function SettingsScreen({
     const result = await redeemParentLink(codeInput.trim());
     setIsRedeeming(false);
     setRedeemStatus(result);
-    if (result === 'ok') setCodeInput('');
+    if (result === 'pending') setCodeInput('');
   }, [codeInput]);
 
   const handleSubmitReport = useCallback(async () => {
@@ -525,15 +525,15 @@ export function SettingsScreen({
               </Text>
               <TextInput
                 style={[styles.codeInput, { borderColor: glow + '66', color: '#fff' }]}
-                placeholder="enter 6-letter code"
+                placeholder="enter 8-character code"
                 placeholderTextColor="#7c6899"
                 autoCapitalize="characters"
-                maxLength={6}
+                maxLength={8}
                 value={codeInput}
                 onChangeText={v => { setCodeInput(v); setRedeemStatus('idle'); }}
               />
-              {redeemStatus === 'ok' && (
-                <Text style={[styles.privacyText, { color: '#34d399' }]}>✓ Linked! You're now connected.</Text>
+              {redeemStatus === 'pending' && (
+                <Text style={[styles.privacyText, { color: '#34d399' }]}>Request sent. The teen must approve before Bridge access starts.</Text>
               )}
               {redeemStatus === 'not_found' && (
                 <Text style={[styles.privacyText, { color: '#f87171' }]}>Code not found or already used — check with your teen.</Text>
