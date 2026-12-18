@@ -4,7 +4,10 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
+import { assertReadOnlySql } from './helpers/assert-read-only-sql.mjs';
+
 import {
+  CIRCLE_AUTH_POLICY_REQUIREMENTS,
   PRODUCTION_HISTORY_ACCEPTED_ALIASES,
   PRODUCTION_HISTORY_AUTHORITY_FLOOR,
   buildReadOnlyQuery,
@@ -98,6 +101,8 @@ test('production history authority starts at the accepted issue 502 identity-syn
 
 test('accepted production aliases are explicit evidence-backed receipt pairs', () => {
   assert.deepEqual(PRODUCTION_HISTORY_ACCEPTED_ALIASES, {
+    '20260718035000': '20260723203050',
+    '20260718035500': '20260723203116',
     '20260805170500': '20260806020640',
     '20260806024500': '20260808073044',
     '20260808222500': '20260808221720',
@@ -139,7 +144,7 @@ test('read-only witness queries full live migration identity history', () => {
   assert.match(query, /jsonb_agg/i);
   assert.match(query, /jsonb_build_object\('version', version, 'name', name\)/i);
   assert.match(query, /from supabase_migrations\.schema_migrations/i);
-  assert.doesNotMatch(query, /\b(insert|update|delete|alter|drop|create|grant|revoke)\b/i);
+  assertReadOnlySql(query);
 });
 
 test('row normalization accepts Management API response wrappers', () => {
@@ -433,36 +438,36 @@ test('Cloudflare release workflow validates a trusted current-main target before
   );
 });
 
-test('blocked release receipts use trusted current-main publisher code even when target validation fails before checkout', () => {
+test('blocked release receipts stage the trusted publisher dependency closure from one exact current-main tree', () => {
   const workflow = fs.readFileSync(workflowPath, 'utf8');
 
-  assert.match(workflow, /trusted_publisher="\$RUNNER_TEMP\/sekret-publish-production-release-observation\.mjs"/);
-  assert.match(workflow, /Accept: application\/vnd\.github\.raw\+json/);
-  assert.match(workflow, /contents\/scripts\/publish-production-release-observation\.mjs\?ref=\$current_main/);
-  assert.match(workflow, /test -s "\$trusted_publisher"/);
-  assert.match(workflow, /Publish blocked exact production observation[\s\S]*node "\$RUNNER_TEMP\/sekret-publish-production-release-observation\.mjs"/);
+  assert.ok(workflow.includes('trusted_release_dir="$RUNNER_TEMP/sekret-production-release-proof"'));
+  assert.ok(workflow.includes('for script in publish-production-release-observation.mjs production-release-checks.mjs; do'));
+  assert.ok(workflow.includes('/contents/scripts/$script?ref=$current_main'));
+  assert.ok(workflow.includes('test -s "$trusted_release_dir/$script"'));
+  assert.ok(workflow.includes('node "$RUNNER_TEMP/sekret-production-release-proof/publish-production-release-observation.mjs"'));
 
   const currentMainIndex = workflow.indexOf('current_main="$({');
-  const trustedPublisherIndex = workflow.indexOf('trusted_publisher="$RUNNER_TEMP/sekret-publish-production-release-observation.mjs"');
+  const trustedReleaseDirIndex = workflow.indexOf('trusted_release_dir="$RUNNER_TEMP/sekret-production-release-proof"');
   const targetFormatIndex = workflow.indexOf('[[ "$TARGET_SHA" =~ ^[0-9a-fA-F]{40}$ ]]');
   const checkoutIndex = workflow.indexOf('name: Check out release commit under verification');
   const blockerIndex = workflow.indexOf('name: Publish blocked exact production observation');
-  const trustedBlockerRunIndex = workflow.indexOf('node "$RUNNER_TEMP/sekret-publish-production-release-observation.mjs"');
+  const trustedBlockerRunIndex = workflow.indexOf('node "$RUNNER_TEMP/sekret-production-release-proof/publish-production-release-observation.mjs"');
 
   for (const [label, index] of [
     ['current main lookup', currentMainIndex],
-    ['trusted publisher fetch', trustedPublisherIndex],
+    ['trusted dependency staging', trustedReleaseDirIndex],
     ['target format validation', targetFormatIndex],
     ['release checkout', checkoutIndex],
     ['blocked observation step', blockerIndex],
     ['trusted blocker publisher run', trustedBlockerRunIndex],
   ]) {
-    assert.notEqual(index, -1, `${label} must exist`);
+    assert.notEqual(index, -1, label + ' must exist');
   }
 
   assert.ok(
-    currentMainIndex < trustedPublisherIndex && trustedPublisherIndex < targetFormatIndex,
-    'Trusted current-main publisher code must be retained before malformed or stale targets can fail',
+    currentMainIndex < trustedReleaseDirIndex && trustedReleaseDirIndex < targetFormatIndex,
+    'The complete publisher dependency closure must be pinned to current main before an invalid target can fail',
   );
   assert.ok(
     targetFormatIndex < checkoutIndex,
@@ -470,7 +475,7 @@ test('blocked release receipts use trusted current-main publisher code even when
   );
   assert.ok(
     blockerIndex < trustedBlockerRunIndex,
-    'The blocked-attempt step must execute the trusted runner-temp publisher',
+    'The blocked-attempt step must execute the trusted current-main publisher',
   );
 });
 
@@ -486,7 +491,7 @@ test('production verifier serializes release checks and revalidates current main
 
   const installIndex = workflow.indexOf('name: Install repository dependencies');
   const revalidateIndex = workflow.indexOf('name: Revalidate current main before Production secret use');
-  const schemaWitnessIndex = workflow.indexOf('name: Verify exact Supabase production schema contract');
+  const schemaWitnessIndex = workflow.indexOf('name: Verify exact Supabase runtime and schema contracts');
   const secretIndex = workflow.indexOf('SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}');
 
   for (const [label, index] of [
@@ -506,4 +511,78 @@ test('production verifier serializes release checks and revalidates current main
     schemaWitnessIndex < secretIndex,
     'The Production token must remain scoped to the schema-witness step only',
   );
+});
+
+test('post-apply Open Bip witness requires a true catalog result and records no raw metadata', async (t) => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sekret-open-bip-catalog-'));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const evidencePath = path.join(tmp, 'evidence.json');
+  const migrations = [{ version: CURRENT_MAIN_SCHEMA_HEAD, name: 'latest' }];
+  for (const value of [undefined, null, false, 'true', true]) {
+    const run = verifySupabaseProductionSchema({
+      config: { token: 'synthetic-test-token', projectRef: 'tbsevonvegdnlyjgplmm', evidencePath },
+      repositoryMigrations: migrations,
+      requireOpenBipCatalog: true,
+      fetchImpl: async (url, request) => {
+        assert.match(url, /\/database\/query$/);
+        const body = JSON.parse(request.body);
+        assert.equal(body.read_only, true);
+        assert.match(body.query, /as open_bip_catalog_verified/);
+        return fakeResponse({ body: [{
+          ...historyRow(migrations),
+          open_bip_catalog_verified: value,
+          raw_fixture: 'redacted-fixture-row',
+        }] });
+      },
+    });
+    if (value === true) assert.equal((await run).verified, true);
+    else await assert.rejects(run, /SUPABASE_OPEN_BIP_CATALOG_AUTHORIZATION_DRIFT/);
+    const text = fs.readFileSync(evidencePath, 'utf8');
+    const result = JSON.parse(text);
+    assert.equal(result.openBipCatalogRequired, true);
+    assert.equal(result.openBipCatalogVerified, value === true);
+    assert.equal(result.verified, value === true);
+    assert.doesNotMatch(text, /redacted-fixture-row|synthetic-test-token/);
+  }
+});
+
+test('Open Bip catalog success cannot override authenticated-only or PUBLIC-role policy drift', async (t) => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sekret-combined-authorization-'));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const migrations = [{ version: CURRENT_MAIN_SCHEMA_HEAD, name: 'latest' }];
+  const evidencePath = path.join(tmp, 'evidence.json');
+  const expectedCircle = CIRCLE_AUTH_POLICY_REQUIREMENTS.length;
+  const cases = [
+    { circle: expectedCircle, publicRoles: 0, catalog: true, error: null },
+    { circle: expectedCircle - 1, publicRoles: 0, catalog: true, error: /SUPABASE_CIRCLE_POLICY_ROLE_DRIFT/ },
+    { circle: expectedCircle, publicRoles: 1, catalog: true, error: /SUPABASE_PUBLIC_POLICY_ROLE_DRIFT/ },
+    { circle: expectedCircle, publicRoles: 0, catalog: false, error: /SUPABASE_OPEN_BIP_CATALOG_AUTHORIZATION_DRIFT/ },
+  ];
+  for (const scenario of cases) {
+    const run = verifySupabaseProductionSchema({
+      config: { token: 'synthetic-test-token', projectRef: 'tbsevonvegdnlyjgplmm', evidencePath },
+      repositoryMigrations: migrations,
+      requireCircleAuthState: true,
+      requirePublicRoleState: true,
+      requireOpenBipCatalog: true,
+      fetchImpl: async (_url, request) => {
+        const body = JSON.parse(request.body);
+        assert.equal(body.read_only, true);
+        assert.match(body.query, /as circle_authenticated_policy_count/);
+        assert.match(body.query, /as public_role_policy_count/);
+        assert.match(body.query, /as open_bip_catalog_verified/);
+        return fakeResponse({ body: [{
+          ...historyRow(migrations),
+          circle_authenticated_policy_count: scenario.circle,
+          public_role_policy_count: scenario.publicRoles,
+          open_bip_catalog_verified: scenario.catalog,
+        }] });
+      },
+    });
+    if (scenario.error) await assert.rejects(run, scenario.error);
+    else assert.equal((await run).verified, true);
+    const evidence = JSON.parse(fs.readFileSync(evidencePath, 'utf8'));
+    assert.equal(evidence.verified, !scenario.error);
+    assert.equal(evidence.openBipCatalogVerified, scenario.catalog);
+  }
 });

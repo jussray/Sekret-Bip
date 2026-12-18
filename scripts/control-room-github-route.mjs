@@ -115,7 +115,10 @@ function verifyNetwork(checkout) {
     const auth = run('gh', ['auth', 'status', '--hostname', 'github.com']);
     if (auth.ok) {
       const api = run('gh', ['api', `repos/${EXPECTED_REPOSITORY}`, '--jq', '.full_name']);
-      if (api.ok && api.stdout.trim().toLowerCase() === EXPECTED_REPOSITORY.toLowerCase()) {
+      if (api.ok) {
+        if (api.stdout.trim().toLowerCase() !== EXPECTED_REPOSITORY.toLowerCase()) {
+          throw new Error('repository_provider_identity_mismatch');
+        }
         return { ok: true, transport: 'gh-api' };
       }
     }

@@ -23,11 +23,13 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useVerificationContext } from '@/context/VerificationContext';
 import type { AccountSide } from '@/features/identity/accountProfile';
 import {
+  buildEmailConfirmationRedirectUrl,
   clearEmailConfirmationUrl,
   parseEmailConfirmationUrl,
 } from '@/features/auth/emailConfirmation';
 import { fetchPostAuthBootstrap } from '@/services/auth/postAuthBootstrap';
 import { getSupabase } from '@/utils/supabase';
+import { createConfirmationResend } from '@/features/auth/confirmationResend.mjs';
 
 function authErrorMessage(error: unknown): string {
   if (error instanceof Error) return error.message;
@@ -84,6 +86,19 @@ export default function LoginScreen() {
   const [error, setError]         = useState('');
   const [loading, setLoading]     = useState(false);
   const [pwVisible, setPwVisible] = useState(false);
+  const [resendBusy, setResendBusy] = useState(false);
+  const [resendFeedback, setResendFeedback] = useState('');
+  const [resendWait, setResendWait] = useState(0);
+  const [code, setCode] = useState('');
+  const [codeFeedback, setCodeFeedback] = useState('');
+  const resend = useRef(createConfirmationResend()).current;
+  const resendBusyRef = useRef(false);
+
+  useEffect(() => {
+    if (resendWait <= 0) return;
+    const timer = setTimeout(() => setResendWait(resend.remainingMs()), Math.min(resendWait, 1000));
+    return () => clearTimeout(timer);
+  }, [resendWait, resend]);
 
   const shakeAnim = useRef(new Animated.Value(0)).current;
   const confirmationHandled = useRef(false);
@@ -120,12 +135,22 @@ export default function LoginScreen() {
             return;
           }
 
+          if (parsed.kind === 'code') {
+            const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(parsed.code);
+            if (exchangeError) {
+              setError('We could not finish confirming your email. You can sign in manually or request a new confirmation link.');
+              return;
+            }
+          }
           if (parsed.kind === 'tokens') {
             const { error: sessionError } = await supabase.auth.setSession({
               access_token: parsed.accessToken,
               refresh_token: parsed.refreshToken,
             });
-            if (sessionError) return;
+            if (sessionError) {
+              setError('We could not finish confirming your email. You can sign in manually or request a new confirmation link.');
+              return;
+            }
           }
         }
 
@@ -165,8 +190,37 @@ export default function LoginScreen() {
     };
   }, [emailConfirmed, preferredSide, refreshVerification]);
 
+  async function handleResendConfirmation() {
+    if (loading || resendBusyRef.current) return;
+    const sb = getSupabase();
+    if (!sb) {
+      setResendFeedback('We could not request another link right now. Please try again later.');
+      return;
+    }
+    resendBusyRef.current = true;
+    setResendBusy(true);
+    setResendFeedback('');
+    try {
+      const result = await resend.request(email, (recipient) => sb.auth.resend({
+        type: 'signup',
+        email: recipient,
+        options: { emailRedirectTo: buildEmailConfirmationRedirectUrl(preferredSide) },
+      }));
+      if (result === 'invalid') setResendFeedback('Enter a valid email address first.');
+      else if (result === 'throttled') setResendFeedback('Please wait before requesting another confirmation link.');
+      else if (result === 'accepted') setResendFeedback('Request accepted. If your account still needs confirmation, a link may arrive. Check spam too.');
+      else setResendFeedback('We could not request another link right now. Please try again later.');
+    } finally {
+      setResendWait(resend.remainingMs());
+      resendBusyRef.current = false;
+      setResendBusy(false);
+    }
+  }
+
   async function handleSignIn() {
+    if (resendBusyRef.current) return;
     setError('');
+    setResendFeedback('');
     const e = email.trim();
     const p = password;
     if (!e || !p) {
@@ -201,6 +255,55 @@ export default function LoginScreen() {
     }
   }
 
+  // Chief email-code parity: code login never enrolls (shouldCreateUser:false),
+  // generic feedback, and the same post-auth bootstrap/confirmation gate as password.
+  async function handleRequestCode() {
+    if (loading) return;
+    setError(''); setCodeFeedback('');
+    const e = email.trim();
+    if (!e) { setError('Enter your email first.'); shakeCard(); return; }
+    const sb = getSupabase();
+    if (!sb) { setError('Auth unavailable. Check the Supabase app configuration.'); return; }
+    setLoading(true);
+    try {
+      await sb.auth.signInWithOtp({ email: e, options: { shouldCreateUser: false } });
+    } catch {
+      // Keep account existence and provider details out of both feedback and logs.
+      if (__DEV__) console.warn('AUTH_OTP_REQUEST_TRANSPORT_FAILED');
+    } finally {
+      setCodeFeedback('If this address has an account, a sign-in code may arrive. Check spam too.');
+      setLoading(false);
+    }
+  }
+
+  async function handleVerifyCode() {
+    if (loading) return;
+    setError(''); setCodeFeedback('');
+    const e = email.trim();
+    const token = code.trim();
+    if (!e || !/^\d{6,10}$/.test(token)) { setError('Enter your email and sign-in code.'); shakeCard(); return; }
+    const sb = getSupabase();
+    if (!sb) { setError('Auth unavailable. Check the Supabase app configuration.'); return; }
+    setLoading(true);
+    try {
+      const { data, error: authErr } = await sb.auth.verifyOtp({ email: e, token, type: 'email' });
+      if (authErr || !data.session?.user || data.session.user.is_anonymous || !data.session.user.email_confirmed_at) {
+        setCode('');
+        setError('Sign-in code invalid or expired.');
+        shakeCard();
+        return;
+      }
+      setCode('');
+      const bootstrap = await fetchPostAuthBootstrap(preferredSide);
+      await refreshVerification();
+      router.replace(bootstrap.nextRoute as never);
+    } catch (caught) {
+      setCode('');
+      setError(readableAuthError(caught));
+      shakeCard();
+    } finally { setLoading(false); }
+  }
+
   return (
     <KeyboardAvoidingView
       style={s.root}
@@ -213,7 +316,7 @@ export default function LoginScreen() {
           <Text style={s.heart}>♡</Text>
         </View>
 
-        <Text style={s.tagline}>sign in to continue</Text>
+        <Text style={s.tagline}>{preferredSide === 'parent' ? 'Welcome back to Parent Space.' : 'Your space is waiting.'}</Text>
 
         {passwordReset ? (
           <View style={s.successBanner}>
@@ -226,7 +329,7 @@ export default function LoginScreen() {
         <View style={[s.inputWrap, error && !email ? s.inputError : null]}>
           <TextInput
             style={s.input}
-            placeholder="Phone number, username or email"
+            placeholder="Email address"
             placeholderTextColor={MUTED}
             autoCapitalize="none"
             autoComplete="email"
@@ -234,8 +337,8 @@ export default function LoginScreen() {
             keyboardType="email-address"
             textContentType="emailAddress"
             value={email}
-            editable={!loading}
-            onChangeText={t => { setEmail(t); setError(''); }}
+            editable={!loading && !resendBusy}
+            onChangeText={t => { setEmail(t); setError(''); setResendFeedback(''); }}
             accessibilityLabel="Email"
           />
         </View>
@@ -269,6 +372,20 @@ export default function LoginScreen() {
         ) : null}
 
         <TouchableOpacity
+          onPress={handleResendConfirmation}
+          disabled={loading || resendBusy || resendWait > 0}
+          accessibilityRole="button"
+          accessibilityLabel="Resend confirmation email"
+          accessibilityState={{ disabled: loading || resendBusy || resendWait > 0, busy: resendBusy }}
+          style={s.resendRow}
+        >
+          <Text style={s.forgotText}>
+            {resendBusy ? 'Requesting link…' : resendWait > 0 ? `Resend available in ${Math.ceil(resendWait / 1000)}s` : 'Resend confirmation email'}
+          </Text>
+        </TouchableOpacity>
+        {resendFeedback ? <Text style={s.resendFeedback} accessibilityRole="alert">{resendFeedback}</Text> : null}
+
+        <TouchableOpacity
           onPress={() => router.push(authRoute('/(auth)/forgot-password', preferredSide) as never)}
           style={s.forgotRow}
           accessibilityRole="link"
@@ -280,7 +397,7 @@ export default function LoginScreen() {
         <TouchableOpacity
           style={[s.btn, (loading || !email || !password) && s.btnDim]}
           onPress={handleSignIn}
-          disabled={loading}
+          disabled={loading || resendBusy}
           activeOpacity={0.82}
           accessibilityRole="button"
           accessibilityLabel="Log in"
@@ -289,6 +406,46 @@ export default function LoginScreen() {
             ? <ActivityIndicator color="#fff" size="small" />
             : <Text style={s.btnText}>Log in</Text>
           }
+        </TouchableOpacity>
+
+
+        <TouchableOpacity
+          onPress={handleRequestCode}
+          disabled={loading}
+          accessibilityRole="button"
+          accessibilityLabel="Email me a sign-in code"
+          style={s.forgotRow}
+        >
+          <Text style={s.forgotText}>Email me a sign-in code</Text>
+        </TouchableOpacity>
+        {codeFeedback ? <Text style={s.resendFeedback} accessibilityRole="alert">{codeFeedback}</Text> : null}
+        <View style={[s.inputWrap, { marginBottom: 6 }]}>
+          <TextInput
+            style={s.input}
+            placeholder="Sign-in code"
+            placeholderTextColor={MUTED}
+            autoCapitalize="none"
+            autoComplete="one-time-code"
+            autoCorrect={false}
+            keyboardType="number-pad"
+            textContentType="oneTimeCode"
+            value={code}
+            editable={!loading}
+            onChangeText={t => { setCode(t); setError(''); }}
+            onSubmitEditing={handleVerifyCode}
+            returnKeyType="go"
+            accessibilityLabel="Sign-in code"
+          />
+        </View>
+        <TouchableOpacity
+          style={[s.btn, (loading || !email || !code) && s.btnDim]}
+          onPress={handleVerifyCode}
+          disabled={loading}
+          activeOpacity={0.82}
+          accessibilityRole="button"
+          accessibilityLabel="Verify sign-in code"
+        >
+          <Text style={s.btnText}>Verify code</Text>
         </TouchableOpacity>
 
         <View style={s.dividerRow}>
@@ -400,6 +557,8 @@ const s = StyleSheet.create({
     marginBottom: 6,
     marginLeft: 2,
   },
+  resendRow: { alignSelf: 'flex-start', paddingVertical: 10 },
+  resendFeedback: { color: '#c4b5fd', fontSize: 12, alignSelf: 'flex-start', marginBottom: 8 },
   forgotRow: { alignSelf: 'flex-end', marginBottom: 20 },
   forgotText: { color: '#a78bfa', fontSize: 13, fontWeight: '600' },
   btn: {
