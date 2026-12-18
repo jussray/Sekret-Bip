@@ -8,6 +8,8 @@ on:
       - Type Check
       - Implementation Evidence
       - Founder Shield
+      - EAS Build
+      - Mobile Store Readiness
       - Playwright Smoke and Guardrails
       - Production Smoke
       - Live Signup Proof
@@ -18,6 +20,11 @@ on:
       - Audit Cloudflare Worker and Pages Branch Authority
       - Reconcile Cloudflare Workers Build Trigger
       - Control Room Test Ledger
+      - Control Room Test Ledger CI
+      - SonarQube analysis
+      - Supabase PR Preview
+      - PR Continuity
+      - GitHub Merge Membrane
       - Reconcile app.sekretbip.net Frontend Ownership
     types: [completed]
 
@@ -65,7 +72,7 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '24'
-      - name: Capture skipped tests and skipped jobs from exact run
+      - name: Capture skipped tests, jobs and steps from exact run
         env:
           GH_TOKEN: ${{ github.token }}
           CONTROL_ROOM_GITHUB_RUN_ID: ${{ github.event.workflow_run.id }}

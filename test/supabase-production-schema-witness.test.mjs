@@ -7,6 +7,7 @@ import test from 'node:test';
 import { assertReadOnlySql } from './helpers/assert-read-only-sql.mjs';
 
 import {
+  CIRCLE_AUTH_POLICY_REQUIREMENTS,
   PRODUCTION_HISTORY_ACCEPTED_ALIASES,
   PRODUCTION_HISTORY_AUTHORITY_FLOOR,
   buildReadOnlyQuery,
@@ -510,4 +511,78 @@ test('production verifier serializes release checks and revalidates current main
     schemaWitnessIndex < secretIndex,
     'The Production token must remain scoped to the schema-witness step only',
   );
+});
+
+test('post-apply Open Bip witness requires a true catalog result and records no raw metadata', async (t) => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sekret-open-bip-catalog-'));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const evidencePath = path.join(tmp, 'evidence.json');
+  const migrations = [{ version: CURRENT_MAIN_SCHEMA_HEAD, name: 'latest' }];
+  for (const value of [undefined, null, false, 'true', true]) {
+    const run = verifySupabaseProductionSchema({
+      config: { token: 'synthetic-test-token', projectRef: 'tbsevonvegdnlyjgplmm', evidencePath },
+      repositoryMigrations: migrations,
+      requireOpenBipCatalog: true,
+      fetchImpl: async (url, request) => {
+        assert.match(url, /\/database\/query$/);
+        const body = JSON.parse(request.body);
+        assert.equal(body.read_only, true);
+        assert.match(body.query, /as open_bip_catalog_verified/);
+        return fakeResponse({ body: [{
+          ...historyRow(migrations),
+          open_bip_catalog_verified: value,
+          raw_fixture: 'redacted-fixture-row',
+        }] });
+      },
+    });
+    if (value === true) assert.equal((await run).verified, true);
+    else await assert.rejects(run, /SUPABASE_OPEN_BIP_CATALOG_AUTHORIZATION_DRIFT/);
+    const text = fs.readFileSync(evidencePath, 'utf8');
+    const result = JSON.parse(text);
+    assert.equal(result.openBipCatalogRequired, true);
+    assert.equal(result.openBipCatalogVerified, value === true);
+    assert.equal(result.verified, value === true);
+    assert.doesNotMatch(text, /redacted-fixture-row|synthetic-test-token/);
+  }
+});
+
+test('Open Bip catalog success cannot override authenticated-only or PUBLIC-role policy drift', async (t) => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sekret-combined-authorization-'));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const migrations = [{ version: CURRENT_MAIN_SCHEMA_HEAD, name: 'latest' }];
+  const evidencePath = path.join(tmp, 'evidence.json');
+  const expectedCircle = CIRCLE_AUTH_POLICY_REQUIREMENTS.length;
+  const cases = [
+    { circle: expectedCircle, publicRoles: 0, catalog: true, error: null },
+    { circle: expectedCircle - 1, publicRoles: 0, catalog: true, error: /SUPABASE_CIRCLE_POLICY_ROLE_DRIFT/ },
+    { circle: expectedCircle, publicRoles: 1, catalog: true, error: /SUPABASE_PUBLIC_POLICY_ROLE_DRIFT/ },
+    { circle: expectedCircle, publicRoles: 0, catalog: false, error: /SUPABASE_OPEN_BIP_CATALOG_AUTHORIZATION_DRIFT/ },
+  ];
+  for (const scenario of cases) {
+    const run = verifySupabaseProductionSchema({
+      config: { token: 'synthetic-test-token', projectRef: 'tbsevonvegdnlyjgplmm', evidencePath },
+      repositoryMigrations: migrations,
+      requireCircleAuthState: true,
+      requirePublicRoleState: true,
+      requireOpenBipCatalog: true,
+      fetchImpl: async (_url, request) => {
+        const body = JSON.parse(request.body);
+        assert.equal(body.read_only, true);
+        assert.match(body.query, /as circle_authenticated_policy_count/);
+        assert.match(body.query, /as public_role_policy_count/);
+        assert.match(body.query, /as open_bip_catalog_verified/);
+        return fakeResponse({ body: [{
+          ...historyRow(migrations),
+          circle_authenticated_policy_count: scenario.circle,
+          public_role_policy_count: scenario.publicRoles,
+          open_bip_catalog_verified: scenario.catalog,
+        }] });
+      },
+    });
+    if (scenario.error) await assert.rejects(run, scenario.error);
+    else assert.equal((await run).verified, true);
+    const evidence = JSON.parse(fs.readFileSync(evidencePath, 'utf8'));
+    assert.equal(evidence.verified, !scenario.error);
+    assert.equal(evidence.openBipCatalogVerified, scenario.catalog);
+  }
 });

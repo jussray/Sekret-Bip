@@ -90,13 +90,43 @@ function parseArgs(args) {
   return options;
 }
 
+// Accept the read-only production schema verifier's aggregate SQL export without dropping legacy versions.
+export function extractRemoteVersions(parsed) {
+  if (parsed && !Array.isArray(parsed) && typeof parsed === 'object' && (
+    (Object.hasOwn(parsed, 'success') && parsed.success !== true) ||
+    (Object.hasOwn(parsed, 'errors') && (!Array.isArray(parsed.errors) || parsed.errors.length !== 0)) ||
+    (Object.hasOwn(parsed, 'error') && parsed.error !== null)
+  )) throw new Error('Remote history export reported failure or malformed status.');
+  const keys = ['migrations', 'result', 'data', 'rows'];
+  const present = parsed && !Array.isArray(parsed) && typeof parsed === 'object'
+    ? keys.filter(key => Object.hasOwn(parsed, key)) : [];
+  if (present.length > 1) throw new Error('Ambiguous remote history envelope.');
+  const rows = Array.isArray(parsed) ? parsed : present.length === 1 ? parsed[present[0]] : null;
+  if (!Array.isArray(rows)) throw new Error('Remote history must contain a JSON array.');
+  const aggregates = rows.filter(row => row && typeof row === 'object' && Object.hasOwn(row, 'migration_history'));
+  if (!aggregates.length) return rows;
+  if (rows.length !== 1 || aggregates.length !== 1 || Object.hasOwn(aggregates[0], 'version')) {
+    throw new Error('Ambiguous aggregate remote history.');
+  }
+  const row = aggregates[0];
+  const history = typeof row.migration_history === 'string' ? JSON.parse(row.migration_history) : row.migration_history;
+  if (!Array.isArray(history) || !history.length) throw new Error('Aggregate migration history must be a nonempty array.');
+  const versions = history.map(item => typeof item === 'string' ? item : item?.version);
+  if (versions.some(version => typeof version !== 'string' || !/^(?:\d{4}|\d{8}|\d{14})$/.test(version))) {
+    throw new Error('Aggregate migration history has an invalid version.');
+  }
+  if (typeof row.live_max_version !== 'string' || versions.slice().sort().at(-1) !== row.live_max_version) {
+    throw new Error('Aggregate migration history does not match its reported maximum.');
+  }
+  return history;
+}
+
 export async function auditFromFiles({ migrationsDir, remoteFile = null }) {
   const local = indexLocalMigrations(await fs.readdir(migrationsDir));
   let remote = null;
   if (remoteFile) {
     const parsed = JSON.parse(await fs.readFile(remoteFile, 'utf8'));
-    remote = Array.isArray(parsed) ? parsed : parsed?.migrations;
-    if (!Array.isArray(remote)) throw new Error('Remote history must be a JSON array or an object containing migrations.');
+    remote = extractRemoteVersions(parsed);
   }
   return analyzeMigrationVersions(local, remote);
 }

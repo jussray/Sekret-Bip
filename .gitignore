@@ -78,3 +78,5 @@ assets/images/archive/
 
 # ── Claude Code agent worktrees (isolated background-agent working dirs) ──
 .claude/worktrees/
+
+/playwright/.cache/
