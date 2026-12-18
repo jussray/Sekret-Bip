@@ -472,6 +472,32 @@ test('classifies only evidenced 403 rate limits as retryable', () => {
   assert.equal(isRetryableGithubResponse(response(403, '{}')), false);
 });
 
+test('bounds provider requests and transport retry delay without following redirects', async () => {
+  let calls = 0;
+  const delays = [];
+  const requests = [];
+  const payload = await githubJson('https://api.github.test/check-runs', 'redacted-token', {
+    maxAttempts: 2,
+    baseDelayMs: 100,
+    maxDelayMs: 20,
+    sleepImpl: async delay => delays.push(delay),
+    fetchImpl: async (_url, options) => {
+      requests.push(options);
+      calls += 1;
+      if (calls === 1) throw new Error('transport failure');
+      return response(200, '{}', {check_runs: []});
+    },
+  });
+  assert.deepEqual(payload, {check_runs: []});
+  assert.equal(calls, 2);
+  assert.deepEqual(delays, [20]);
+  for (const request of requests) {
+    assert.ok(request.signal instanceof AbortSignal);
+    assert.equal(request.redirect, 'error');
+  }
+  assert.notEqual(requests[0].signal, requests[1].signal);
+});
+
 test('retries transient GitHub provider errors and returns the recovered payload', async () => {
   let calls = 0;
   const delays = [];
@@ -993,4 +1019,52 @@ test('Marketplace SSO identifies a claimed target without granting provider auth
   assert.equal(classifyProviderAuthority(run(url(FOREIGN_SUPABASE))).providerAuthority, 'foreign-target');
   assert.equal(classifyProviderAuthority(run(url(BIP_SUPABASE)+'&resource_id='+FOREIGN_SUPABASE)).providerTarget, null);
   assert.equal(classifyProviderAuthority(run(url(BIP_SUPABASE).replace('vercel.com','vercel.com.example.org'))).providerTarget, null);
+});
+
+test('startup failure and pending retry on distinct branches cannot collapse into one check', () => {
+  const failed = {id: 701, workflow_id: 10, name: 'PR Continuity', event: 'pull_request_target',
+    path: '.github/workflows/pr-continuity.yml', head_branch: 'fix/one', head_sha: SHA,
+    status: 'completed', conclusion: 'startup_failure'};
+  const pending = {...failed, id: 702, head_branch: 'fix/two', run_attempt: 2,
+    status: 'in_progress', conclusion: null};
+  const rows = workflowStartupFailureChecks([failed, pending], SHA, 'jussray/Sekret-Bip');
+  const selected = selectLatestChecks(rows, SHA);
+  assert.equal(selected.length, 2);
+  assert.deepEqual(selected.map(row => row.state).sort(), ['failed', 'running']);
+  assert.throws(() => assertLedgerMergeReady(buildTestLedger({repository: 'jussray/Sekret-Bip',
+    sha: SHA, checks: selected, observerState: 'stable'})));
+  const bothFailed = selectLatestChecks(workflowStartupFailureChecks([
+    failed, {...failed, id: 703, head_branch: 'fix/two'},
+  ], SHA, 'jussray/Sekret-Bip'), SHA);
+  assert.equal(bothFailed.length, 2);
+  assert.ok(bothFailed.every(row => row.state === 'failed'));
+  const recovered = selectLatestChecks(workflowStartupFailureChecks([
+    failed, {...failed, id: 703, head_branch: 'fix/two'},
+    {...failed, id: 704, conclusion: 'success'},
+  ], SHA, 'jussray/Sekret-Bip'), SHA);
+  assert.equal(recovered.length, 1);
+  assert.equal(recovered[0].id, '703');
+  assert.equal(recovered[0].state, 'failed');
+});
+
+test('startup recovery follows attempt start chronology even when the successful rerun has a lower run ID', () => {
+  const repo = 'jussray/Sekret-Bip';
+  const failure = {id: 900, workflow_id: 10, name: 'PR Continuity', event: 'pull_request_target',
+    path: '.github/workflows/pr-continuity.yml', head_branch: 'fix/ledger', head_sha: SHA,
+    status: 'completed', conclusion: 'startup_failure', run_attempt: 1,
+    run_started_at: '2026-12-12T10:00:00Z'};
+  const recovery = {...failure, id: 899, run_attempt: 2, conclusion: 'success',
+    run_started_at: '2026-12-12T10:02:00Z'};
+  for (const runs of [[failure, recovery], [recovery, failure]]) {
+    assert.deepEqual(workflowStartupFailureChecks(runs, SHA, repo), []);
+  }
+  const skipped = {...failure, id: 901, conclusion: 'skipped', run_started_at: '2026-12-12T10:03:00Z'};
+  assert.deepEqual(workflowStartupFailureChecks([failure, recovery, skipped], SHA, repo), []);
+  const pending = {...skipped, status: 'in_progress', conclusion: null};
+  assert.equal(mapCheckState(workflowStartupFailureChecks([failure, recovery, pending], SHA, repo)[0]), 'running');
+  const freshFailure = {...skipped, conclusion: 'startup_failure'};
+  assert.equal(workflowStartupFailureChecks([failure, recovery, freshFailure], SHA, repo)[0].id, '901');
+  assert.deepEqual(workflowStartupFailureChecks([failure, {...recovery, event: 'pull_request'}], SHA, repo), []);
+  const olderTwin = {...recovery, event: 'pull_request', run_started_at: '2026-12-12T09:59:00Z'};
+  assert.equal(workflowStartupFailureChecks([failure, olderTwin], SHA, repo)[0].id, '900');
 });
