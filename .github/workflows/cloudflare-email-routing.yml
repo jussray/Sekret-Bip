@@ -144,6 +144,7 @@ jobs:
           name: cloudflare-email-evidence-${{ github.run_id }}
           path: |
             artifacts/cloudflare-email-routing-evidence.json
+            artifacts/cloudflare-email-routing-pre-apply-evidence.json
             artifacts/cloudflare-resend-dns-evidence.json
             artifacts/cloudflare-email-token-preflight-evidence.json
           if-no-files-found: error

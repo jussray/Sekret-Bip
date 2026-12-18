@@ -5,14 +5,15 @@
 import React from 'react';
 import {
   StyleSheet,
+  ScrollView,
   Text,
   TouchableOpacity,
   View,
 } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
+import { ScrapbookBackdrop, SCRAPBOOK_PAGES_THEME } from '../../../components/pages/ScrapbookBackdrop';
 
 const ENTRY_MODES = [
   {
@@ -54,7 +55,7 @@ type ModeKey = (typeof ENTRY_MODES)[number]['key'];
 export default function NewEntryRoute() {
   async function handleSelect(key: ModeKey) {
     if (key === 'write') {
-      router.replace('/(teen)/pages' as any);
+      router.replace({ pathname: '/(teen)/pages' as any, params: { compose: '1' } });
       return;
     }
 
@@ -97,7 +98,7 @@ export default function NewEntryRoute() {
 
   return (
     <View style={s.root}>
-      <LinearGradient colors={['#10091b', '#171024', '#090711']} style={StyleSheet.absoluteFill} />
+      <ScrapbookBackdrop />
 
       <SafeAreaView style={s.safe} edges={['top', 'left', 'right']}>
         {/* Header */}
@@ -107,13 +108,13 @@ export default function NewEntryRoute() {
           </TouchableOpacity>
           <View style={s.headerText}>
             <Text style={s.kicker}>SE'KRET PAGES</Text>
-            <Text style={s.title}>New Entry</Text>
-            <Text style={s.subtitle}>how do you want to start?</Text>
+            <Text style={s.title}>Make a Page ♡</Text>
+            <Text style={s.subtitle}>your thoughts live here · choose your canvas</Text>
           </View>
         </View>
 
         {/* Mode cards */}
-        <View style={s.cardGrid}>
+        <ScrollView contentContainerStyle={s.cardGrid} showsVerticalScrollIndicator={false}>
           {ENTRY_MODES.map(mode => (
             <TouchableOpacity
               key={mode.key}
@@ -129,11 +130,11 @@ export default function NewEntryRoute() {
               <Text style={s.modeDesc}>{mode.description}</Text>
             </TouchableOpacity>
           ))}
-        </View>
+        </ScrollView>
 
         {/* Footer affirmation */}
         <Text style={s.footer}>
-          whatever you choose, it's the right one. ♡
+          private by default · share only when you choose ♡
         </Text>
       </SafeAreaView>
     </View>
@@ -145,28 +146,29 @@ const s = StyleSheet.create({
   safe: { flex: 1 },
 
   header: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingHorizontal: 16, paddingTop: 4, paddingBottom: 20 },
-  backBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.06)', alignItems: 'center', justifyContent: 'center', marginTop: 4 },
+  backBtn: { width: 46, height: 46, borderRadius: 23, borderColor: '#e4b8f988', borderWidth: 1, backgroundColor: 'rgba(42,22,61,0.65)', alignItems: 'center', justifyContent: 'center', marginTop: 4 },
   backBtnText: { color: '#fff', fontSize: 22, lineHeight: 26 },
   headerText: { flex: 1 },
-  kicker: { color: '#c7b87a', fontSize: 10, fontWeight: '900', letterSpacing: 2 },
-  title: { color: '#fff', fontSize: 26, fontWeight: '900', marginTop: 2 },
-  subtitle: { color: '#6b607a', fontSize: 13, marginTop: 4 },
+  kicker: { color: '#f0d4ff', fontSize: 10, fontWeight: '900', letterSpacing: 2 },
+  title: { color: '#f3b0ed', fontSize: 31, fontFamily: SCRAPBOOK_PAGES_THEME.handwriting, fontWeight: '800', marginTop: 2, textShadowColor: '#b268ef99', textShadowRadius: 13 },
+  subtitle: { color: '#ead4ef', fontSize: 13, marginTop: 4 },
 
-  cardGrid: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: 10, paddingHorizontal: 16 },
+  cardGrid: { flexGrow: 1, flexDirection: 'row', flexWrap: 'wrap', gap: 12, paddingHorizontal: 16, paddingBottom: 16 },
 
   modeCard: {
-    width: '47%',
-    backgroundColor: 'rgba(255,255,255,0.05)',
-    borderRadius: 22,
+    width: '100%', minHeight: 116,
+    backgroundColor: SCRAPBOOK_PAGES_THEME.glass,
+    borderRadius: 23,
     borderWidth: 1,
     padding: 18,
-    gap: 8,
+    gap: 7,
+    shadowColor: '#d88aff', shadowOpacity: 0.28, shadowRadius: 12,
   },
   modeIconWrap: { width: 48, height: 48, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   modeIcon: { fontSize: 22 },
-  modeTitle: { fontSize: 16, fontWeight: '900' },
+  modeTitle: { fontFamily: SCRAPBOOK_PAGES_THEME.handwriting, fontSize: 23, fontWeight: '900' },
   modeSubtitle: { color: '#7a6e83', fontSize: 10, fontWeight: '700' },
-  modeDesc: { color: '#6b607a', fontSize: 12, lineHeight: 18 },
+  modeDesc: { color: '#eadbed', fontSize: 13, lineHeight: 19 },
 
-  footer: { color: '#504660', fontSize: 12, textAlign: 'center', paddingVertical: 20 },
+  footer: { color: '#edd5f3', fontSize: 12, textAlign: 'center', paddingVertical: 13 },
 });

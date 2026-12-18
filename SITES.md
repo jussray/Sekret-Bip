@@ -5,16 +5,16 @@ canonical_repository: jussray/Sekret-Bip
 canonical_branch: main
 authority_repository: jussray/founder-control-room
 site_identity_status: verified
-site_origin: https://sekret-bip-audit.p9s5nbwqyt.chatgpt.site
+site_origin: https://sekret-bip-audit.jussco.chatgpt.site
 site_role: audit-mirror
 account_owner: unverified
-chatgpt_site_url: https://sekret-bip-audit.p9s5nbwqyt.chatgpt.site
+chatgpt_site_url: https://sekret-bip-audit.jussco.chatgpt.site
 custom_domain: null
 canonical_control_room_entry: app/(dev)/control-room.tsx
-audit_view_link: https://sekret-bip-audit.p9s5nbwqyt.chatgpt.site/control-room
+audit_view_link: https://sekret-bip-audit.jussco.chatgpt.site/control-room
 legacy_route_note: "/control-room is a compatibility route for the audit mirror; it is not a second Se’kret Bip Control Room"
-last_verified: "2026-09-06"
-verification_source: "Founder Control Room bridge repository evidence; editor-account/custom-domain/live publication readback pending"
+last_verified: "2026-12-13"
+verification_source: "Live public readback on 2026-12-13: current audit origin and /api/control-room-link returned 200; retired p9s5 origin returned 404; editor-account binding remains unverified"
 continuity_status: UNKNOWN
 ---
 
@@ -70,13 +70,13 @@ The ChatGPT Site may mirror sanitized status, receipts, decisions, and requests 
 
 ## Verified Site identity
 
-Repository evidence in `jussray/founder-control-room` currently identifies the peer Site origin as:
+The public audit mirror is reachable at the origin below. The matching Founder Control Room bridge update is pending in [FCR #1356](https://github.com/jussray/founder-control-room/pull/1356). A reachable mirror does not prove that FCR has merged or deployed its registration.
 
-`https://sekret-bip-audit.p9s5nbwqyt.chatgpt.site`
+`https://sekret-bip-audit.jussco.chatgpt.site`
 
 The compatibility audit route remains:
 
-`https://sekret-bip-audit.p9s5nbwqyt.chatgpt.site/control-room`
+`https://sekret-bip-audit.jussco.chatgpt.site/control-room`
 
 The route name is historical compatibility only. Its product role is `audit-mirror`, not `control-room`.
 
@@ -114,7 +114,7 @@ A Site edit/publication must bind to the intended exact repository state, re-rea
 
 Any claim that the Site represents current production state must additionally satisfy Se’kret Bip’s live truth and release-identity contracts. Site rendering alone cannot prove the production app, Worker topology, Supabase state, account behavior, or physical-device behavior.
 
-The exact Site URL and compatibility audit route are verified repository evidence, but editor-account binding, custom domain, and current live publication readback are still unknown. The continuity record therefore remains `UNKNOWN` instead of carrying those missing facts forward.
+The current Site origin and generated `/api/control-room-link` manifest have fresh public readback from 2026-12-13. The compatibility `/control-room` route resolves through the platform sign-in boundary. Editor-account binding remains unverified, so the continuity record remains `UNKNOWN` instead of carrying that missing authority fact forward.
 
 ## Stop conditions
 
