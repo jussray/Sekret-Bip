@@ -89,6 +89,8 @@ export default function LoginScreen() {
   const [resendBusy, setResendBusy] = useState(false);
   const [resendFeedback, setResendFeedback] = useState('');
   const [resendWait, setResendWait] = useState(0);
+  const [code, setCode] = useState('');
+  const [codeFeedback, setCodeFeedback] = useState('');
   const resend = useRef(createConfirmationResend()).current;
   const resendBusyRef = useRef(false);
 
@@ -133,6 +135,13 @@ export default function LoginScreen() {
             return;
           }
 
+          if (parsed.kind === 'code') {
+            const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(parsed.code);
+            if (exchangeError) {
+              setError('We could not finish confirming your email. You can sign in manually or request a new confirmation link.');
+              return;
+            }
+          }
           if (parsed.kind === 'tokens') {
             const { error: sessionError } = await supabase.auth.setSession({
               access_token: parsed.accessToken,
@@ -246,6 +255,55 @@ export default function LoginScreen() {
     }
   }
 
+  // Chief email-code parity: code login never enrolls (shouldCreateUser:false),
+  // generic feedback, and the same post-auth bootstrap/confirmation gate as password.
+  async function handleRequestCode() {
+    if (loading) return;
+    setError(''); setCodeFeedback('');
+    const e = email.trim();
+    if (!e) { setError('Enter your email first.'); shakeCard(); return; }
+    const sb = getSupabase();
+    if (!sb) { setError('Auth unavailable. Check the Supabase app configuration.'); return; }
+    setLoading(true);
+    try {
+      await sb.auth.signInWithOtp({ email: e, options: { shouldCreateUser: false } });
+    } catch {
+      // Keep account existence and provider details out of both feedback and logs.
+      if (__DEV__) console.warn('AUTH_OTP_REQUEST_TRANSPORT_FAILED');
+    } finally {
+      setCodeFeedback('If this address has an account, a sign-in code may arrive. Check spam too.');
+      setLoading(false);
+    }
+  }
+
+  async function handleVerifyCode() {
+    if (loading) return;
+    setError(''); setCodeFeedback('');
+    const e = email.trim();
+    const token = code.trim();
+    if (!e || !/^\d{6,10}$/.test(token)) { setError('Enter your email and sign-in code.'); shakeCard(); return; }
+    const sb = getSupabase();
+    if (!sb) { setError('Auth unavailable. Check the Supabase app configuration.'); return; }
+    setLoading(true);
+    try {
+      const { data, error: authErr } = await sb.auth.verifyOtp({ email: e, token, type: 'email' });
+      if (authErr || !data.session?.user || data.session.user.is_anonymous || !data.session.user.email_confirmed_at) {
+        setCode('');
+        setError('Sign-in code invalid or expired.');
+        shakeCard();
+        return;
+      }
+      setCode('');
+      const bootstrap = await fetchPostAuthBootstrap(preferredSide);
+      await refreshVerification();
+      router.replace(bootstrap.nextRoute as never);
+    } catch (caught) {
+      setCode('');
+      setError(readableAuthError(caught));
+      shakeCard();
+    } finally { setLoading(false); }
+  }
+
   return (
     <KeyboardAvoidingView
       style={s.root}
@@ -348,6 +406,46 @@ export default function LoginScreen() {
             ? <ActivityIndicator color="#fff" size="small" />
             : <Text style={s.btnText}>Log in</Text>
           }
+        </TouchableOpacity>
+
+
+        <TouchableOpacity
+          onPress={handleRequestCode}
+          disabled={loading}
+          accessibilityRole="button"
+          accessibilityLabel="Email me a sign-in code"
+          style={s.forgotRow}
+        >
+          <Text style={s.forgotText}>Email me a sign-in code</Text>
+        </TouchableOpacity>
+        {codeFeedback ? <Text style={s.resendFeedback} accessibilityRole="alert">{codeFeedback}</Text> : null}
+        <View style={[s.inputWrap, { marginBottom: 6 }]}>
+          <TextInput
+            style={s.input}
+            placeholder="Sign-in code"
+            placeholderTextColor={MUTED}
+            autoCapitalize="none"
+            autoComplete="one-time-code"
+            autoCorrect={false}
+            keyboardType="number-pad"
+            textContentType="oneTimeCode"
+            value={code}
+            editable={!loading}
+            onChangeText={t => { setCode(t); setError(''); }}
+            onSubmitEditing={handleVerifyCode}
+            returnKeyType="go"
+            accessibilityLabel="Sign-in code"
+          />
+        </View>
+        <TouchableOpacity
+          style={[s.btn, (loading || !email || !code) && s.btnDim]}
+          onPress={handleVerifyCode}
+          disabled={loading}
+          activeOpacity={0.82}
+          accessibilityRole="button"
+          accessibilityLabel="Verify sign-in code"
+        >
+          <Text style={s.btnText}>Verify code</Text>
         </TouchableOpacity>
 
         <View style={s.dividerRow}>
