@@ -45,7 +45,12 @@ test('production verification proves the exact Worker and Pages release', () => 
   assert.ok(workflow.includes('npx playwright test'));
   assert.ok(workflow.includes('--config=playwright.production.config.ts'));
   assert.ok(workflow.includes('--grep-invert "production exposes the exact expected Pages and Worker release commit"'));
-  assert.ok(workflow.includes('--grep "production exposes the exact expected Pages and Worker release commit"'));
+  const exact = workflow.split('      - name: Verify exact deployed release identity with Playwright\n')[1]?.split('\n      - name:')[0] ?? '';
+  assert.match(exact, /steps\.cloudflare_release\.outcome == 'success'/u);
+  assert.match(exact, /run: >-\n\s+npx playwright test\n\s+--config=playwright\.production\.config\.ts\s*$/u);
+  assert.doesNotMatch(exact, /\s--grep(?:-invert)?\s/u);
+  assert.ok(read('playwright.production.config.ts').includes("'production-smoke.spec.ts'"));
+  assert.ok(read('e2e/production-smoke.spec.ts').includes("test('production exposes the exact expected Pages and Worker release commit'"));
   assert.ok(workflow.includes('scripts/verify-cloudflare-native-deploy.mjs'));
   assert.ok(workflow.includes('scripts/publish-production-release-observation.mjs'));
   assert.ok(workflow.includes(`${PRODUCTION_WORKER_URL}/health`));

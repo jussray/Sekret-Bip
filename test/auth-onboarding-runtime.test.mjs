@@ -161,3 +161,31 @@ test('restored accounts re-accept versioned Terms and Privacy before private rou
   assert.match(localConsent, /\['compliance_tos_version',\s*TOS_VERSION\]/);
   assert.match(localConsent, /\['compliance_privacy_version',\s*PRIVACY_VERSION\]/);
 });
+
+
+test('verification outage retains only confirmed permanent sessions and clears verification authority', () => {
+  const source = read('src/context/VerificationContext.tsx');
+  const initial = read('src/services/verificationState.ts');
+  const restoreStart = source.indexOf('const session = sessionData.session;');
+  const restoreEnd = source.indexOf('// A genuine session-read failure', restoreStart);
+  const eventStart = source.indexOf('supabase.auth.onAuthStateChange');
+  const realtimeStart = source.indexOf('void loadVerificationForSession(session)', eventStart);
+  const realtimeEnd = source.indexOf('.finally(() => {', realtimeStart);
+  assert.ok(restoreStart >= 0 && restoreEnd > restoreStart);
+  assert.ok(eventStart >= 0 && realtimeStart > eventStart && realtimeEnd > realtimeStart);
+  const confirmed = /Boolean\(session && !session\.user\.is_anonymous && session\.user\.email_confirmed_at\)/;
+  const retained = /setSession\(permanentSession \? session : null\);[\s\S]*setAuthenticated\(permanentSession\);[\s\S]*setSnapshot\(INITIAL_VERIFICATION_SNAPSHOT\);/;
+  assert.match(source.slice(restoreStart, restoreEnd), confirmed);
+  assert.match(source.slice(restoreStart, restoreEnd), retained);
+  assert.match(source.slice(eventStart, realtimeStart), confirmed);
+  assert.match(source.slice(realtimeStart, realtimeEnd), retained);
+  assert.match(initial, /INITIAL_VERIFICATION_SNAPSHOT[^=]*=\s*\{\s*state:\s*'UNVERIFIED',\s*parentLinkState:\s*'none'/);
+});
+
+test('a failed session read still clears auth rather than preserving stale identity', () => {
+  const source = read('src/context/VerificationContext.tsx');
+  const start = source.indexOf('if (sessionError) {');
+  const end = source.indexOf('const session = sessionData.session;', start);
+  assert.ok(start >= 0 && end > start);
+  assert.match(source.slice(start, end), /setSession\(null\);[\s\S]*setAuthenticated\(false\);[\s\S]*setSnapshot\(INITIAL_VERIFICATION_SNAPSHOT\);/);
+});
