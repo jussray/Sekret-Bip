@@ -267,10 +267,13 @@ export default function LoginScreen() {
     setLoading(true);
     try {
       await sb.auth.signInWithOtp({ email: e, options: { shouldCreateUser: false } });
-      setCodeFeedback('If this address has an account, a sign-in code may arrive. Check spam too.');
     } catch {
+      // Keep account existence and provider details out of both feedback and logs.
+      if (__DEV__) console.warn('[auth] OTP request transport failed');
+    } finally {
       setCodeFeedback('If this address has an account, a sign-in code may arrive. Check spam too.');
-    } finally { setLoading(false); }
+      setLoading(false);
+    }
   }
 
   async function handleVerifyCode() {
