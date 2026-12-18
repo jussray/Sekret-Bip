@@ -76,7 +76,23 @@ export function classifyProviderAuthority(run) {
     };
   }
 
-  const observedProjectRef = supabaseProjectRef(run?.details_url);
+  const directProjectRef = supabaseProjectRef(run?.details_url);
+  let marketplaceProjectRef = null;
+  try {
+    const url = new URL(clean(run?.details_url));
+    const products = url.searchParams.getAll('product_id');
+    const resources = url.searchParams.getAll('resource_id');
+    if (url.origin === 'https://vercel.com' && !url.username && !url.password &&
+        url.pathname === '/api/marketplace/sso' && products.length === 1 &&
+        products[0] === 'supabase' && resources.length === 1 &&
+        /^[a-z0-9]{20}$/.test(resources[0])) {
+      marketplaceProjectRef = resources[0];
+    }
+  } catch {
+    // Invalid or absent URLs provide no target evidence.
+    marketplaceProjectRef = null;
+  }
+  const observedProjectRef = directProjectRef || marketplaceProjectRef;
   if (!observedProjectRef) {
     return {
       providerAuthority: 'unknown-target',
@@ -94,6 +110,16 @@ export function classifyProviderAuthority(run) {
       expectedProviderTarget: PRODUCTION_PROJECT_REF,
       authorityDisposition: 'blocked',
       blockReason: 'supabase_project_mismatch',
+    };
+  }
+
+  if (!directProjectRef) {
+    return {
+      providerAuthority: 'unknown-target',
+      providerTarget: observedProjectRef,
+      expectedProviderTarget: PRODUCTION_PROJECT_REF,
+      authorityDisposition: 'blocked',
+      blockReason: 'supabase_marketplace_authority_unverified',
     };
   }
 
@@ -369,6 +395,8 @@ export async function githubJson(url, token, options = {}) {
 
     try {
       response = await fetchImpl(url, {
+        signal: AbortSignal.timeout(15_000),
+        redirect: 'error',
         headers: {
           Accept: 'application/vnd.github+json',
           Authorization: `Bearer ${token}`,
@@ -387,7 +415,7 @@ export async function githubJson(url, token, options = {}) {
         const message = error instanceof Error ? error.message : String(error);
         throw new Error(`GitHub check lookup transport/body failed after ${attempt} attempts: ${message}`);
       }
-      await sleepImpl(baseDelayMs * (2 ** (attempt - 1)));
+      await sleepImpl(Math.min(maxDelayMs, baseDelayMs * (2 ** (attempt - 1))));
       continue;
     }
 
@@ -518,6 +546,19 @@ function writeLedger(outputPath, ledger) {
 
 // Workflow startup failures may have no job or check-run record. Preserve the
 // failed startup by workflow identity and event until that same lane succeeds.
+function compareWorkflowAttempts(left, right) {
+  const leftId = BigInt(left.id);
+  const rightId = BigInt(right.id);
+  if (leftId === rightId) {
+    const attempt = (left.run_attempt ?? 1) - (right.run_attempt ?? 1);
+    if (attempt) return attempt;
+  }
+  const leftTime = timestamp(left.run_started_at ?? left.created_at);
+  const rightTime = timestamp(right.run_started_at ?? right.created_at);
+  if (leftTime && rightTime && leftTime !== rightTime) return leftTime - rightTime;
+  return leftId > rightId ? 1 : leftId < rightId ? -1 : 0;
+}
+
 // Founder ruling 2026-12-15: a startup_failure is also superseded when the
 // same workflow, branch and exact head succeeds under the twin pull-request
 // event (pull_request <-> pull_request_target). A real failure conclusion in
@@ -526,6 +567,7 @@ function writeLedger(outputPath, ledger) {
 export function workflowStartupFailureChecks(runs, sha, repository) {
   const latest = new Map();
   const latestStartupFailure = new Map();
+  const latestSuccess = new Map();
   const twinEvent = {pull_request: 'pull_request_target', pull_request_target: 'pull_request'};
   const realFailureLanes = new Set();
   for (const run of runs) {
@@ -537,13 +579,16 @@ export function workflowStartupFailureChecks(runs, sha, repository) {
     }
     const key = JSON.stringify([String(run.workflow_id), run.event, run.head_branch]);
     const old = latest.get(key);
-    if (!old || BigInt(run.id) > BigInt(old.id)) latest.set(key, run);
+    if (!old || compareWorkflowAttempts(run, old) > 0) latest.set(key, run);
+    const success = latestSuccess.get(key);
+    if (run.status === 'completed' && run.conclusion === 'success' &&
+        (!success || compareWorkflowAttempts(run, success) > 0)) latestSuccess.set(key, run);
     if (run.status === 'completed' && run.conclusion === 'failure') {
       realFailureLanes.add(JSON.stringify([String(run.workflow_id), run.head_branch]));
     }
     const oldFailure = latestStartupFailure.get(key);
     if (run.status === 'completed' && run.conclusion === 'startup_failure' &&
-        (!oldFailure || BigInt(run.id) > BigInt(oldFailure.id))) {
+        (!oldFailure || compareWorkflowAttempts(run, oldFailure) > 0)) {
       latestStartupFailure.set(key, run);
     }
   }
@@ -551,19 +596,24 @@ export function workflowStartupFailureChecks(runs, sha, repository) {
     if (newest.status === 'completed' && newest.conclusion === 'success') return [];
     // GitHub may return only the newer state of the same run ID on a rerun.
     // A rerun pending before its first job must not vanish from the ledger.
-    const pendingRetry = Number.isSafeInteger(newest.run_attempt) && newest.run_attempt > 1 &&
-      ['queued', 'running'].includes(mapCheckState(newest));
-    const run = latestStartupFailure.get(key) ?? (pendingRetry ? newest : null);
+    const lastFailure = latestStartupFailure.get(key);
+    const recovery = latestSuccess.get(key);
+    const unresolved = lastFailure && (!recovery || compareWorkflowAttempts(lastFailure, recovery) >= 0)
+      ? lastFailure : null;
+    const pendingRetry = ['queued', 'running'].includes(mapCheckState(newest)) &&
+      (lastFailure || (Number.isSafeInteger(newest.run_attempt) && newest.run_attempt > 1));
+    const run = unresolved ?? (pendingRetry ? newest : null);
     if (!run) return [];
     if (run.conclusion === 'startup_failure' && twinEvent[run.event] &&
         !realFailureLanes.has(JSON.stringify([String(run.workflow_id), run.head_branch]))) {
       const twin = latest.get(JSON.stringify(
         [String(run.workflow_id), twinEvent[run.event], run.head_branch]));
-      if (twin?.status === 'completed' && twin.conclusion === 'success') return [];
+      if (twin?.status === 'completed' && twin.conclusion === 'success' &&
+          compareWorkflowAttempts(twin, run) > 0) return [];
     }
     return [{
       id: String(run.id),
-      name: `Workflow startup: ${run.name} (${run.event}, workflow ${run.workflow_id})`,
+      name: `Workflow startup: ${run.name} (${run.event}, workflow ${run.workflow_id}, branch ${JSON.stringify(run.head_branch)})`,
       app: {slug: 'github-actions-workflow'},
       head_sha: sha,
       status: run.status,
