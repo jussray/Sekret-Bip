@@ -21,12 +21,6 @@ const probePath = path.join(
 const migration = fs.readFileSync(migrationPath, 'utf8');
 const probe = fs.readFileSync(probePath, 'utf8');
 
-function dynamicPolicy(name) {
-  return migration.match(
-    new RegExp('execute\\s+\\$policy\\$\\s*(alter\\s+policy\\s+"' + name + '"[\\s\\S]*?)\\s*\\$policy\\$;', 'i'),
-  )?.[1] ?? '';
-}
-
 test('verified guardian helper is caller-scoped and relationship-scoped', () => {
   assert.match(migration, /create or replace function public\.has_verified_guardian_link\(/i);
   assert.match(migration, /stable\s+security definer/i);
@@ -59,7 +53,9 @@ test('helper execution is not public or anonymous', () => {
 });
 
 test('teen safety-alert insert cannot trust a client-supplied parent UUID', () => {
-  const insertPolicy = dynamicPolicy('safety alerts insert teen only');
+  const insertPolicy = migration.match(
+    /alter policy "safety alerts insert teen only"[\s\S]*?\);/i,
+  )?.[0] ?? '';
 
   assert.match(insertPolicy, /teen_user_id = auth\.uid\(\)/i);
   assert.match(
@@ -69,7 +65,9 @@ test('teen safety-alert insert cannot trust a client-supplied parent UUID', () =
 });
 
 test('parent safety-alert reads require verified guardian relationship state', () => {
-  const selectPolicy = dynamicPolicy('safety alerts select linked teen or parent');
+  const selectPolicy = migration.match(
+    /alter policy "safety alerts select linked teen or parent"[\s\S]*?\);/i,
+  )?.[0] ?? '';
 
   assert.match(selectPolicy, /teen_user_id = auth\.uid\(\)/i);
   assert.match(selectPolicy, /parent_user_id = auth\.uid\(\)/i);
@@ -80,7 +78,9 @@ test('parent safety-alert reads require verified guardian relationship state', (
 });
 
 test('safety-alert updates cannot retarget a row outside a verified guardian link', () => {
-  const updatePolicy = dynamicPolicy('safety alerts update parent or teen');
+  const updatePolicy = migration.match(
+    /alter policy "safety alerts update parent or teen"[\s\S]*?;\s*\n\ncommit;/i,
+  )?.[0] ?? '';
 
   assert.match(updatePolicy, /with check/i);
   assert.match(
