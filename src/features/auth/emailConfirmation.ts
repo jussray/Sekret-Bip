@@ -4,6 +4,10 @@ import type { AccountSide } from '@/features/identity/accountProfile';
 
 export type EmailConfirmationUrlResult =
   | {
+      kind: 'code';
+      code: string;
+    }
+  | {
       kind: 'tokens';
       accessToken: string;
       refreshToken: string;
@@ -63,6 +67,11 @@ export function parseEmailConfirmationUrl(
   if (accessToken && refreshToken) {
     return { kind: 'tokens', accessToken, refreshToken };
   }
+
+  // PKCE confirmations return a short-lived one-time authorization code
+  // instead of access/refresh tokens. Exchange it in the native caller.
+  const code = params.get('code')?.trim() || '';
+  if (code) return { kind: 'code', code };
 
   return { kind: 'missing' };
 }
