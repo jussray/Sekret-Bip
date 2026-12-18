@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ImageBackground, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import { IMAGES } from '@/constants/theme';
+import { getParentRoomBg } from '../../constants/theme';
 import { routeForSide } from '@/shared/routes';
 import { useAppContext } from '@/context/AppContext';
 import { PARENT_MORE_GROUPS } from '@/constants/screenPurpose';
@@ -13,7 +13,7 @@ import { fetchPendingTaskSubmissions, fetchPendingRewardRedemptions } from '@/ut
 import { ControlRoomEntry } from '@/components/ControlRoomEntry';
 
 export default function ParentMoreRoute() {
-  const { setUserSide } = useAppContext();
+  const { setUserSide, parentRoomStyle } = useAppContext();
   const founderPreview = isFounderPreviewEnabled();
   const allowSideSwitch = process.env.EXPO_PUBLIC_ENABLE_SIDE_SWITCH === 'true' || isDevTestFamilyEnabled();
   const { linkedTeenId, isLinked } = useLinkedBridge();
@@ -40,7 +40,7 @@ export default function ParentMoreRoute() {
   }
 
   return (
-    <ImageBackground source={IMAGES.parentHomeBg} style={styles.root} resizeMode="cover">
+    <ImageBackground source={getParentRoomBg(parentRoomStyle === 'dad' ? 'dad' : 'mom')} style={styles.root} resizeMode="cover">
       <LinearGradient
         colors={['rgba(36,16,56,0.72)', 'rgba(22,11,43,0.88)', 'rgba(13,9,20,0.97)']}
         style={StyleSheet.absoluteFill}
