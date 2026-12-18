@@ -93,10 +93,9 @@ function validateRemoteServers(relativePath, servers) {
   }
 
   const headers = servers.github?.headers ?? {};
+  validateExactSet(`${relativePath}:github headers`, headers, ['X-MCP-Toolsets', 'X-MCP-Lockdown']);
   assert(headers['X-MCP-Toolsets'] === githubToolsets, `${relativePath}:github toolsets drifted`);
   assert(headers['X-MCP-Lockdown'] === 'true', `${relativePath}:github lockdown must remain enabled`);
-  assert(headers['X-MCP-Insiders'] === undefined, `${relativePath}:github insiders must remain private opt-in`);
-  assert(headers.Authorization === undefined, `${relativePath}:github auth must not be committed`);
 }
 
 function validateSupabase(relativePath, server, expectedProjectRef) {
@@ -138,6 +137,7 @@ function validateBrightData(relativePath, server) {
 function validateIdeCloudflare(relativePath, servers) {
   validateExactSet(relativePath, servers, ideCloudflareServerNames);
   for (const [name, url] of Object.entries(ideCloudflareUrls)) {
+    validateExactSet(`${relativePath}:${name}`, servers[name], ['url']);
     assert(servers[name]?.url === url, `${relativePath}:${name} URL drifted`);
     assert(!servers[name]?.headers, `${relativePath}:${name} must authenticate through the supported client`);
     assert(!servers[name]?.env, `${relativePath}:${name} must not commit credentials`);
