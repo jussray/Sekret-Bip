@@ -3,6 +3,7 @@ import {
   parseSkipMarker,
   writeSkipReport,
 } from './control-room-test-skips.mjs';
+import { githubStepSkipInputs } from './control-room-github-step-skips.mjs';
 
 const root = process.cwd();
 const repository = process.env.GITHUB_REPOSITORY || 'jussray/Sekret-Bip';
@@ -105,6 +106,7 @@ async function collectObservations(repo, run, jobs) {
     surface: 'github_actions',
     workflow: run.name,
     runId: run.id,
+    runAttempt: run.run_attempt,
   };
   const observations = [];
   const unavailableJobLogs = [];
@@ -121,9 +123,11 @@ async function collectObservations(repo, run, jobs) {
   }
 
   for (const job of jobs) {
+    const jobTrusted = { ...trusted, jobId: job.id };
+    observations.push(...githubStepSkipInputs(job, jobTrusted, run.path || run.name).map(buildSkipObservation));
     if (job.conclusion === 'skipped') {
       observations.push(buildSkipObservation({
-        ...trusted,
+        ...jobTrusted,
         runner: 'github_actions_job',
         command: run.path || run.name,
         testId: `job:${job.name}`,
@@ -136,7 +140,7 @@ async function collectObservations(repo, run, jobs) {
     // any steps. Other cancellations may have partial logs and must be scanned.
     if (job.conclusion === 'cancelled') {
       observations.push(buildSkipObservation({
-        ...trusted,
+        ...jobTrusted,
         runner: 'github_actions_job',
         command: run.path || run.name,
         testId: `job:${job.name}`,
@@ -160,7 +164,7 @@ async function collectObservations(repo, run, jobs) {
       continue;
     }
     for (const line of logs.split(/\r?\n/)) {
-      const observation = parseSkipMarker(line, { ...trusted, job: job.name });
+      const observation = parseSkipMarker(line, { ...jobTrusted, job: job.name });
       if (observation) observations.push(observation);
     }
   }
@@ -184,6 +188,8 @@ async function ingestObservation(item) {
     classification: item.classification,
     workflow: item.workflow,
     run_id: item.run_id,
+    run_attempt: item.run_attempt,
+    job_id: item.job_id,
     job: item.job,
     proof_cookie: item.proof_cookie,
     authority: false,
@@ -295,7 +301,8 @@ writeSkipReport(observations, {
     workflow_skip_count: observations.filter((item) => item.classification === 'workflow_skipped').length,
     job_skip_count: observations.filter((item) => item.classification === 'job_skipped').length,
     job_cancelled_count: observations.filter((item) => item.classification === 'job_cancelled').length,
-    marker_skip_count: observations.filter((item) => !['workflow_skipped', 'job_skipped', 'job_cancelled'].includes(item.classification)).length,
+    step_skip_count: observations.filter((item) => item.classification === 'step_skipped').length,
+    marker_skip_count: observations.filter((item) => !['workflow_skipped', 'job_skipped', 'job_cancelled', 'step_skipped'].includes(item.classification)).length,
     job_list_complete: jobListComplete,
     log_scan_complete: logScanComplete,
     unavailable_job_logs: unavailableJobLogs,
