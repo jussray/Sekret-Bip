@@ -20,6 +20,7 @@ on:
       - Audit Cloudflare Worker and Pages Branch Authority
       - Reconcile Cloudflare Workers Build Trigger
       - Control Room Test Ledger
+      - Control Room Test Ledger CI
       - SonarQube analysis
       - Supabase PR Preview
       - PR Continuity
