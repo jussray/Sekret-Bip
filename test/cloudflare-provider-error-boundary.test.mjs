@@ -148,7 +148,7 @@ test('Pages readiness requires 2xx HTML and redacts arbitrary MIME header parame
 
 test('email routing evidence writer retains fixed Sauce Guard logging', () => {
   const source = readFileSync(new URL('../scripts/reconcile-cloudflare-email-routing.mjs', import.meta.url), 'utf8');
-  assert.match(source, /console\.log\('CLOUDFLARE_EMAIL_ROUTING_EVIDENCE_WRITTEN'\)/);
+  assert.match(source, /process\.stdout\.write\('CLOUDFLARE_EMAIL_ROUTING_EVIDENCE_WRITTEN'\)/);
   assert.doesNotMatch(source, /console\.log\(`EVIDENCE_WRITTEN phase=/);
 });
 
@@ -159,7 +159,7 @@ test('email-routing receipt excludes raw provider recipient, catch-all and actio
     phase: 'pre-apply',
     now: () => new Date('2026-10-24T00:00:00.000Z'),
     dns: { enabled: true, status: 'ready', name: fixtureSecret },
-    destination: { email: fixtureSecret, verified: true },
+    destination: { email: fixtureSecret, verified: '2026-12-13T06:00:00Z' },
     catchAll: {
       enabled: false,
       matchers: [{ type: 'literal', value: fixtureSecret }],

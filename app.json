@@ -32,7 +32,16 @@
       "expo-secure-store",
       "expo-notifications",
       "expo-font",
-      "expo-status-bar"
+      "expo-status-bar",
+      "expo-asset",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Allow $(PRODUCT_NAME) to record when you choose to create a Voice Bip.",
+          "enableBackgroundRecording": false,
+          "enableBackgroundPlayback": false
+        }
+      ]
     ]
   }
 }

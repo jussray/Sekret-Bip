@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Linking,
   Modal,
   RefreshControl,
   ScrollView,
@@ -46,7 +47,7 @@ import {
   type LocalMissionRun,
 } from '@/services/controlRoomLocalAgent';
 
-type Tab = 'overview' | 'missions' | 'operations' | 'issues' | 'releases' | 'dashboards' | 'ideas' | 'redteam';
+type Tab = 'overview' | 'projects' | 'missions' | 'operations' | 'issues' | 'releases' | 'dashboards' | 'ideas' | 'redteam';
 type Dashboard = 'cost' | 'companions' | 'voice' | 'signals' | 'adoption' | 'crashes';
 type SavedView = { id:string; name:string; severity:string; status:string; category:string; query:string };
 
@@ -118,7 +119,36 @@ function TriToggle({value,onChange,accent='#a78bfa'}:{value:boolean|null;onChang
   return <TouchableOpacity onPress={cycle} style={{width:32,height:32,borderRadius:16,borderWidth:2,borderColor:value===true?accent:value===false?'#fb7185':'#332c48',backgroundColor:value===true?accent+'20':value===false?'#fb718520':'transparent',alignItems:'center',justifyContent:'center'}}><Text style={{fontSize:14,color:'#fff'}}>{value===true?'✓':value===false?'✕':'·'}</Text></TouchableOpacity>;
 }
 
-export default function DevControlRoomWorkspace(){
+const PROJECTS = [
+  { id: 'bip', name: 'Se’kret Bip', description: 'Teen wellness and private journaling.', url: 'https://sekretbip.net', tech: ['Expo', 'Supabase', 'Cloudflare'] },
+  { id: 'jbh', name: 'Juss Beautiful Hair', description: 'Hair and beauty storefront.', url: 'https://jussbeautifulhair.com', tech: ['Cloudflare'] },
+] as const;
+
+function ProjectPortfolio(){
+  const [linkError,setLinkError]=useState('');
+  const openProject=async(url:string)=>{
+    setLinkError('');
+    try { await Linking.openURL(url); }
+    catch { setLinkError('Could not open the public project site.'); }
+  };
+  return <>
+    <View style={s.panel}>
+      <Text style={s.panelTitle}>Configured projects ({PROJECTS.length})</Text>
+      <Text style={s.body}>Public project links only. Release status not verified here; consult exact-head release evidence.</Text>
+    </View>
+    {PROJECTS.map(project=><View key={project.id} style={s.card}>
+      <Text style={s.cardTitle}>{project.name}</Text>
+      <Text style={s.body}>{project.description}</Text>
+      <Text style={s.muted}>{project.tech.join(' · ')}</Text>
+      <TouchableOpacity accessibilityRole="link" accessibilityLabel={`Open ${project.name} public site`} style={s.linkBtn} onPress={()=>void openProject(project.url)}>
+        <Text style={s.linkBtnText}>Open public site</Text>
+      </TouchableOpacity>
+    </View>)}
+    {linkError?<Text accessibilityRole="alert" style={s.recovery}>{linkError}</Text>:null}
+  </>;
+}
+
+export default function DevControlRoomWorkspace({authorizedUserId}:{authorizedUserId:string}){
   const[loading,setLoading]=useState(true),[refreshing,setRefreshing]=useState(false),[profile,setProfile]=useState<FounderProfile|null>(null),[issues,setIssues]=useState<(ControlRoomIssue&{snoozed_until?:string|null})[]>([]),[ideas,setIdeas]=useState<FounderIdea[]>([]),[analytics,setAnalytics]=useState(emptyAnalytics),[tab,setTab]=useState<Tab>('overview'),[dashboard,setDashboard]=useState<Dashboard>('cost'),[selected,setSelected]=useState<(ControlRoomIssue&{snoozed_until?:string|null})|null>(null),[severity,setSeverity]=useState('all'),[status,setStatus]=useState('all'),[category,setCategory]=useState('all'),[query,setQuery]=useState(''),[saved,setSaved]=useState<SavedView[]>([]),[viewName,setViewName]=useState('');
   const[localAgentStatus,setLocalAgentStatus]=useState<LocalAgentStatus>('checking');
   const[localAgentHealth,setLocalAgentHealth]=useState<LocalAgentHealth|null>(null);
@@ -149,8 +179,9 @@ export default function DevControlRoomWorkspace(){
   },[]);
 
   const load=useCallback(async()=>{
-    const p=await getCurrentFounderProfile();setProfile(p);
-    if(isFounderProfile(p)){
+    const p=await getCurrentFounderProfile().catch(()=>null);
+    setProfile(p?.user_id===authorizedUserId?p:null);
+    if(p?.user_id===authorizedUserId&&isFounderProfile(p)){
       const[i,a,d]=await Promise.all([controlRoomIssuesService.listAll(300),loadControlRoomAnalytics(30),founderIdeasService.list()]);
       setIssues(i as (ControlRoomIssue&{snoozed_until?:string|null})[]);
       setAnalytics(a);setIdeas(d);
@@ -159,7 +190,7 @@ export default function DevControlRoomWorkspace(){
       void refreshLocalAgent();
     }
     setLoading(false);
-  },[refreshLocalAgent]);
+  },[authorizedUserId,refreshLocalAgent]);
   useEffect(()=>{void load();},[load]);
   const refresh=useCallback(async()=>{setRefreshing(true);try{await load();}finally{setRefreshing(false);}},[load]);
   const filtered=useMemo(()=>issues.filter(i=>severity==='all'||i.severity===severity).filter(i=>status==='all'||status==='snoozed'||i.status===status).filter(i=>category==='all'||i.category===category).filter(i=>!query.trim()||`${i.title} ${i.summary} ${i.affected_surface??''}`.toLowerCase().includes(query.toLowerCase())).filter(i=>status==='snoozed'?activeSnooze(i):status==='all'?!activeSnooze(i):true),[issues,severity,status,category,query]);
@@ -185,6 +216,7 @@ export default function DevControlRoomWorkspace(){
 
   if(loading)return <View style={s.center}><ActivityIndicator color="#a78bfa"/><Text style={s.muted}>Opening Control Room…</Text></View>;
   if(!isFounderProfile(profile))return <View style={s.center}><Text style={s.lock}>🔒</Text><Text style={s.modalTitle}>Developer tools locked</Text><TouchableOpacity style={s.primary} onPress={()=>router.replace('/')}><Text style={s.primaryText}>Back to Bip</Text></TouchableOpacity></View>;
+  const canViewProjects=profile?.role==='founder'&&profile.user_id===authorizedUserId;
 
   const dashItems:Record<Dashboard,MetricPoint[]>={cost:analytics.cost.byProvider,companions:analytics.companions,voice:analytics.voice,signals:analytics.signals,adoption:analytics.adoption,crashes:analytics.crashes};
 
@@ -229,7 +261,7 @@ export default function DevControlRoomWorkspace(){
       </View>
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.tabs}>
-        {(['overview','missions','operations','issues','releases','dashboards','ideas','redteam'] as Tab[]).map(t=><Chip key={t} label={title(t)} active={tab===t} onPress={()=>setTab(t)}/>)}
+        {(['overview','projects','missions','operations','issues','releases','dashboards','ideas','redteam'] as Tab[]).filter(t=>t!=='projects'||canViewProjects).map(t=><Chip key={t} label={title(t)} active={tab===t} onPress={()=>setTab(t)}/>)}
       </ScrollView>
 
       <ScrollView style={s.scroll} contentContainerStyle={s.content} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor="#a78bfa"/>}>
@@ -242,6 +274,8 @@ export default function DevControlRoomWorkspace(){
           <MetricList titleText="Top adoption surfaces" items={analytics.adoption}/>
           <MetricList titleText="Crash trends" items={analytics.crashes}/>
         </>:null}
+
+        {tab==='projects'&&canViewProjects?<ProjectPortfolio/>:null}
 
         {/* ── MISSIONS ── */}
         {tab==='missions'?<>

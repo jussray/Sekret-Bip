@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
+import { isMatchingPasswordGrant } from '../scripts/live-auth-provider-proof.mjs';
 
 const root = process.cwd();
 const specPath = path.join(root, 'e2e/live-onboarding-email.spec.ts');
@@ -56,26 +57,32 @@ test('confirmation checkpoint does not claim verified email delivery', () => {
   assert.doesNotMatch(prompt, /We sent a confirmation link/);
 });
 
-test('confirmation screen can request one provider-owned resend without duplicating signup', () => {
+test('confirmation screen allows bounded retry after failure and only one accepted provider resend without duplicating signup', () => {
   const source = readText(signupSourcePath);
+  const helper = readText(path.join(root, 'src/features/auth/confirmationResend.mjs'));
   const start = source.indexOf('async function handleResendConfirmation()');
   const end = source.indexOf('function showUnconfirmedSignupOutcome', start);
   assert.ok(start >= 0 && end > start);
   const handler = source.slice(start, end);
-  assert.match(handler, /if \(!success \|\| resendAttemptRef\.current \|\| resendLoading\) return;/);
-  assert.match(handler, /resendAttemptRef\.current = true;/);
-  assert.match(handler, /setResendAttempted\(true\)/);
-  assert.match(handler, /console\.warn\('SIGNUP_CONFIRMATION_RESEND_FAILED'\)/);
-  assert.doesNotMatch(handler, /console\.warn\(.*(?:resendError|error\.message)/);
-
-  assert.match(handler, /await sb\.auth\.resend\(\{/);
+  assert.match(handler, /if \(!success \|\| resendAcceptedRef\.current \|\| resendBusyRef\.current\) return;/);
+  assert.match(handler, /resendBusyRef\.current = true;[\s\S]*await resend\.request\(email, \(recipient\) => sb\.auth\.resend\(\{/);
   assert.match(handler, /type: 'signup'/);
-  assert.match(handler, /email: email\.trim\(\)/);
+  assert.match(handler, /email: recipient/);
   assert.match(handler, /emailRedirectTo: buildEmailConfirmationRedirectUrl\(preferredSide\)/);
-  assert.doesNotMatch(handler, /auth\.signUp\(|updateUser\(|setSuccess\(true\)/);
+  assert.match(handler, /if \(result === 'accepted'\) \{\s*resendAcceptedRef\.current = true;\s*setResendAccepted\(true\);/);
+  assert.equal((handler.match(/resendAcceptedRef\.current = true;/g) ?? []).length, 1);
+  assert.equal((handler.match(/setResendAccepted\(true\)/g) ?? []).length, 1);
+  assert.match(handler, /finally \{\s*setResendWait\(resend\.remainingMs\(\)\);\s*resendBusyRef\.current = false;\s*setResendLoading\(false\);/);
+  assert.match(helper, /const email = rawEmail\.trim\(\)/);
+  assert.match(helper, /if \(inFlight \|\| now\(\) < nextAllowedAt\) return 'throttled'/);
+  assert.match(helper, /nextAllowedAt = now\(\) \+ 60_000/);
+  assert.match(helper, /result\?\.error === null \? 'accepted' : 'failed'/);
+  assert.match(helper, /console\.warn\('LOGIN_CONFIRMATION_RESEND_FAILED'\)/);
+  assert.equal((helper.match(/console\.warn\(/g) ?? []).length, 1);
+  assert.doesNotMatch(handler, /console\.(?:warn|log|error)\(|auth\.signUp\(|updateUser\(|setSuccess\(true\)|setSession\(|router\./);
   assert.match(source, /accessibilityLabel="Resend confirmation link"/);
-  assert.match(source, /disabled=\{resendAttempted \|\| resendLoading\}/);
-  assert.match(source, /Request accepted\. A link may arrive/);
+  assert.match(source, /disabled=\{resendAccepted \|\| resendLoading \|\| resendWait > 0\}/);
+  assert.match(handler, /Request accepted\. A link may arrive/);
   assert.doesNotMatch(handler, /Email sent successfully|Another email was sent/);
 });
 
@@ -214,6 +221,17 @@ test('PR live signup readiness fails closed until an isolated exact-head Pages p
   assert.match(workflow, /releaseMarkerEnvironment/);
   assert.match(workflow, /providerState/);
   assert.match(workflow, /liveWriteAuthorized/);
+  assert.match(workflow, /PR_HEAD_REF:/);
+  assert.match(workflow, /PAGES_PROJECT: sekret-bip/);
+  assert.match(workflow, /branchAliasCandidates/);
+  assert.match(workflow, /slug\.slice\(0, 28\)/);
+  assert.match(workflow, /probeExactBranchAlias/);
+  assert.match(workflow, /body\?\.commitSha === expected/);
+  assert.match(workflow, /body\?\.environment === 'preview'/);
+  assert.match(workflow, /body\?\.branch === headRef/);
+  assert.match(workflow, /branch-alias-exact-release-marker/);
+  assert.match(workflow, /Date\.now\(\) \+ 600_000/);
+  assert.match(workflow, /setTimeout\(resolve, 10_000\)/);
   assert.match(workflow, /CONFIRM_LIVE_WRITE: \$\{\{ inputs\.confirm_live_write \|\| false \}\}/);
   assert.doesNotMatch(workflow, /releaseMarkerCommitSha/);
   assert.doesNotMatch(workflow, /fix-production-signup-age-co\.sekret-bip\.pages\.dev/);
@@ -346,4 +364,44 @@ test('negative auth proof is account-write gated and requires provider email_not
   assert.match(step, /if: steps\.opt_in\.outputs\.enabled == 'true'/);
   assert.match(step, /LIVE_ONBOARDING_PHASE: unverified/);
   assert.doesNotMatch(step, /SUPABASE_SERVICE_ROLE_KEY|sb_secret_|service_role/);
+});
+
+
+test('returning sign-in requires a matching provider password grant before navigation proof', () => {
+  const source = readText(specPath);
+  const helper = source.slice(source.indexOf('async function signInTeen('), source.indexOf('\ntest.describe('));
+  assert.match(helper, /page\.waitForResponse\(/);
+  assert.match(helper, /grant_type/);
+  assert.match(helper, /isMatchingPasswordGrant\(response\.status\(\), providerBody, liveEmail\)/);
+  assert.ok(helper.indexOf('isMatchingPasswordGrant(response.status()') < helper.indexOf('not.toHaveURL'));
+  assert.doesNotMatch(helper, /attachPageState\([^\n]*providerBody/);
+});
+
+test("accepts a successful grant for the controlled identity", () => {
+  assert.equal(isMatchingPasswordGrant(200, {"access_token":"synthetic-only","user":{"id":"fixture-id","email":"fixture@example.test"}}, "fixture@example.test"), true);
+});
+test("rejects a denied grant", () => {
+  assert.equal(isMatchingPasswordGrant(401, {"access_token":"synthetic-only","user":{"id":"fixture-id","email":"fixture@example.test"}}, "fixture@example.test"), false);
+});
+test("rejects redirect-only or malformed responses", () => {
+  assert.equal(isMatchingPasswordGrant(200, {}, "fixture@example.test"), false);
+});
+test("rejects a different account", () => {
+  assert.equal(isMatchingPasswordGrant(200, {"access_token":"synthetic-only","user":{"id":"fixture-id","email":"other@example.test"}}, "fixture@example.test"), false);
+});
+test("rejects a missing access token", () => {
+  assert.equal(isMatchingPasswordGrant(200, {"user":{"id":"fixture-id","email":"fixture@example.test"}}, "fixture@example.test"), false);
+});
+test("rejects an anonymous identity", () => {
+  assert.equal(isMatchingPasswordGrant(200, {"access_token":"synthetic-only","user":{"id":"fixture-id","email":"fixture@example.test","is_anonymous":true}}, "fixture@example.test"), false);
+});
+test("rejects a missing fixture identity", () => {
+  assert.equal(isMatchingPasswordGrant(200, {"access_token":"synthetic-only","user":{"id":"fixture-id","email":"fixture@example.test"}}, ""), false);
+});
+
+test('live auth artifacts do not retain credential-bearing browser traces', () => {
+  const config = readText(liveConfigPath);
+  assert.match(config, /trace: 'off'/);
+  assert.match(config, /screenshot: 'off'/);
+  assert.match(config, /video: 'off'/);
 });

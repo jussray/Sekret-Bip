@@ -27,7 +27,6 @@ import {
   Text,
   TouchableOpacity,
   ScrollView,
-  type ScrollViewInstance,
   View,
   Animated,
   Image,
@@ -87,7 +86,7 @@ const CALM_TOOLS = [
   { emoji: '🌿', label: 'Ground\nYourself',  sub: '3–7 min',         action: 'mindReset' },
   { emoji: '☁️', label: 'Cloud\nThoughts',  sub: 'say what\'s heavy',    action: 'cloud' },
   { emoji: '📝', label: 'Release\nIt Out',   sub: 'write + let go',       action: 'pages' },
-  { emoji: '🌙', label: 'Sleep\nBetter',     sub: 'stories + sounds',     action: 'breathe' },
+  { emoji: '🌙', label: 'Sleep\nBetter',     sub: 'gentle wind-down',    action: 'windDown' },
   { emoji: '🚨', label: 'SOS\nCalm Now',     sub: '30 sec reset',         action: 'comfort' },
 ];
 
@@ -125,7 +124,7 @@ interface CalmScreenProps {
   setScreen:       (screen: string) => void;
   BottomNav:       React.ReactNode;
   selectedSekret?: string;
-  onOpenBreathe?:  () => void;
+  onOpenBreathe?:  (preset?: 'belly') => void;
 }
 
 // ── Component ──────────────────────────────────────────────────────────────
@@ -143,7 +142,7 @@ export function CalmScreen({
   const [breatheRunning, setBreatheRunning] = useState(false);
   const reduceMotion = useReducedMotion();
 
-  const scrollRef = useRef<ScrollViewInstance>(null);
+  const scrollRef = useRef<ScrollView>(null);
   const moodRowY  = useRef(0);
 
   // Character / time / mood ─────────────────────────────────────────────────
@@ -453,6 +452,10 @@ export function CalmScreen({
                 key={tool.label}
                 style={[styles.toolCard, { backgroundColor: t.card, borderColor: t.accent }]}
                 onPress={() => {
+                  if (tool.action === 'windDown') {
+                    if (onOpenBreathe) { onOpenBreathe('belly'); return; }
+                    setShowBreathe(true); return;
+                  }
                   if (tool.action === 'breathe') {
                     if (onOpenBreathe) { onOpenBreathe(); return; }
                     setShowBreathe(true); return;

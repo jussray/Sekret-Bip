@@ -215,8 +215,8 @@ export async function loadCompanionState(): Promise<CompanionState> {
       companionLevel: { ...DEFAULT_COMPANION_LEVEL, ...(parsed.companionLevel || {}) },
       personality: canonicalDisplayPersonality(parsed.personality || memory.selectedPersonality || 'soft'),
     };
-  } catch (error) {
-    console.warn('Unable to load companion state', error);
+  } catch {
+    console.warn('COMPANION_STATE_LOAD_FAILED');
     return DEFAULT_COMPANION_STATE;
   }
 }
@@ -241,7 +241,7 @@ export async function saveCompanionState(state: CompanionState) {
       lastUpdated: state.lastUpdated || existing.lastUpdated || new Date().toISOString(),
     };
     await saveSekretMemory(memory);
-  } catch (error) {
-    console.warn('Unable to save companion state', error);
+  } catch {
+    console.warn('COMPANION_STATE_SAVE_FAILED');
   }
 }

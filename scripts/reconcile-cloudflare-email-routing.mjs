@@ -4,6 +4,7 @@ import { cloudflareRequestFailure, safeCloudflareErrorReason } from './cloudflar
 
 const API_BASE = 'https://api.cloudflare.com/client/v4';
 const EVIDENCE_PATH = 'artifacts/cloudflare-email-routing-evidence.json';
+const PRE_APPLY_EVIDENCE_PATH = 'artifacts/cloudflare-email-routing-pre-apply-evidence.json';
 
 export const EMAIL_ALIASES = Object.freeze([
   'hello',
@@ -76,8 +77,7 @@ async function verifyToken(config) {
       const payload = await cfRequest(config, path);
       const status = payload?.result?.status;
       if (status === 'active') {
-        const verifier = path.startsWith('/accounts/') ? 'account' : 'user';
-        console.log(`CLOUDFLARE_API_TOKEN_ACTIVE verifier=${verifier}`);
+        process.stdout.write('CLOUDFLARE_API_TOKEN_ACTIVE');
         return payload.result;
       }
       attempts.push(`${path}: status=${status || 'unknown'}`);
@@ -93,7 +93,7 @@ async function verifyToken(config) {
     );
     const zone = payload?.result?.find((candidate) => candidate?.name === config.zoneName);
     if (zone?.id) {
-      console.log('CLOUDFLARE_API_TOKEN_ACTIVE verifier=zone-access');
+      process.stdout.write('CLOUDFLARE_API_TOKEN_ACTIVE');
       return { id: null, status: 'active' };
     }
     attempts.push(`zone-access: ${config.zoneName} was not returned`);
@@ -101,17 +101,16 @@ async function verifyToken(config) {
     attempts.push(safeCloudflareErrorReason(error));
   }
 
-  throw new Error(`CLOUDFLARE_API_TOKEN_INVALID_OR_UNSCOPED: ${attempts.join(' | ')}`);
+  throw new Error('CLOUDFLARE_API_TOKEN_INVALID_OR_UNSCOPED');
 }
 
 async function discoverZone(config) {
-  if (config.zoneId && config.accountId) return config;
-
   if (config.zoneId) {
     const payload = await cfRequest(config, `/zones/${config.zoneId}`);
     const zone = payload?.result;
-    if (!zone?.id || zone?.name !== config.zoneName) {
-      throw new Error(`ZONE_ID_MISMATCH: ${config.zoneId} does not resolve to ${config.zoneName}.`);
+    if (zone?.id !== config.zoneId || zone?.name !== config.zoneName ||
+        (config.accountId && zone.account?.id !== config.accountId)) {
+      throw new Error('ZONE_ID_MISMATCH');
     }
     const accountId = config.accountId || zone.account?.id;
     if (!accountId) {
@@ -125,8 +124,8 @@ async function discoverZone(config) {
     `/zones?name=${encodeURIComponent(config.zoneName)}&status=active&per_page=50`,
   );
   const zone = payload?.result?.find((candidate) => candidate?.name === config.zoneName);
-  if (!zone?.id) {
-    throw new Error(`ZONE_NOT_FOUND: active Cloudflare zone ${config.zoneName} was not found.`);
+  if (!zone?.id || (config.accountId && zone.account?.id !== config.accountId)) {
+    throw new Error('ZONE_NOT_FOUND');
   }
 
   const accountId = config.accountId || zone.account?.id;
@@ -137,28 +136,54 @@ async function discoverZone(config) {
   return { ...config, zoneId: zone.id, accountId };
 }
 
+const CLOUDFLARE_MX_HOSTS = new Set([
+  'route1.mx.cloudflare.net', 'route2.mx.cloudflare.net', 'route3.mx.cloudflare.net',
+]);
+const dnsName = (value) => typeof value === 'string' ? value.trim().toLowerCase().replace(/\.$/u, '') : '';
+
+async function assertApexMxSafe(config) {
+  const query = new URLSearchParams({ type: 'MX', name: config.zoneName, per_page: '100' });
+  const payload = await cfRequest(config, `/zones/${config.zoneId}/dns_records?${query}`);
+  const records = payload?.result;
+  if (!Array.isArray(records) || !Number.isSafeInteger(payload?.result_info?.total_count) ||
+      payload.result_info.total_count !== records.length ||
+      !records.every(record => record?.type === 'MX' && dnsName(record.name) === dnsName(config.zoneName) &&
+        dnsName(record.content))) {
+    throw new Error('EMAIL_ROUTING_APEX_MX_UNVERIFIED');
+  }
+  if (records.some(record => !CLOUDFLARE_MX_HOSTS.has(dnsName(record.content)))) {
+    throw new Error('EMAIL_ROUTING_FOREIGN_APEX_MX');
+  }
+}
+
 async function routingDns(config) {
-  const payload = await cfRequest(config, `/zones/${config.zoneId}/email/routing/dns`);
-  return payload?.result || null;
+  // The routing settings endpoint exposes enabled/status. The /dns GET is
+  // instead an array of recommended records and does not prove readiness.
+  const payload = await cfRequest(config, `/zones/${config.zoneId}/email/routing`);
+  const result = payload?.result;
+  if (typeof result?.enabled !== 'boolean' || typeof result?.status !== 'string' || !result.status) {
+    throw new Error('EMAIL_ROUTING_DNS_UNVERIFIED');
+  }
+  return result;
 }
 
 async function ensureRoutingDns(config) {
   const current = await routingDns(config);
-  if (current?.enabled === true && current?.status === 'ready') {
-    console.log(`EMAIL_ROUTING_DNS_OK zone=${config.zoneName}`);
+  await assertApexMxSafe(config);
+  if (current.enabled && current.status === 'ready') {
+    process.stdout.write('EMAIL_ROUTING_DNS_OK');
     return current;
   }
 
-  const enabled = await cfRequest(config, `/zones/${config.zoneId}/email/routing/dns`, {
+  await cfRequest(config, `/zones/${config.zoneId}/email/routing/dns`, {
     method: 'POST',
     body: { name: config.zoneName },
   });
 
-  if (enabled?.result?.enabled !== true) {
-    throw new Error(`EMAIL_ROUTING_DNS_NOT_READY: ${config.zoneName}`);
-  }
-  console.log(`EMAIL_ROUTING_DNS_ENABLED zone=${config.zoneName}`);
-  return enabled?.result || null;
+  const after = await routingDns(config);
+  if (!after.enabled || after.status !== 'ready') throw new Error('EMAIL_ROUTING_DNS_NOT_READY');
+  process.stdout.write('EMAIL_ROUTING_DNS_ENABLED');
+  return after;
 }
 
 async function listDestinations(config) {
@@ -167,6 +192,13 @@ async function listDestinations(config) {
     `/accounts/${config.accountId}/email/routing/addresses?per_page=100`,
   );
   return payload?.result || [];
+}
+
+function isVerifiedDestination(destination) {
+  const verified = destination?.verified;
+  return typeof verified === 'string'
+    && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/u.test(verified)
+    && Number.isFinite(Date.parse(verified));
 }
 
 async function ensureVerifiedDestination(config) {
@@ -181,16 +213,14 @@ async function ensureVerifiedDestination(config) {
       body: { email: config.destinationEmail },
     });
     destination = created?.result;
-    console.log('DESTINATION_CREATED');
+    process.stdout.write('DESTINATION_CREATED');
   }
 
-  if (!destination?.verified) {
-    throw new Error(
-      `DESTINATION_VERIFICATION_REQUIRED: open ${maskEmail(config.destinationEmail)} and approve Cloudflare's verification email, then rerun this workflow.`,
-    );
+  if (!isVerifiedDestination(destination)) {
+    throw new Error('DESTINATION_VERIFICATION_REQUIRED');
   }
 
-  console.log('DESTINATION_VERIFIED');
+  process.stdout.write('DESTINATION_VERIFIED');
   return destination;
 }
 
@@ -248,15 +278,18 @@ export function findDuplicateSupportedRules(rules, config = configFromEnv({})) {
 function assertNoDuplicateSupportedRules(rules, config) {
   const duplicates = findDuplicateSupportedRules(rules, config);
   if (duplicates.length) {
-    throw new Error(`DUPLICATE_SUPPORTED_ROUTES: ${JSON.stringify(duplicates)}`);
+    throw new Error('DUPLICATE_SUPPORTED_ROUTES');
   }
 }
 
 function assertCatchAllSafe(catchAll) {
-  if (catchAll?.enabled === true) {
+  if (typeof catchAll?.enabled !== 'boolean') {
+    throw new Error('CATCH_ALL_UNVERIFIED');
+  }
+  if (catchAll.enabled === true) {
     throw new Error('CATCH_ALL_ENABLED: disable the Email Routing catch-all so unknown Se\'kret Bip aliases are rejected.');
   }
-  console.log('CATCH_ALL_SAFE enabled=false');
+  process.stdout.write('CATCH_ALL_SAFE');
 }
 
 export function buildSafeEmailRoutingReceipt({
@@ -269,7 +302,7 @@ export function buildSafeEmailRoutingReceipt({
     zone: config.zoneName,
     worker: config.workerName,
     destination: destination
-      ? { configured: true, verified: destination.verified === true }
+      ? { configured: true, verified: isVerifiedDestination(destination) }
       : null,
     routingDns: dns
       ? { enabled: dns.enabled === true, ready: dns.status === 'ready' }
@@ -277,7 +310,7 @@ export function buildSafeEmailRoutingReceipt({
     // Cloudflare routing matchers/actions may contain arbitrary destination
     // emails or provider-created values. Persist only supported alias labels
     // and boolean proof, never raw provider records or unrelated addresses.
-    catchAll: catchAll ? { enabled: catchAll.enabled === true } : null,
+    catchAll: typeof catchAll?.enabled === 'boolean' ? { enabled: catchAll.enabled } : null,
     rules: rules.map((rule) => {
       const recipient = String(recipientForRule(rule) || '').toLowerCase();
       const supportedAlias = EMAIL_ALIASES.find((alias) =>
@@ -295,8 +328,12 @@ export function buildSafeEmailRoutingReceipt({
 async function writeEvidence(args) {
   await mkdir('artifacts', { recursive: true });
   const evidence = buildSafeEmailRoutingReceipt(args);
-  await writeFile(EVIDENCE_PATH, `${JSON.stringify(evidence, null, 2)}\n`, 'utf8');
-  console.log('CLOUDFLARE_EMAIL_ROUTING_EVIDENCE_WRITTEN');
+  const serialized = `${JSON.stringify(evidence, null, 2)}\n`;
+  if (args.phase === 'pre-apply') {
+    await writeFile(PRE_APPLY_EVIDENCE_PATH, serialized, 'utf8');
+  }
+  await writeFile(EVIDENCE_PATH, serialized, 'utf8');
+  process.stdout.write('CLOUDFLARE_EMAIL_ROUTING_EVIDENCE_WRITTEN');
 }
 
 async function ensureWorkerRules(config) {
@@ -316,17 +353,17 @@ async function ensureWorkerRules(config) {
         body: desired,
       });
       rules.push(created?.result);
-      console.log(`ROUTE_CREATED address=${address} worker=${config.workerName}`);
+      process.stdout.write('ROUTE_CREATED');
       continue;
     }
 
     if (ruleMatchesDesired(existing, desired)) {
-      console.log(`ROUTE_OK address=${address} worker=${config.workerName}`);
+      process.stdout.write('ROUTE_OK');
       continue;
     }
 
     if (!existing.id) {
-      throw new Error(`ROUTE_ID_MISSING: cannot safely repair ${address}.`);
+      throw new Error('ROUTE_ID_MISSING');
     }
 
     const repaired = await cfRequest(
@@ -335,7 +372,7 @@ async function ensureWorkerRules(config) {
       { method: 'PUT', body: desired },
     );
     rules = rules.map((rule) => (rule?.id === existing.id ? repaired?.result : rule));
-    console.log(`ROUTE_REPAIRED address=${address} worker=${config.workerName}`);
+    process.stdout.write('ROUTE_REPAIRED');
   }
 
   const finalRules = await listRules(config);
@@ -347,7 +384,7 @@ async function ensureWorkerRules(config) {
       (rule) => recipientForRule(rule)?.toLowerCase() === address.toLowerCase(),
     );
     if (!actual || !ruleMatchesDesired(actual, desired)) {
-      throw new Error(`ROUTE_VERIFICATION_FAILED: ${address}`);
+      throw new Error('ROUTE_VERIFICATION_FAILED');
     }
   }
   return finalRules;
@@ -362,6 +399,7 @@ export async function reconcileCloudflareEmailRouting(config = configFromEnv()) 
 
   await verifyToken(config);
   const resolved = await discoverZone(config);
+  await assertApexMxSafe(resolved);
   const preDns = await routingDns(resolved);
   const preDestinations = await listDestinations(resolved);
   const preDestination = preDestinations.find(
@@ -401,31 +439,17 @@ export async function reconcileCloudflareEmailRouting(config = configFromEnv()) 
     catchAll: finalCatchAll,
   });
 
-  console.log(
-    `EMAIL_ROUTING_RECONCILED zone=${resolved.zoneName} worker=${resolved.workerName} aliases=${EMAIL_ALIASES.length}`,
-  );
+  if (!finalDns.enabled || finalDns.status !== 'ready') throw new Error('EMAIL_ROUTING_DNS_NOT_READY');
+  if (!isVerifiedDestination(finalDestination)) throw new Error('DESTINATION_VERIFICATION_REQUIRED');
+  process.stdout.write('EMAIL_ROUTING_RECONCILED');
 }
 
 export async function main(argv = process.argv.slice(2), env = process.env) {
   const config = configFromEnv(env);
   const apply = argv.includes('--apply');
 
-  console.log(
-    JSON.stringify(
-      {
-        mode: apply ? 'apply' : 'plan',
-        zone: config.zoneName,
-        worker: config.workerName,
-        destination: maskEmail(config.destinationEmail),
-        aliases: EMAIL_ALIASES.map((alias) => `${alias}@${config.zoneName}`),
-        deletes: false,
-        catchAllDesired: 'disabled',
-        evidenceArtifact: EVIDENCE_PATH,
-      },
-      null,
-      2,
-    ),
-  );
+  if (apply) process.stdout.write('CLOUDFLARE_EMAIL_ROUTING_APPLY');
+  else process.stdout.write('CLOUDFLARE_EMAIL_ROUTING_PLAN');
 
   if (!apply) return;
   await reconcileCloudflareEmailRouting(config);
@@ -433,8 +457,14 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
 
 const invokedDirectly = process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url;
 if (invokedDirectly) {
-  main().catch(() => {
-    console.error('CLOUDFLARE_EMAIL_ROUTING_RECONCILIATION_FAILED');
+  main().catch((error) => {
+    if (error?.message === 'EMAIL_ROUTING_FOREIGN_APEX_MX') {
+      process.stderr.write('EMAIL_ROUTING_FOREIGN_APEX_MX');
+    } else if (error?.message === 'EMAIL_ROUTING_APEX_MX_UNVERIFIED') {
+      process.stderr.write('EMAIL_ROUTING_APEX_MX_UNVERIFIED');
+    } else {
+      process.stderr.write('CLOUDFLARE_EMAIL_ROUTING_RECONCILIATION_FAILED');
+    }
     process.exitCode = 1;
   });
 }

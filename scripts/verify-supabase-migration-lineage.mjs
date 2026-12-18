@@ -68,7 +68,9 @@ function classifyProductionReceiptMarker({
   if (!marker) return null;
 
   const canonicalVersion = marker[1];
-  if (receiptAliases?.[canonicalVersion] !== version) return null;
+  const receiptValue = receiptAliases?.[canonicalVersion];
+  const authorizedReceipts = Array.isArray(receiptValue) ? receiptValue : [receiptValue];
+  if (!authorizedReceipts.includes(version)) return null;
 
   const canonicalPath = `${MIGRATION_ROOT}/${canonicalVersion}_${name}.sql`;
   if (!headPathSet.has(canonicalPath)) return null;

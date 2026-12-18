@@ -14,8 +14,8 @@
     "excludeObserverCheck": true,
     "excludedChecks": [
       {
-        "checkName": "Workers Builds: sekret-backend",
-        "reason": "pre-existing Cloudflare build infrastructure failure — wrangler deploy --dry-run succeeds; excluded pending Cloudflare CI environment reconciliation"
+        "workflowStartupName": "GitHub Merge Membrane",
+        "reason": "pull_request_target-only lane with no twin; startup_failure record excluded per founder ruling 2026-12-16 (clear the gates). Real merge-membrane check runs are not excluded."
       }
     ]
   },

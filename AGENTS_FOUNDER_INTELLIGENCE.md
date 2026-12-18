@@ -131,3 +131,7 @@ For Se’kret Bip, teen safety, privacy, consent, dignity, anti-surveillance, pa
 For Se’kret Bip, `/human` includes heightened teen privacy, consent, safety, dignity, and anti-surveillance duties.
 
 This entrypoint supplements `AGENTS.md`, `GLOBAL_AI.md`, Founder Control Room, repository-local skills, and release-truth rules. It never weakens privacy, safety, approval, rollback, evidence, or non-deletion requirements.
+
+## Existing-task continuity and portable export
+
+When the owner explicitly asks to add to tasks or update automations, refine the relevant existing scheduled task in place. Preserve identity, schedule, enabled state, purpose and unrelated instructions. Do not create, close, pause, delete or replace tasks to make room. If access or a suitable task is missing, report the gap. Export the applicable sanitized workflow into the authorized project's existing instruction carrier, never scheduler IDs, private prompts, credentials, teen/parent data or private records. Use non-sensitive deterministic fingerprints and existing 5W1H receipts; keep scheduler readback, repository changes, CI, deployment and observed runtime adoption separate. Do not blindly retry uncertain deliveries or close issues before acceptance is verified. This instruction never expands data access, introduces tracking, weakens teen safety or consent, changes quiet hours, or grants publication, payment, provider or deployment authority. Preserve all existing product and safety gates.

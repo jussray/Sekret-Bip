@@ -33,6 +33,7 @@ import type {
   CrewCheckIn,
 } from '@/types';
 import type { RoomMemory } from '@/types/roomMemory';
+import { restoreNightActivity, selectNightActivity, type NightActivity, type NightAnchor, type ScopedNightActivity } from '@/features/rooms/nightRoomActivity';
 import type { OracleProfile, OracleSessionSummary } from '@/services/oracleDiscovery';
 import type { SavePageInput } from '@screens/PagesScreen';
 
@@ -62,12 +63,17 @@ interface AppContextValue {
 
   voiceNotes: VoiceNote[];
   setVoiceNotes: React.Dispatch<React.SetStateAction<VoiceNote[]>>;
+
+  // Teen circle
   circlePosts: CirclePost[];
   setCirclePosts: React.Dispatch<React.SetStateAction<CirclePost[]>>;
   comfortSessions: ComfortSession[];
+  setComfortSessions: React.Dispatch<React.SetStateAction<ComfortSession[]>>;
   periodDays: string[];
   roomMemory: RoomMemory;
   updateRoomMemory: (patch: Partial<RoomMemory>) => void;
+  nightRoomActivity: NightActivity | null;
+  setNightRoomAnchor: (anchor: NightAnchor) => void;
 
   oracleProfile: OracleProfile | null;
   setOracleProfile: (profile: OracleProfile | null) => void;
@@ -115,7 +121,7 @@ interface AppContextValue {
 
   saveParentPageEntry: (entry: SavePageInput) => void;
   saveParentCirclePost: () => void;
-  reactToParentPost: (postId: number, reaction: string) => void;
+  reactToParentPost: (postId: number | string, reaction: string) => void;
   completeParentOracleSession: (profile: OracleProfile, session: OracleSessionSummary) => void;
 
   teenGender: 'girl' | 'boy' | 'other' | null;
@@ -149,6 +155,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const previousAuthenticatedUserId = useRef<string | null>(null);
 
   const state = useSekretState(authenticatedUserId);
+  // This small visual preference lives only in the active authenticated teen
+  // session. Never place it in the shared device cache or cloud room memory.
+  const nightScope = state.userSide === 'teen' ? authenticatedUserId : null;
+  const [nightRoomRecord, setNightRoomRecord] = useState<ScopedNightActivity | null>(null);
+  useEffect(() => { setNightRoomRecord(null); }, [nightScope]);
+  const nightRoomActivity = nightScope ? restoreNightActivity(nightRoomRecord, nightScope) : null;
+  function setNightRoomAnchor(anchor: NightAnchor) {
+    if (!nightScope) return;
+    setNightRoomRecord({ scope: nightScope, anchor: selectNightActivity(anchor).anchor });
+  }
   const { streakDays } = useStreak();
   const { syncStatus, withSyncWrap } = useSyncStatus();
 
@@ -301,7 +317,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     void withSyncWrap(async () => syncParentCirclePost(post));
   }
 
-  function reactToParentPost(postId: number, reaction: string) {
+  function reactToParentPost(postId: number | string, reaction: string) {
     state.setParentCirclePosts(current => {
       const next = current.map(post => post.id === postId
         ? {
@@ -344,6 +360,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }
 
   function resetApp() {
+    setNightRoomRecord(null);
     state.resetAllState();
     setJournalText('');
     setNotificationsEnabled(false);
@@ -375,9 +392,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     circlePosts: state.circlePosts,
     setCirclePosts: state.setCirclePosts,
     comfortSessions: state.comfortSessions,
+    setComfortSessions: state.setComfortSessions,
     periodDays: state.periodDays,
     roomMemory: state.roomMemory,
     updateRoomMemory,
+    nightRoomActivity,
+    setNightRoomAnchor,
     oracleProfile: state.oracleProfile,
     setOracleProfile: state.setOracleProfile,
     oracleSessions: state.oracleSessions,

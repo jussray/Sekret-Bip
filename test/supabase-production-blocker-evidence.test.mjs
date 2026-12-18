@@ -150,6 +150,12 @@ test('blocked release receipt names Supabase preflight failure without inventing
     authorityFloorVersion: PRODUCTION_HISTORY_AUTHORITY_FLOOR,
     expectedVersion: SCHEMA_HEAD,
     liveMaxVersion: null,
+    circleAuthObserved: true,
+    circleAuthCount: 3,
+    circleAuthExpected: 4,
+    publicRoleObserved: true,
+    publicRoleCount: 2,
+    publicRoleExpected: 0,
     requiredCanonicalVersions: [],
     representedCanonicalVersions: [],
     acceptedAliasVersions: [],
@@ -203,6 +209,8 @@ test('blocked release receipt names Supabase preflight failure without inventing
   assert.match(published, /Repository migration head: `20260811134000`/);
   assert.match(published, /Live migration head: `not observed`/);
   assert.match(published, /Witness error: `missing_supabase_access_token`/);
+  assert.match(published, /Circle authenticated-only policies: `3\/4`/);
+  assert.match(published, /PUBLIC-role policies: `2\/0`/);
   assert.match(published, /Observer error: `none reported`/);
   assert.doesNotMatch(published, /Evidence file was not found at .*cloudflare-native-deploy/);
 });

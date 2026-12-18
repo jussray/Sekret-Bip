@@ -3,6 +3,9 @@
 .env.local
 .env.*.local
 .dev.vars
+.env.*
+!.env.example
+!.env.*.example
 
 # ── MCP config (may contain project refs / tokens) ────────────────────────
 .mcp.json
@@ -75,3 +78,5 @@ assets/images/archive/
 
 # ── Claude Code agent worktrees (isolated background-agent working dirs) ──
 .claude/worktrees/
+
+/playwright/.cache/

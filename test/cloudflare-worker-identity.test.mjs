@@ -10,6 +10,7 @@ const wrangler = read('wrangler.toml');
 const workflow = read('.github/workflows/deploy-cloudflare.yml');
 const productionEnv = read('.env.production');
 const verifier = read('scripts/verify-cloudflare-native-deploy.mjs');
+const releaseChecks = read('scripts/production-release-checks.mjs');
 const releaseObserver = read('scripts/publish-production-release-observation.mjs');
 const deployWrapper = read('scripts/deploy-cloudflare-worker.mjs');
 const workerEntry = read('worker/voice-entry.ts');
@@ -54,7 +55,7 @@ test('production verification proves the exact Worker and Pages release', () => 
   assert.ok(workflow.includes("RELEASE_OBSERVATION_ISSUE: '696'"));
   assert.ok(workflow.includes('checks: read'));
   assert.ok(workflow.includes('issues: write'));
-  assert.ok(verifier.includes(`Workers Builds: ${WORKER_NAME}`));
+  assert.ok(releaseChecks.includes(`Workers Builds: ${WORKER_NAME}`));
   assert.ok(verifier.includes('Pages release marker'));
   assert.ok(verifier.includes('worker-release-sha-missing'));
   assert.ok(verifier.includes('worker-release-sha-stale'));
