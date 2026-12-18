@@ -26,6 +26,13 @@ test('input and output screening precede delivery and final consent check',()=>{
  assert.ok(input>=0&&input<generation&&generation<output&&output<consent&&consent<delivery);
 });
 
+test('Tutor catches are classified as explicit failures, never unreviewed success',async()=>{
+ const {auditFailureTruth}=await import('../scripts/audit-failure-truth.mjs');
+ const findings=auditFailureTruth().filter(f=>f.path==='worker/bridge-learning.ts');
+ assert.ok(findings.length>=3);
+ assert.deepEqual(findings.filter(f=>['needs-review','suspicious-success'].includes(f.classification)),[]);
+});
+
 test('provider errors never release unscreened or revoked tutor responses', async (t) => {
   const { stripTypeScriptTypes } = await import('node:module');
   // Run the checked-in handler with only its model and storage dependencies stubbed.

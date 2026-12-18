@@ -76,7 +76,23 @@ export function classifyProviderAuthority(run) {
     };
   }
 
-  const observedProjectRef = supabaseProjectRef(run?.details_url);
+  const directProjectRef = supabaseProjectRef(run?.details_url);
+  let marketplaceProjectRef = null;
+  try {
+    const url = new URL(clean(run?.details_url));
+    const products = url.searchParams.getAll('product_id');
+    const resources = url.searchParams.getAll('resource_id');
+    if (url.origin === 'https://vercel.com' && !url.username && !url.password &&
+        url.pathname === '/api/marketplace/sso' && products.length === 1 &&
+        products[0] === 'supabase' && resources.length === 1 &&
+        /^[a-z0-9]{20}$/.test(resources[0])) {
+      marketplaceProjectRef = resources[0];
+    }
+  } catch {
+    // Invalid or absent URLs provide no target evidence.
+    marketplaceProjectRef = null;
+  }
+  const observedProjectRef = directProjectRef || marketplaceProjectRef;
   if (!observedProjectRef) {
     return {
       providerAuthority: 'unknown-target',
@@ -94,6 +110,16 @@ export function classifyProviderAuthority(run) {
       expectedProviderTarget: PRODUCTION_PROJECT_REF,
       authorityDisposition: 'blocked',
       blockReason: 'supabase_project_mismatch',
+    };
+  }
+
+  if (!directProjectRef) {
+    return {
+      providerAuthority: 'unknown-target',
+      providerTarget: observedProjectRef,
+      expectedProviderTarget: PRODUCTION_PROJECT_REF,
+      authorityDisposition: 'blocked',
+      blockReason: 'supabase_marketplace_authority_unverified',
     };
   }
 

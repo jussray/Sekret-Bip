@@ -20,12 +20,20 @@ async function passesSafetyScreen(key:string,input:string):Promise<boolean>{
   return Array.isArray(data.results)&&data.results.length===1&&data.results[0]?.flagged===false;
  } catch {return false;}
 }
+async function readJson(input:Request|Response):Promise<{ok:true;value:unknown}|{ok:false}>{
+ try{return {ok:true,value:await input.json()};}catch{return {ok:false};}
+}
+function parseTutorContent(content:unknown):unknown{
+ if(typeof content!=='string')return null;
+ try{return JSON.parse(content);}catch{return null;}
+}
 function rollout(raw:string|undefined,userId:string){const v=raw?.trim();if(!v||v==='disabled')return false;if(v==='enabled')return true;return v.split(',').map(x=>x.trim()).includes(userId)}
 export async function handleBridgeLearningTeach(request:Request,env:Env,principal:Principal,cors:Record<string,string>):Promise<Response>{
  if(principal.kind!=='user')return json({error:'user_jwt_required'},403,cors);
  if(!rollout(env.BRIDGE_LEARNING_ROLLOUT,principal.userId))return json({error:'bridge_learning_disabled'},403,cors);
- let body:{sessionId?:unknown;message?:unknown;strategyKey?:unknown};
- try{body=await request.json() as typeof body}catch{return json({error:'Invalid JSON'},400,cors)}
+ const input=await readJson(request);
+ if(!input.ok)return json({error:'Invalid JSON'},400,cors);
+ const body=input.value as {sessionId?:unknown;message?:unknown;strategyKey?:unknown};
  if(!body||typeof body!=='object'||Array.isArray(body))return json({error:'Invalid JSON body'},400,cors);
  const sessionId=typeof body.sessionId==='string'?body.sessionId.trim():''; const message=typeof body.message==='string'?body.message.trim():'';
  if(!sessionId||!message)return json({error:'sessionId and message are required'},400,cors);
@@ -38,10 +46,21 @@ export async function handleBridgeLearningTeach(request:Request,env:Env,principa
  if(!await passesSafetyScreen(env.OPENAI_API_KEY,JSON.stringify({subject:session.subject,topic:session.topic,message})))return json({error:'learning question requires a different kind of support'},422,cors);
  const model=getModels({OPENAI_API_KEY:env.OPENAI_API_KEY,OPENAI_CHAT_MODEL:env.OPENAI_CHAT_MODEL}).chat;
  let response:Response;
- try{response=await fetch('https://api.openai.com/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${env.OPENAI_API_KEY}`},body:JSON.stringify({model,temperature:.3,max_tokens:450,response_format:{type:'json_object'},messages:[{role:'system',content:SYSTEM},{role:'user',content:JSON.stringify({subject:session.subject,topic:session.topic,currentTurn:message,previousStrategyKey:typeof body.strategyKey==='string'?body.strategyKey:null})}]})});}catch{return json({error:'tutor unavailable'},502,cors);}
+ try {
+  response=await fetch('https://api.openai.com/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${env.OPENAI_API_KEY}`},body:JSON.stringify({model,temperature:.3,max_tokens:450,response_format:{type:'json_object'},messages:[{role:'system',content:SYSTEM},{role:'user',content:JSON.stringify({subject:session.subject,topic:session.topic,currentTurn:message,previousStrategyKey:typeof body.strategyKey==='string'?body.strategyKey:null})}]})});
+ } catch {
+  return json({error:'tutor unavailable'},502,cors);
+ }
  if(!response.ok)return json({error:'tutor unavailable'},502,cors);
  const current=await store.fetchAuthorizedSession(sessionId,principal.userId);
  if(!current||current.parent_link_id!==session.parent_link_id||current.subject!==session.subject||current.topic!==session.topic)return json({error:'learning session no longer available'},403,cors);
- try{const data=await response.json() as {choices?:Array<{message?:{content?:string}}>} ;
- const parsed=JSON.parse(data.choices?.[0]?.message?.content||'{}');if(!validTutorOutput(parsed))throw new Error();if(!await passesSafetyScreen(env.OPENAI_API_KEY,parsed.reply))return json({error:'tutor response unavailable'},503,cors);const finalSession=await store.fetchAuthorizedSession(sessionId,principal.userId);if(!finalSession||finalSession.parent_link_id!==session.parent_link_id||finalSession.subject!==session.subject||finalSession.topic!==session.topic)return json({error:'learning session no longer available'},403,cors);return json({reply:parsed.reply.trim(),strategyKey:parsed.strategyKey.trim(),needsOutsideHelp:parsed.needsOutsideHelp,replySource:'openai',model},200,cors)}catch{return json({error:'invalid tutor response'},502,cors)}
+ const provider=await readJson(response);
+ if(!provider.ok)return json({error:'invalid tutor response'},502,cors);
+ const data=provider.value as {choices?:Array<{message?:{content?:string}}>}|null;
+ const parsed=parseTutorContent(data?.choices?.[0]?.message?.content);
+ if(!validTutorOutput(parsed))return json({error:'invalid tutor response'},502,cors);
+ if(!await passesSafetyScreen(env.OPENAI_API_KEY,parsed.reply))return json({error:'tutor response unavailable'},503,cors);
+ const finalSession=await store.fetchAuthorizedSession(sessionId,principal.userId);
+ if(!finalSession||finalSession.parent_link_id!==session.parent_link_id||finalSession.subject!==session.subject||finalSession.topic!==session.topic)return json({error:'learning session no longer available'},403,cors);
+ return json({reply:parsed.reply.trim(),strategyKey:parsed.strategyKey.trim(),needsOutsideHelp:parsed.needsOutsideHelp,replySource:'openai',model},200,cors);
 }

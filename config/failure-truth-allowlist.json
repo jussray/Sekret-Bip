@@ -33,21 +33,9 @@
     },
     {
       "path": "worker/bridge-learning.ts",
-      "contains": "return json({error:'Invalid JSON'},400,cors)",
-      "classification": "explicit-result-failure",
-      "reason": "Malformed request returns HTTP 400 without generating a tutor response."
-    },
-    {
-      "path": "worker/bridge-learning.ts",
       "contains": "return json({error:'tutor unavailable'},502,cors);",
       "classification": "explicit-result-failure",
-      "reason": "Provider transport rejection returns HTTP 502 without delivering a tutor response."
-    },
-    {
-      "path": "worker/bridge-learning.ts",
-      "contains": "return json({error:'invalid tutor response'},502,cors)",
-      "classification": "explicit-result-failure",
-      "reason": "Invalid provider response returns HTTP 502 without delivering tutor content."
+      "reason": "A rejected model request returns HTTP 502 without a reply, without bypassing moderation or participant rechecks."
     }
   ]
 }

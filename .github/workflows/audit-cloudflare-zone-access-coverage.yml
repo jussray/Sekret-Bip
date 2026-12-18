@@ -200,9 +200,7 @@ jobs:
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
         with:
           artifact-ids: ${{ needs.provider_audit.outputs.evidence_artifact_id }}
-          github-token: ${{ github.token }}
-          repository: ${{ github.repository }}
-          run-id: ${{ github.run_id }}
+          # Producer and consumer share this workflow run; use its native artifact service.
           path: retained-evidence
 
       - name: Set up Node for sanitized ledger publication
