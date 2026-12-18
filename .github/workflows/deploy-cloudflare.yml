@@ -94,7 +94,7 @@ jobs:
     if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.classify-production-impact.result != 'success' || needs.classify-production-impact.outputs.production_impact != 'false') }}
     runs-on: ubuntu-latest
     environment: Production
-    timeout-minutes: 180
+    timeout-minutes: 240
     permissions:
       contents: read
       checks: read
@@ -113,7 +113,7 @@ jobs:
       SUPABASE_RUNTIME_HEALTH_URL: https://tbsevonvegdnlyjgplmm.supabase.co/functions/v1/runtime-contract-health
       SUPABASE_RUNTIME_HEALTH_EVIDENCE_PATH: artifacts/supabase-runtime-contract-health.json
       SUPABASE_PROJECT_REF: tbsevonvegdnlyjgplmm
-      SUPABASE_SCHEMA_EVIDENCE_PATH: artifacts/supabase-production-schema.json
+      SUPABASE_SCHEMA_EVIDENCE_PATH: artifacts/supabase-management-api-schema.json
       EXPECTED_RELEASE_SHA: ${{ inputs.target_sha || github.sha }}
       RELEASE_OBSERVATION_ISSUE: '696'
     steps:
@@ -290,11 +290,20 @@ jobs:
       - name: Verify exact deployed release identity with Playwright
         id: production_playwright
         if: ${{ !cancelled() && steps.chromium.outcome == 'success' && steps.cloudflare_release.outcome == 'success' }}
-        timeout-minutes: 10
+        timeout-minutes: 35
         run: >-
           npx playwright test
           --config=playwright.production.config.ts
-          --grep "production exposes the exact expected Pages and Worker release commit"
+
+      - name: Retain independent firewall evidence status
+        id: firewall_fingerprint
+        if: ${{ !cancelled() && steps.trusted_current_main.outcome == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          FIREWALL_WITNESS_OUTCOMES: >-
+            {"cloudflare_release":"${{ steps.cloudflare_release.outcome }}","release_transport":"${{ steps.release_transport.outcome }}","backend_health":"${{ steps.backend_health.outcome }}","supabase_schema":"${{ steps.supabase_schema.outcome }}","supabase_management_identity":"${{ steps.supabase_management_identity.outcome }}","production_browser_observation":"${{ steps.production_browser_observation.outcome }}","production_playwright":"${{ steps.production_playwright.outcome }}"}
+        run: node scripts/build-firewall-fingerprint.mjs
 
       - name: Upload deployment evidence
         id: upload_evidence
@@ -305,6 +314,7 @@ jobs:
           name: cloudflare-native-deployment-evidence-${{ env.DEPLOYMENT_SHA }}
           path: |
             artifacts/cloudflare-native-deploy.json
+            artifacts/firewall-fingerprint.json
             artifacts/production-release-endpoint-probe.json
             artifacts/supabase-runtime-contract-health.json
             artifacts/supabase-management-api-schema.json

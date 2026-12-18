@@ -413,7 +413,10 @@ test('Cloudflare release workflow validates a trusted current-main target before
   assert.match(workflow, /id: supabase_schema/);
   assert.match(workflow, /verify-supabase-production-schema\.mjs/);
   assert.match(workflow, /SUPABASE_ACCESS_TOKEN: \$\{\{ secrets\.SUPABASE_ACCESS_TOKEN \}\}/);
-  assert.match(workflow, /artifacts\/supabase-production-schema\.json/);
+  assert.match(workflow, /^      SUPABASE_SCHEMA_EVIDENCE_PATH: artifacts\/supabase-management-api-schema\.json$/m);
+  assert.match(workflow, /^      SUPABASE_RUNTIME_HEALTH_EVIDENCE_PATH: artifacts\/supabase-runtime-contract-health\.json$/m);
+  assert.match(workflow, /id: supabase_management_identity/);
+  assert.match(workflow, /run: node scripts\/verify-supabase-runtime-contract-health\.mjs/);
   assert.doesNotMatch(workflow, /EXPECTED_SUPABASE_SCHEMA_VERSION/);
 
   const trustedTargetIndex = workflow.indexOf('name: Validate trusted release target before checkout');
