@@ -159,7 +159,7 @@ test('email-routing receipt excludes raw provider recipient, catch-all and actio
     phase: 'pre-apply',
     now: () => new Date('2026-10-24T00:00:00.000Z'),
     dns: { enabled: true, status: 'ready', name: fixtureSecret },
-    destination: { email: fixtureSecret, verified: true },
+    destination: { email: fixtureSecret, verified: '2026-12-13T06:00:00Z' },
     catchAll: {
       enabled: false,
       matchers: [{ type: 'literal', value: fixtureSecret }],
