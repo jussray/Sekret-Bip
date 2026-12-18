@@ -45,7 +45,12 @@ export async function handleBridgeLearningTeach(request:Request,env:Env,principa
  if(!env.OPENAI_API_KEY)return json({reply:'The tutor is unavailable right now. Keep the shared session open and try again later.',strategyKey:'service-unavailable',needsOutsideHelp:false,replySource:'fallback'},503,cors);
  if(!await passesSafetyScreen(env.OPENAI_API_KEY,JSON.stringify({subject:session.subject,topic:session.topic,message})))return json({error:'learning question requires a different kind of support'},422,cors);
  const model=getModels({OPENAI_API_KEY:env.OPENAI_API_KEY,OPENAI_CHAT_MODEL:env.OPENAI_CHAT_MODEL}).chat;
- const response=await fetch('https://api.openai.com/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${env.OPENAI_API_KEY}`},body:JSON.stringify({model,temperature:.3,max_tokens:450,response_format:{type:'json_object'},messages:[{role:'system',content:SYSTEM},{role:'user',content:JSON.stringify({subject:session.subject,topic:session.topic,currentTurn:message,previousStrategyKey:typeof body.strategyKey==='string'?body.strategyKey:null})}]})});
+ let response:Response;
+ try {
+  response=await fetch('https://api.openai.com/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${env.OPENAI_API_KEY}`},body:JSON.stringify({model,temperature:.3,max_tokens:450,response_format:{type:'json_object'},messages:[{role:'system',content:SYSTEM},{role:'user',content:JSON.stringify({subject:session.subject,topic:session.topic,currentTurn:message,previousStrategyKey:typeof body.strategyKey==='string'?body.strategyKey:null})}]})});
+ } catch {
+  return json({error:'tutor unavailable'},502,cors);
+ }
  if(!response.ok)return json({error:'tutor unavailable'},502,cors);
  const current=await store.fetchAuthorizedSession(sessionId,principal.userId);
  if(!current||current.parent_link_id!==session.parent_link_id||current.subject!==session.subject||current.topic!==session.topic)return json({error:'learning session no longer available'},403,cors);

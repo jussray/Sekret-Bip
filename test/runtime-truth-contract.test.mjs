@@ -136,7 +136,10 @@ test('observed December 7 witness passes and predecessor or mutated evidence fai
     pgjwtVersion: '0.2.0',
     verified: true,
   };
-  const payload = { healthy: true, missing: [], schemaWitness: witness };
+  const contract = { contractKey: 'consent_deletion_runtime_truth',
+    expectedVersion: '20260715060000', actualVersion: '20260715060000',
+    appliedAt: '2026-07-15T10:08:24.912161+00:00' };
+  const payload = { healthy: true, missing: [], schemaWitness: witness, contracts: [contract] };
   assert.equal(evaluateRuntimeContractHealth(payload).verified, true);
   const stale = {
     expectedHistorySha256: predecessor, historySha256: predecessor,
@@ -146,6 +149,8 @@ test('observed December 7 witness passes and predecessor or mutated evidence fai
   for (const overrides of [stale, { historyCount: 38 }, { historySha256: predecessor }, { pgjwtVersion: null }, { verified: false }]) {
     assert.equal(evaluateRuntimeContractHealth({ ...payload, schemaWitness: { ...witness, ...overrides } }).verified, false);
   }
+  assert.equal(evaluateRuntimeContractHealth({ ...payload, contracts: [] }).verified, false);
+  assert.equal(evaluateRuntimeContractHealth({ ...payload, contracts: [{ ...contract, actualVersion: '20260715060001' }] }).verified, false);
   assert.equal(evaluateRuntimeContractHealth({ ...payload, healthy: false }).verified, false);
   assert.equal(evaluateRuntimeContractHealth({ ...payload, missing: [{ contractKey: 'fixture' }] }).verified, false);
 });
