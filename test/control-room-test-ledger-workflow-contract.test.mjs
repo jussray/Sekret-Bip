@@ -107,3 +107,14 @@ test('only exact-main push ledger binds Production; ordinary CI cannot acquire r
   const shared = (source) => source.split('      - name: Check out exact head\n')[2].split('      - name: Require current main before using relay secrets')[0].trim();
   assert.equal(shared(workflow), shared(ci), 'both lanes retain identical ledger and upload behavior');
 });
+
+test('production and credential-free ledger workflows have unique names and both report failures', () => {
+  const router = readFileSync('.github/workflows/control-room-github-failures.yml', 'utf8');
+  const getName = (source) => /^name: (.+)$/m.exec(source)?.[1];
+  assert.equal(getName(workflow), 'Control Room Test Ledger');
+  assert.equal(getName(ci), 'Control Room Test Ledger CI');
+  const subscriptions = router.split('    workflows:\n')[1].split('    types:')[0];
+  for (const source of [workflow, ci]) {
+    assert.ok(subscriptions.split('\n').includes('      - ' + getName(source)));
+  }
+});

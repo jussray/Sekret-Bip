@@ -1,4 +1,4 @@
-name: Control Room Test Ledger
+name: Control Room Test Ledger CI
 
 on:
   pull_request:
