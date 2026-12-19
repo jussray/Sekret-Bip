@@ -111,6 +111,13 @@ test('email routing workflow is manual, secrets-backed, token-type-aware, and re
   assert.doesNotMatch(workflow, /run:\s*node scripts\/reconcile-cloudflare-email-routing\.mjs --apply/);
   assert.doesNotMatch(workflow, /run:\s*node scripts\/reconcile-cloudflare-resend-dns\.mjs --apply/);
 
+  assert.match(workflow, /normalizeCloudflareTokenTransport/);
+  assert.match(workflow, /BLOCKED_CLOUDFLARE_TOKEN_TRANSPORT/);
+  assert.match(workflow, /phase:\s*'preflight-failed-before-mutation'/);
+  assert.match(workflow, /mutationState:\s*'not-reachable'/);
+  assert.match(workflow, /CLOUDFLARE_EMAIL_TOKEN_TRANSPORT_INVALID_RETAINING_RECEIPT/);
+  assert.match(workflow, /artifacts\/cloudflare-resend-dns-evidence\.json/);
+
   assert.match(reconciler, /\/user\/tokens\/verify/);
   assert.match(reconciler, /\/accounts\/\$\{config\.accountId\}\/tokens\/verify/);
   assert.match(reconciler, /CLOUDFLARE_API_TOKEN_ACTIVE/);
@@ -361,4 +368,12 @@ test('token preflight distinguishes missing and malformed credentials without ov
   }
   assert.match(workflow, /artifacts\/cloudflare-email-token-preflight-evidence\.json/);
   assert.match(workflow, /if-no-files-found: error/);
+});
+
+test('typed token preflight never overwrites provider reconciliation evidence', () => {
+  const workflow = fs.readFileSync(
+    new URL('../.github/workflows/cloudflare-email-routing.yml', import.meta.url), 'utf8');
+  assert.doesNotMatch(workflow, /Retain invalid Cloudflare token transport receipt/);
+  assert.match(workflow, /writeFile\('artifacts\/cloudflare-email-token-preflight-evidence\.json'/);
+  assert.doesNotMatch(workflow, /writeFile\('artifacts\/cloudflare-resend-dns-evidence\.json'/);
 });
