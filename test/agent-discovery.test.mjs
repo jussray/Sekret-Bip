@@ -27,6 +27,39 @@ test('robots.txt exposes only exact public discovery paths', () => {
   assert.match(robots, /^Sitemap: https:\/\/sekretbip\.net\/sitemap\.xml$/m);
 });
 
+test('named robots groups and crawler policy preserve the bounded discovery list', () => {
+  const robots = read('public/robots.txt');
+  const groups = new Map();
+  for (const block of robots.split(/\n\n+/)) {
+    const [head, ...rules] = block.trim().split('\n');
+    if (!head.startsWith('User-agent: ')) continue;
+    const agent = head.slice(12);
+    assert.ok(!groups.has(agent), `duplicate robots group: ${agent}`);
+    groups.set(agent, rules);
+  }
+
+  const paths = ["/$","/auth.md$","/what-is-sekret-bip/","/how-it-works/","/privacy-and-safety/","/site-map/","/llms.txt$","/robots.txt$","/sitemap.xml$","/crawlers.json$"];
+  const allowed = ["OAI-SearchBot","ChatGPT-User","Claude-SearchBot","Claude-User","Googlebot","*"];
+  const denied = ["GPTBot","ClaudeBot","Google-Extended"];
+  assert.deepEqual([...groups.keys()].sort(), [...allowed, ...denied].sort());
+  for (const agent of denied) assert.deepEqual(groups.get(agent), ['Disallow: /']);
+  for (const agent of allowed) {
+    assert.deepEqual(groups.get(agent), ['Disallow: /', ...paths.map(path => `Allow: ${path}`)]);
+  }
+
+  const policy = JSON.parse(read('public/crawlers.json'));
+  assert.equal(policy.schema, 'juss/ai-crawler-contract@v1');
+  assert.deepEqual(policy.public_paths, paths.map(path => path.replace(/\$/, '')));
+  assert.equal(policy.policy.write_or_action_authority, 'none');
+  assert.equal(policy.policy.model_training, 'deny');
+  assert.equal(policy.policy.bulk_dataset_collection, 'deny');
+  for (const agent of denied) assert.equal(policy.bots[agent], 'deny');
+  for (const agent of allowed.filter(agent => agent !== '*')) {
+    assert.equal(policy.bots[agent], 'allow_bounded_public_paths');
+  }
+  assert.match(read('public/_headers'), /\/crawlers\.json\n  Content-Type: application\/json; charset=utf-8/);
+});
+
 test('sitemap.xml contains exactly the canonical public discovery pages', () => {
   const sitemap = read('public/sitemap.xml');
   const locations = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1]);
