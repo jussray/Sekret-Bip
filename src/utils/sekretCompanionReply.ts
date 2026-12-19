@@ -114,9 +114,6 @@ export function getSekretCompanionReply(
         `${companion.name}: I'm really glad you said that out loud. You don't have to handle this by yourself. ` +
         `Let's pause, get near a safe person if you can, and take one tiny step: cold water, sit down, breathe slow. ` +
         `If you feel like you might hurt yourself or disappear for real, tell a trusted adult right now or call emergency help.`,
-      parentShareSummary: context.parentSharingEnabled
-        ? 'Teen may be feeling overwhelmed and needs gentle support, safety, and no judgment.'
-        : undefined,
     };
   }
 
@@ -147,8 +144,6 @@ export function getSekretCompanionReply(
   if (context.surface === 'parentBridge') {
     return {
       reply: `${companion.name}: We can translate the feeling without exposing the whole secret.`,
-      parentShareSummary:
-        'Teen may need a softer check-in, less pressure, and space to explain when ready.',
     };
   }
 
