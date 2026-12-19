@@ -84,7 +84,7 @@ test('parent safety-alert reads require verified guardian relationship state', (
 
 test('safety-alert updates cannot retarget a row outside a verified guardian link', () => {
   const updatePolicy = migration.match(
-    /alter policy "safety alerts update parent or teen"[\s\S]*?;\s*\n\ncommit;/i,
+    /alter policy "safety alerts update parent or teen"[\s\S]*?;\s*\nend\n\$migration\$;/i,
   )?.[0] ?? '';
 
   assert.match(updatePolicy, /with check/i);
@@ -129,4 +129,17 @@ test('migration is transactional and narrowly scoped to safety alerts', () => {
   assert.doesNotMatch(migration, /alter policy .*mood_history/i);
   assert.doesNotMatch(migration, /alter policy .*bridge_signals/i);
   assert.doesNotMatch(migration, /alter policy .*parent_notes/i);
+});
+
+test('hosted guardian proof uses the current schema and fails on absent or failed assertions', () => {
+  const activeProbe = fs.readFileSync(path.join(root, 'supabase', 'probes',
+    'authorization_safety_alert_runtime_schema_phase1.sql'), 'utf8');
+  const forward = fs.readFileSync(path.join(root, 'supabase', 'migrations',
+    '20261219040600_require_verified_guardian_on_canonical_safety_alerts.sql'), 'utf8');
+  assert.match(workflow, /--file supabase\/probes\/authorization_safety_alert_runtime_schema_phase1\.sql/);
+  assert.match(activeProbe, /unverified_linked_parent_read_denied/);
+  assert.match(activeProbe, /guardian_downgrade_revokes_read/);
+  assert.match(activeProbe, /v_total <> 8/);
+  assert.match(forward, /has_verified_guardian_link\(user_id, auth\.uid\(\)\)/);
+  assert.doesNotMatch(forward, /grant|drop policy|alter table/i);
 });
