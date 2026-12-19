@@ -318,3 +318,47 @@ test('final provider DNS or destination drift prevents a successful reconciliati
     else assert.equal(post.destination.verified, false);
   }
 });
+
+test('token preflight distinguishes missing and malformed credentials without overwriting provider evidence', async () => {
+  const workflow = fs.readFileSync(new URL('../.github/workflows/cloudflare-email-routing.yml', import.meta.url), 'utf8');
+  const start = workflow.indexOf('      - name: Retain Cloudflare token preflight failure receipt');
+  assert.ok(start >= 0);
+  const step = workflow.slice(start).split("          node --input-type=module - <<'NODE'\n")[1].split('\n          NODE')[0];
+  const normalizer = new URL('../scripts/run-with-normalized-cloudflare-token.mjs', import.meta.url);
+  const { spawnSync } = await import('node:child_process');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const body = step.split('\n').map(line => line.replace(/^ {10}/, '')).join('\n')
+    .replace("'./scripts/run-with-normalized-cloudflare-token.mjs'", JSON.stringify(normalizer.href));
+  const dir = fs.mkdtempSync(join(tmpdir(), 'bip-email-preflight-'));
+  const original = join(dir, 'artifacts/cloudflare-resend-dns-evidence.json');
+  const receipt = join(dir, 'artifacts/cloudflare-email-token-preflight-evidence.json');
+  try {
+    fs.mkdirSync(join(dir, 'artifacts'));
+    fs.writeFileSync(original, 'existing provider evidence');
+    for (const [source, expected] of [
+      ['', 'BLOCKED_CLOUDFLARE_TOKEN_MISSING'],
+      ['sample-' + String.fromCodePoint(0x2603), 'BLOCKED_CLOUDFLARE_TOKEN_TRANSPORT'],
+      ['sample-ascii', null],
+    ]) {
+      if (fs.existsSync(receipt)) fs.unlinkSync(receipt);
+      const result = spawnSync(process.execPath, ['--input-type=module', '-e', body], {
+        cwd: dir, env: { ...process.env, CLOUDFLARE_API_TOKEN: source }, encoding: 'utf8',
+      });
+      assert.equal(result.status, 0, result.stderr);
+      assert.equal(fs.readFileSync(original, 'utf8'), 'existing provider evidence');
+      if (!expected) { assert.equal(fs.existsSync(receipt), false); continue; }
+      const raw = fs.readFileSync(receipt, 'utf8');
+      const evidence = JSON.parse(raw);
+      assert.equal(evidence.classification, expected);
+      assert.equal(evidence.mutationState, 'not-reachable');
+      assert.equal(evidence.tokenConfigured, Boolean(source));
+      assert.deepEqual(evidence.records, []);
+      if (source) assert.equal(raw.includes(source), false);
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+  assert.match(workflow, /artifacts\/cloudflare-email-token-preflight-evidence\.json/);
+  assert.match(workflow, /if-no-files-found: error/);
+});
