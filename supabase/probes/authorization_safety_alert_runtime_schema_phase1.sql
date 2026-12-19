@@ -49,6 +49,60 @@ select
   ''
 from safety_runtime_context;
 
+insert into public.app_profiles (
+  user_id,
+  role,
+  account_side,
+  private_display_name,
+  onboarding_complete,
+  age_range,
+  gender,
+  selected_companion,
+  parent_room_style,
+  parent_focus
+)
+select
+  user_id,
+  case when label = 'teen' then 'teen' else 'parent' end,
+  case when label = 'teen' then 'teen' else 'parent' end,
+  'Synthetic ' || label,
+  true,
+  case when label = 'teen' then '16-17' else null end,
+  case when label = 'teen' then 'other' else null end,
+  case when label = 'teen' then 'cloud' else null end,
+  case when label <> 'teen' then 'mom' else null end,
+  case when label <> 'teen' then 'support' else null end
+from safety_runtime_context
+where label = 'parent'
+on conflict (user_id) do update
+set role = excluded.role,
+    account_side = excluded.account_side,
+    private_display_name = excluded.private_display_name,
+    onboarding_complete = excluded.onboarding_complete,
+    age_range = excluded.age_range,
+    gender = excluded.gender,
+    selected_companion = excluded.selected_companion,
+    parent_room_style = excluded.parent_room_style,
+    parent_focus = excluded.parent_focus;
+
+insert into public.account_verification (
+  user_id,
+  verification_state,
+  parent_link_state,
+  verification_reason
+)
+select
+  user_id,
+  'UNVERIFIED',
+  'none',
+  'synthetic_safety_alert_probe'
+from safety_runtime_context
+where label = 'parent'
+on conflict (user_id) do update
+set verification_state = excluded.verification_state,
+    parent_link_state = excluded.parent_link_state,
+    verification_reason = excluded.verification_reason;
+
 insert into public.parent_links (
   teen_user_id,
   parent_user_id,
@@ -130,7 +184,7 @@ from public.safety_alerts
 where user_id = (select user_id from safety_runtime_context where label = 'teen');
 reset role;
 
--- Active linked parent can read the row.
+-- An active link alone must not permit a parent to read.
 select set_config(
   'request.jwt.claim.sub',
   (select user_id::text from safety_runtime_context where label = 'parent'),
@@ -148,12 +202,42 @@ select set_config(
 set local role authenticated;
 insert into safety_runtime_results
 select
+  'unverified_linked_parent_read_denied',
+  count(*) = 0,
+  'Unverified linked parent cannot read the alert'
+from public.safety_alerts
+where user_id = (select user_id from safety_runtime_context where label = 'teen');
+reset role;
+
+update public.account_verification set verification_state = 'VERIFIED_GUARDIAN'
+where user_id = (select user_id from safety_runtime_context where label = 'parent');
+
+set local role authenticated;
+insert into safety_runtime_results
+select
   'linked_parent_read_allowed',
   count(*) = 1,
   'Current active linked parent can read the teen safety alert'
 from public.safety_alerts
 where user_id = (select user_id from safety_runtime_context where label = 'teen');
 reset role;
+
+update public.account_verification set verification_state = 'UNVERIFIED'
+where user_id = (select user_id from safety_runtime_context where label = 'parent');
+set local role authenticated;
+insert into safety_runtime_results
+select
+  'guardian_downgrade_revokes_read',
+  count(*) = 0,
+  'Unverified linked parent cannot read the alert'
+from public.safety_alerts
+where user_id = (select user_id from safety_runtime_context where label = 'teen');
+reset role;
+
+-- Restore identity verification to isolate the relationship-revocation check.
+update public.account_verification set verification_state = 'VERIFIED_GUARDIAN'
+where user_id = (select user_id from safety_runtime_context where label = 'parent');
+
 
 -- An unrelated authenticated user cannot read the row.
 select set_config(
@@ -273,8 +357,8 @@ begin
   select count(*) into v_total
   from safety_runtime_results;
 
-  if v_total <> 6 then
-    raise exception 'expected 6 safety runtime checks, got %', v_total;
+  if v_total <> 8 then
+    raise exception 'expected 8 safety runtime checks, got %', v_total;
   end if;
 
   if v_failed <> 0 then

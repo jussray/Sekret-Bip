@@ -93,13 +93,15 @@ test('dynamic proof covers canonical insert, owner, linked parent, stranger, cli
     'canonical_service_insert_allowed',
     'teen_owner_read_allowed',
     'linked_parent_read_allowed',
+    'unverified_linked_parent_read_denied',
+    'guardian_downgrade_revokes_read',
     'unrelated_user_read_denied',
     'authenticated_client_insert_denied',
     'revoked_parent_read_denied',
   ]) {
     assert.match(probe, new RegExp(check));
   }
-  assert.match(probe, /expected 6 safety runtime checks/i);
+  assert.match(probe, /expected 8 safety runtime checks/i);
   assert.match(probe, /where passed is not true/i);
 });
 
