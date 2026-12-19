@@ -423,3 +423,14 @@ test('PR continuity evaluates the live head with trusted base code', () => {
   assert.match(exactHeadJob, /test "\$actual" = "\$TRUSTED_BASE_SHA"/);
   assert.match(exactHeadJob, /run: node scripts\/pr-continuity\.mjs audit/);
 });
+
+test('universal membrane rejects absent, pending, skipped or failed exact-head Repo Reality proof', () => {
+  const check = 'Repo Reality / exact-head';
+  const expectedChecks = expectedChecksForChangedFiles(['docs/example.md'], {});
+  assert.ok(expectedChecks.includes(check));
+  const others = expectedChecks.filter((name) => name !== check).map((name) => run(name));
+  for (const evidence of [[], [run(check, null, 'github-actions', { status: 'in_progress' })], [run(check, 'skipped')], [run(check, 'failure')], [run(check, 'success', 'github-actions', { head_sha: BASE_SHA })], [run(check, 'success', 'another-app')]]) {
+    assert.equal(evaluateExpectedChecks({ expectedChecks, checkRuns: [...others, ...evidence], expectedSha: SHA }).ready, false);
+  }
+  assert.equal(evaluateExpectedChecks({ expectedChecks, checkRuns: [...others, run(check)], expectedSha: SHA }).ready, true);
+});

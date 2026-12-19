@@ -47,49 +47,74 @@ grant execute on function public.has_verified_guardian_link(uuid, uuid)
 comment on function public.has_verified_guardian_link(uuid, uuid) is
   'Caller-scoped relationship guard: true only for an active teen-parent link whose parent account is currently VERIFIED_GUARDIAN.';
 
-alter policy "safety alerts insert teen only"
-on public.safety_alerts
-to authenticated
-with check (
-  public.is_non_anonymous_user()
-  and teen_user_id = auth.uid()
-  and public.has_verified_guardian_link(teen_user_id, parent_user_id)
-);
+-- Fresh databases already use user_id. The historical policies below belong
+-- to the legacy schema; leave canonical policy installation to reconciliation.
+do $migration$
+declare
+  legacy_columns integer;
+begin
+  select count(*) into legacy_columns
+  from information_schema.columns
+  where table_schema = 'public' and table_name = 'safety_alerts'
+    and column_name in ('teen_user_id', 'parent_user_id');
 
-alter policy "safety alerts select linked teen or parent"
-on public.safety_alerts
-to authenticated
-using (
-  public.is_non_anonymous_user()
-  and (
-    teen_user_id = auth.uid()
-    or (
-      parent_user_id = auth.uid()
-      and public.has_verified_guardian_link(teen_user_id, parent_user_id)
+  if legacy_columns = 0 and exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'safety_alerts'
+      and column_name = 'user_id'
+  ) then
+    -- Keep the replay-only intermediate state inaccessible to client roles.
+    revoke all on table public.safety_alerts from public, anon, authenticated;
+    return;
+  elsif legacy_columns <> 2 then
+    raise exception 'Unexpected safety_alerts ownership schema';
+  end if;
+
+  alter policy "safety alerts insert teen only"
+  on public.safety_alerts
+  to authenticated
+  with check (
+    public.is_non_anonymous_user()
+    and teen_user_id = auth.uid()
+    and public.has_verified_guardian_link(teen_user_id, parent_user_id)
+  );
+
+  alter policy "safety alerts select linked teen or parent"
+  on public.safety_alerts
+  to authenticated
+  using (
+    public.is_non_anonymous_user()
+    and (
+      teen_user_id = auth.uid()
+      or (
+        parent_user_id = auth.uid()
+        and public.has_verified_guardian_link(teen_user_id, parent_user_id)
+      )
+    )
+  );
+
+  alter policy "safety alerts update parent or teen"
+  on public.safety_alerts
+  to authenticated
+  using (
+    public.is_non_anonymous_user()
+    and (
+      teen_user_id = auth.uid()
+      or (
+        parent_user_id = auth.uid()
+        and public.has_verified_guardian_link(teen_user_id, parent_user_id)
+      )
     )
   )
-);
-
-alter policy "safety alerts update parent or teen"
-on public.safety_alerts
-to authenticated
-using (
-  public.is_non_anonymous_user()
-  and (
-    teen_user_id = auth.uid()
-    or (
-      parent_user_id = auth.uid()
-      and public.has_verified_guardian_link(teen_user_id, parent_user_id)
+  with check (
+    public.is_non_anonymous_user()
+    and public.has_verified_guardian_link(teen_user_id, parent_user_id)
+    and (
+      teen_user_id = auth.uid()
+      or parent_user_id = auth.uid()
     )
-  )
-)
-with check (
-  public.is_non_anonymous_user()
-  and public.has_verified_guardian_link(teen_user_id, parent_user_id)
-  and (
-    teen_user_id = auth.uid()
-    or parent_user_id = auth.uid()
-  )
-);
+  );
+end
+$migration$;
 
 commit;
