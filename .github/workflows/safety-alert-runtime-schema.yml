@@ -6,6 +6,7 @@ on:
     paths:
       - 'supabase/migrations/20260808222500_reconcile_safety_alert_runtime_schema.sql'
       - 'supabase/migrations/20260808223500_lock_safety_alert_table_grants.sql'
+      - 'supabase/migrations/20261219040600_require_verified_guardian_on_canonical_safety_alerts.sql'
       - 'supabase/probes/authorization_safety_alert_runtime_schema_phase1.sql'
       - 'test/safety-alert-runtime-schema.test.mjs'
       - 'test/safety-alert-table-grants.test.mjs'
@@ -15,6 +16,7 @@ on:
     paths:
       - 'supabase/migrations/20260808222500_reconcile_safety_alert_runtime_schema.sql'
       - 'supabase/migrations/20260808223500_lock_safety_alert_table_grants.sql'
+      - 'supabase/migrations/20261219040600_require_verified_guardian_on_canonical_safety_alerts.sql'
       - 'supabase/probes/authorization_safety_alert_runtime_schema_phase1.sql'
       - 'test/safety-alert-runtime-schema.test.mjs'
       - 'test/safety-alert-table-grants.test.mjs'

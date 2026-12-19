@@ -269,9 +269,10 @@ test('cold Bip Jr artwork waits for image loading before hero and cues are revea
 });
 
 
-test('family welcome keeps every actor introduction target unobstructed at narrow widths', async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  for (const width of [320, 375, 390, 430, 768]) {
+// Give each viewport a fresh page and its own normal Playwright time budget.
+for (const width of [320, 375, 390, 430, 768]) {
+  test(`family welcome keeps every actor introduction target unobstructed at ${width}px`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.setViewportSize({ width, height: 844 });
     await page.goto('/?bipDevAudience=teen', { waitUntil: 'domcontentloaded' });
     const stage = page.getByTestId('family-composition');
@@ -303,6 +304,7 @@ test('family welcome keeps every actor introduction target unobstructed at narro
       await expect(member).toHaveAttribute('aria-pressed','true');
       await expect(page.getByTestId('canon-companion-detail')).toContainText(label);
       await page.getByTestId('canon-companion-close').click();
+      await expect(page.getByTestId('canon-companion-detail')).toHaveCount(0);
     }
-  }
-});
+  });
+}
