@@ -172,7 +172,7 @@ const RAYLENE_HOTSPOTS: Hotspot[] = [
   { id: 'comfort',       label: 'Bed 🌙',            target: 'comfort',                    hint: 'tap the bed',     style: { top: '38%',   right: '6%',  width: '34%', height: '34%' } },
   { id: 'bippin2',       label: 'Growth Board ⭐',  target: 'bippin2',                    hint: 'tap the board',   style: { top: '4%',    left: '22%',  width: '24%', height: '26%' } },
   { id: 'circle',        label: 'Photo Wall 🌐',     target: 'circle',                     hint: 'tap the wall',    style: { top: '4%',    right: '0%',  width: '18%', height: '55%' } },
-  { id: 'moodCheckIn',   label: 'Mood Check-In 🌤️', target: 'dashboard',     pulse: true,  hint: 'tap the window',  style: { top: '4%',    left: '0%',   width: '18%', height: '50%' } },
+  { id: 'moodCheckIn',   label: 'Mood Check-In 🌤️', target: 'calm',          pulse: true,  hint: 'tap the window',  style: { top: '4%',    left: '0%',   width: '18%', height: '50%' } },
   { id: 'bridge',        label: 'Bridge 🌉',         target: 'bridge',                     hint: 'tap the bridge',  style: { bottom: '24%', right: '36%', width: '16%', height: '12%' } },
 ];
 
@@ -183,7 +183,7 @@ const RYLANE_HOTSPOTS: Hotspot[] = [
   { id: 'comfort',       label: 'Bed 🌙',            target: 'comfort',                    hint: 'tap the bed',     style: { top: '36%',   right: '6%', width: '36%', height: '36%' } },
   { id: 'bippin2',       label: 'Growth Board ⭐',  target: 'bippin2',                    hint: 'tap the board',   style: { top: '2%',    left: '26%', width: '24%', height: '28%' } },
   { id: 'circle',        label: 'Photo Wall 🌐',     target: 'circle',                     hint: 'tap the wall',    style: { top: '2%',    right: '0%', width: '20%', height: '50%' } },
-  { id: 'moodCheckIn',   label: 'Mood Check-In 🌤️', target: 'dashboard',     pulse: true,  hint: 'tap the window',  style: { top: '2%',    left: '0%',  width: '20%', height: '55%' } },
+  { id: 'moodCheckIn',   label: 'Mood Check-In 🌤️', target: 'calm',          pulse: true,  hint: 'tap the window',  style: { top: '2%',    left: '0%',  width: '20%', height: '55%' } },
   { id: 'bridge',        label: 'Bridge 🌉',         target: 'bridge',                     hint: 'tap the bridge',  style: { bottom: '24%', right: '36%', width: '16%', height: '12%' } },
 ];
 
