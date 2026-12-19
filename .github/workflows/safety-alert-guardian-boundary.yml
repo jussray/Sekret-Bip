@@ -70,7 +70,7 @@ jobs:
           test "$actual" = "$EXPECTED_HEAD_SHA"
 
       - name: Set up Supabase CLI
-        uses: supabase/setup-cli@v1
+        uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1
         with:
           version: latest
 
@@ -83,6 +83,12 @@ jobs:
         run: |
           set -euo pipefail
           supabase start -x gotrue,realtime,storage-api,imgproxy,kong,mailpit,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+
+      - name: Apply repository migrations to the local database
+        shell: bash
+        run: |
+          set -euo pipefail
+          supabase db reset --local
 
       - name: Prepare assertive rollback-contained proof
         shell: bash
