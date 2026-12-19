@@ -97,7 +97,8 @@ test('Bridge carries teen-selected metadata, fails loud on delivery errors, and 
   assert.match(bridgeCompat, /if \(!user \|\| user\.is_anonymous\) return null/);
   assert.doesNotMatch(bridgeCompat, /async function uid\(\)/);
   assert.match(bridgeCompat, /const \{ error \} = await sb\.from\('bridge_signals'\)\.insert/);
-  assert.match(bridgeCompat, /if \(error\) throw error/);
+  assert.match(bridgeCompat, /if \(error\) return \{ ok: false, reason: 'insert-failed' \}/);
+  assert.match(teenBridge, /if \(!result.ok\) \{[\s\S]*Nothing was marked sent[\s\S]*return;/);
   assert.match(bridgeCompat, /response_preference: responsePreference/);
   assert.match(bridgeCompat, /select\('id, share_type, conv_mode, response_preference/);
   assert.match(teenBridge, /Bridge could not confirm delivery\. Nothing was marked sent/);
