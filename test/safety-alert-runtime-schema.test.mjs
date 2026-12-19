@@ -117,3 +117,25 @@ test('migration is transactional and adds an owner-time index', () => {
   assert.match(migration, /idx_safety_alerts_user_created/i);
   assert.match(migration, /\(user_id, created_at desc\)/i);
 });
+const legacySnapshotMigrationPath = path.join(
+  root,
+  'supabase',
+  'migrations',
+  '20260626_parent_teen_snapshot_view.sql',
+);
+const legacySnapshotMigration = fs.readFileSync(legacySnapshotMigrationPath, 'utf8');
+const activitySummaryMigrationPath = path.join(
+  root,
+  'supabase',
+  'migrations',
+  '20260626052642_create_teen_activity_summary_and_parent_snapshot.sql',
+);
+const activitySummaryMigration = fs.readFileSync(activitySummaryMigrationPath, 'utf8');
+
+test('legacy parent snapshot defers to the canonical table-creating migration on clean replay', () => {
+  assert.match(legacySnapshotMigration, /to_regclass\('public\.teen_activity_summary'\) is not null/i);
+  assert.match(legacySnapshotMigration, /execute \$sql\$[\s\S]*create or replace view public\.parent_teen_activity_snapshot/i);
+  assert.match(legacySnapshotMigration, /deferred to canonical migration 20260626052642/i);
+  assert.match(activitySummaryMigration, /create table if not exists public\.teen_activity_summary/i);
+  assert.match(activitySummaryMigration, /create or replace view public\.parent_teen_activity_snapshot/i);
+});
