@@ -126,6 +126,16 @@
         "bip-privacy-redteam"
       ],
       "boundary": "Code-package metadata only through GROUPS=code. Browser, scraping, ecommerce, and broad web-data modes remain forbidden."
+    },
+    "resend": {
+      "skills": [
+        "bip-repo-truth",
+        "bip-auth-onboarding",
+        "bip-privacy-redteam",
+        "bip-supabase-guardian",
+        "bip-release-gate"
+      ],
+      "boundary": "Opt-in synthetic or approved isolated staging diagnostics; redacted metadata only. Never request raw provider logs, email addresses, message bodies, invite codes or tokens. No email sends, contact/template/domain changes, credential changes, or production data access through this connector. Provider access does not authorize release."
     }
   }
 }

@@ -2,7 +2,7 @@ name: Verify Cloudflare Branch Authority Apply Contract
 
 on:
   push:
-    branches: [main]
+    branches: [main, fix/cloudflare-branch-authority-checkout-e8a0]
     paths:
       - '.github/workflows/cloudflare-branch-authority.yml'
       - '.github/workflows/cloudflare-branch-authority-apply.yml'
@@ -20,9 +20,6 @@ concurrency:
   group: cloudflare-branch-authority-apply-contract-${{ github.ref }}
   cancel-in-progress: false
 
-env:
-  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
-
 jobs:
   contract:
     name: Verify current provider-topology safety contract
@@ -30,7 +27,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Check out exact workflow head
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
@@ -49,7 +46,7 @@ jobs:
           fi
 
       - name: Set up Node 24
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
         with:
           node-version: '24'
 

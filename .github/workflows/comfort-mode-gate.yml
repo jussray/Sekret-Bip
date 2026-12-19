@@ -22,7 +22,7 @@ env:
 jobs:
   verify-comfort:
     name: Canon, completion, motion, accessibility, and authorization proof
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-22.04
     timeout-minutes: 25
 
     steps:
@@ -74,20 +74,16 @@ jobs:
           set -o pipefail
           npm run lint 2>&1 | tee gate-evidence/lint.log
 
-      # The video-master contract is part of npm test. Provision its real
-      # ffmpeg/ffprobe witnesses rather than recording an avoidable test skip.
-      - name: Install video proof tooling for complete unit suite
+      - name: Install and verify media proof prerequisites
         shell: bash
         run: |
           set -euo pipefail
-          sudo apt-get \
-            -o Acquire::Retries=3 \
-            -o Acquire::http::Timeout=30 \
-            -o Acquire::https::Timeout=30 \
-            update
-          sudo apt-get install -y ffmpeg
-          ffmpeg -version | head -1
-          ffprobe -version | head -1
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install --yes --no-install-recommends ffmpeg
+          fi
+          ffmpeg -version > gate-evidence/ffmpeg-version.txt
+          ffprobe -version > gate-evidence/ffprobe-version.txt
 
       - name: Run complete unit suite
         shell: bash
@@ -108,7 +104,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          npx playwright test e2e/comfort-boundary.spec.ts \
+          BIP_PLAYWRIGHT_USE_WEB_EXPORT=1 npx playwright test --config playwright.config.ts e2e/comfort-boundary.spec.ts \
             --trace on 2>&1 | tee gate-evidence/playwright.log
 
       - name: Upload exact-head Comfort evidence

@@ -7,6 +7,7 @@ import {
   indexLocalMigrations,
   analyzeMigrationVersions,
   auditFromFiles,
+  extractRemoteVersions,
 } from '../scripts/audit-supabase-migration-versions.mjs';
 
 const collision = [
@@ -70,4 +71,46 @@ test('reads remote ledger without mutating user data or migration files', async 
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+
+test('reads aggregate management history exports and rejects inconsistent evidence', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'supabase-aggregate-audit-'));
+  try {
+    await writeFile(join(dir, '0001_init.sql'), '-- fixture\n');
+    await writeFile(join(dir, '20260626_legacy.sql'), '-- fixture\n');
+    const ledger = join(dir, 'remote.json');
+    const rows = [{"version":"0001"},{"version":"20260626"},{"version":"20261207121252"}];
+    const aggregate = { live_max_version: '20261207121252', migration_history: rows };
+    const valid = [rows, { migrations: rows }, [aggregate], { result: [aggregate] }, { data: [{ ...aggregate, migration_history: JSON.stringify(rows) }] }, { rows: [aggregate] }];
+    for (const payload of valid) {
+      await writeFile(ledger, JSON.stringify(payload));
+      const report = await auditFromFiles({ migrationsDir: dir, remoteFile: ledger });
+      assert.deepEqual(report.missingLocal, ['20261207121252']);
+      assert.equal(report.authorizesHistoryRepair, false);
+      assert.equal(report.providerPreviewCheckReplaced, false);
+    }
+    const invalid = [{ result: [aggregate], data: [aggregate] }, [aggregate, rows[0]], [{ ...aggregate, live_max_version: '20261204230802' }], [{ ...aggregate, migration_history: [] }], [{ ...aggregate, migration_history: [{ version: 'bad' }] }], [{ ...aggregate, version: '0001' }]];
+    for (const payload of invalid) {
+      await writeFile(ledger, JSON.stringify(payload));
+      await assert.rejects(auditFromFiles({ migrationsDir: dir, remoteFile: ledger }));
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+const providerRows = [{ version: '0001' }];
+const providerAggregate = { live_max_version: '0001', migration_history: providerRows };
+for (const [name, payload] of Object.entries({
+  'explicit provider failure': { success: false, result: [providerAggregate] },
+  'nonboolean success': { success: 'true', result: providerRows },
+  'provider errors': { success: true, data: providerRows, errors: [{ message: 'synthetic private detail' }] },
+  'malformed error list': { rows: providerRows, errors: {} },
+  'single provider error': { migrations: providerRows, error: { message: 'synthetic private detail' } },
+})) test(`rejects ${name}`, () => assert.throws(() => extractRemoteVersions(payload), /^Error: Remote history export reported failure or malformed status\.$/));
+
+test('accepts successful envelope and legacy array', () => {
+  assert.deepEqual(extractRemoteVersions({ success: true, errors: [], error: null, result: [providerAggregate] }), providerRows);
+  assert.deepEqual(extractRemoteVersions(providerRows), providerRows);
 });

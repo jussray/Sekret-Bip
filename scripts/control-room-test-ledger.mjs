@@ -56,7 +56,7 @@ function supabaseProjectRef(detailsUrl) {
   if (!value) return null;
   try {
     const url = new URL(value);
-    if (url.hostname !== 'supabase.com') return null;
+    if (url.origin !== 'https://supabase.com' || url.username || url.password) return null;
     const match = url.pathname.match(/^\/dashboard\/project\/([a-z0-9]+)(?:\/|$)/i);
     return match?.[1]?.toLowerCase() ?? null;
   } catch {
@@ -76,7 +76,23 @@ export function classifyProviderAuthority(run) {
     };
   }
 
-  const observedProjectRef = supabaseProjectRef(run?.details_url);
+  const directProjectRef = supabaseProjectRef(run?.details_url);
+  let marketplaceProjectRef = null;
+  try {
+    const url = new URL(clean(run?.details_url));
+    const products = url.searchParams.getAll('product_id');
+    const resources = url.searchParams.getAll('resource_id');
+    if (url.origin === 'https://vercel.com' && !url.username && !url.password &&
+        url.pathname === '/api/marketplace/sso' && products.length === 1 &&
+        products[0] === 'supabase' && resources.length === 1 &&
+        /^[a-z0-9]{20}$/.test(resources[0])) {
+      marketplaceProjectRef = resources[0];
+    }
+  } catch {
+    // Invalid or absent URLs provide no target evidence.
+    marketplaceProjectRef = null;
+  }
+  const observedProjectRef = directProjectRef || marketplaceProjectRef;
   if (!observedProjectRef) {
     return {
       providerAuthority: 'unknown-target',
@@ -94,6 +110,16 @@ export function classifyProviderAuthority(run) {
       expectedProviderTarget: PRODUCTION_PROJECT_REF,
       authorityDisposition: 'blocked',
       blockReason: 'supabase_project_mismatch',
+    };
+  }
+
+  if (!directProjectRef) {
+    return {
+      providerAuthority: 'unknown-target',
+      providerTarget: observedProjectRef,
+      expectedProviderTarget: PRODUCTION_PROJECT_REF,
+      authorityDisposition: 'blocked',
+      blockReason: 'supabase_marketplace_authority_unverified',
     };
   }
 
@@ -118,6 +144,25 @@ export function mapCheckState(run) {
   return 'unknown';
 }
 
+export function manifestExcludedCheckNames(manifest) {
+  const excluded = Array.isArray(manifest?.source?.excludedChecks)
+    ? manifest.source.excludedChecks
+    : [];
+  const names = new Set();
+  for (const entry of excluded) {
+    const checkName = clean(entry?.checkName);
+    if (checkName) names.add(checkName);
+    // Startup-failure records are named
+    // `Workflow startup: <workflow name> (<event>, workflow <id>)`; the id is
+    // not stable contract, so manifest exclusions may name the workflow and
+    // match that record prefix. Real check runs from the workflow keep their
+    // own job names and are never excluded by this entry.
+    const workflowStartupName = clean(entry?.workflowStartupName);
+    if (workflowStartupName) names.add(`Workflow startup: ${workflowStartupName} (`);
+  }
+  return names;
+}
+
 function loadManifestExcludedChecks() {
   try {
     const manifestPath = path.resolve(
@@ -125,10 +170,7 @@ function loadManifestExcludedChecks() {
       '../.control-room/test-ledger.manifest.json',
     );
     const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
-    const excluded = Array.isArray(manifest?.source?.excludedChecks)
-      ? manifest.source.excludedChecks
-      : [];
-    return new Set(excluded.map((entry) => clean(entry?.checkName)).filter(Boolean));
+    return manifestExcludedCheckNames(manifest);
   } catch {
     return new Set();
   }
@@ -141,7 +183,9 @@ export function selectLatestChecks(checkRuns, expectedSha, observerCheckName = '
   for (const run of Array.isArray(checkRuns) ? checkRuns : []) {
     if (!run || normalizeSha(run.head_sha) !== exactSha) continue;
     if (observerCheckName && clean(run.name) === observerCheckName) continue;
-    if (excludedCheckNames.size > 0 && excludedCheckNames.has(clean(run.name))) continue;
+    if (excludedCheckNames.size > 0 && [...excludedCheckNames].some((excluded) =>
+      clean(run.name) === excluded ||
+      (excluded.startsWith('Workflow startup: ') && clean(run.name).startsWith(excluded)))) continue;
     if (!clean(run.name)) continue;
 
     const key = checkKey(run);
@@ -261,6 +305,14 @@ export function assertLedgerMergeReady(ledger, outputPath = 'artifacts/control-r
     );
   }
 
+  // A successful provider check cannot prove the intended project when its target is unresolved.
+  const unresolvedSupabase = Array.isArray(ledger?.checks)
+    ? ledger.checks.find((check) => check.app === 'supabase' && check.providerAuthority === 'unknown-target')
+    : null;
+  if (unresolvedSupabase) {
+    throw new Error(`Exact-head Supabase check target is unresolved. BLOCKED: provider identity unverified. Evidence: ${outputPath}`);
+  }
+
   if (counts.failed > 0) {
     throw new Error(`Exact-head check failures remain. Evidence: ${outputPath}`);
   }
@@ -343,6 +395,8 @@ export async function githubJson(url, token, options = {}) {
 
     try {
       response = await fetchImpl(url, {
+        signal: AbortSignal.timeout(15_000),
+        redirect: 'error',
         headers: {
           Accept: 'application/vnd.github+json',
           Authorization: `Bearer ${token}`,
@@ -361,7 +415,7 @@ export async function githubJson(url, token, options = {}) {
         const message = error instanceof Error ? error.message : String(error);
         throw new Error(`GitHub check lookup transport/body failed after ${attempt} attempts: ${message}`);
       }
-      await sleepImpl(baseDelayMs * (2 ** (attempt - 1)));
+      await sleepImpl(Math.min(maxDelayMs, baseDelayMs * (2 ** (attempt - 1))));
       continue;
     }
 
@@ -408,6 +462,10 @@ export async function reconcileGithubActionsCheckRuns(checkRuns, {repository, to
           clean(job?.check_run_url).toLowerCase() !== expectedCheck.toLowerCase()) return run;
       const conclusion = clean(job?.conclusion);
       if (!conclusion) return run;
+      // A successful conclusion without executed steps is not corroboration.
+      if (conclusion === 'success' && (!Array.isArray(job?.steps) ||
+          !job.steps.some((step) => clean(step?.status) === 'completed' &&
+            clean(step?.conclusion) === 'success'))) return run;
       return {
         ...run,
         status: 'completed',
@@ -465,9 +523,12 @@ export async function fetchAllCheckRuns({
     }
     const ids = runs.map((run) => String(run?.id ?? ''));
     const invalidIds = ids.some((id) => !/^\d+$/.test(id)) || new Set(ids).size !== runs.length;
-    if (!invalidIds && !countMoved && providerTotal === runs.length) return runs;
+    const mismatchedHead = runs.some((run) => normalizeSha(run?.head_sha) !== normalizeSha(sha));
+    if (!invalidIds && !mismatchedHead && !countMoved && providerTotal === runs.length) return runs;
 
-    lastError = invalidIds
+    lastError = mismatchedHead
+      ? new CheckSnapshotUnstableError('GitHub check-run snapshot returned missing or mismatched head SHA; refusing partial ledger.')
+      : invalidIds
       ? new CheckSnapshotUnstableError('GitHub check-run pagination returned missing or duplicate IDs; refusing partial ledger.')
       : new CheckSnapshotUnstableError(`GitHub check-run enumeration incomplete: fetched ${runs.length} of ${providerTotal}; refusing partial ledger.`);
     if (attempt < CHECK_SNAPSHOT_RETRY_DELAYS_MS.length) {
@@ -483,8 +544,121 @@ function writeLedger(outputPath, ledger) {
   fs.writeFileSync(outputPath, `${JSON.stringify(ledger, null, 2)}\n`, 'utf8');
 }
 
+// Workflow startup failures may have no job or check-run record. Preserve the
+// failed startup by workflow identity and event until that same lane succeeds.
+function compareWorkflowAttempts(left, right) {
+  const leftId = BigInt(left.id);
+  const rightId = BigInt(right.id);
+  if (leftId === rightId) {
+    const attempt = (left.run_attempt ?? 1) - (right.run_attempt ?? 1);
+    if (attempt) return attempt;
+  }
+  const leftTime = timestamp(left.run_started_at ?? left.created_at);
+  const rightTime = timestamp(right.run_started_at ?? right.created_at);
+  if (leftTime && rightTime && leftTime !== rightTime) return leftTime - rightTime;
+  return leftId > rightId ? 1 : leftId < rightId ? -1 : 0;
+}
+
+// Founder ruling 2026-12-15: a startup_failure is also superseded when the
+// same workflow, branch and exact head succeeds under the twin pull-request
+// event (pull_request <-> pull_request_target). A real failure conclusion in
+// any lane of that workflow+branch blocks supersession; workflows with no
+// twin event (e.g. Merge Membrane, pull_request_target only) stay preserved.
+export function workflowStartupFailureChecks(runs, sha, repository) {
+  const latest = new Map();
+  const latestStartupFailure = new Map();
+  const latestSuccess = new Map();
+  const twinEvent = {pull_request: 'pull_request_target', pull_request_target: 'pull_request'};
+  const realFailureLanes = new Set();
+  for (const run of runs) {
+    if (run?.head_sha !== sha) continue;
+    if (String(run.path ?? '').split('@')[0] === '.github/workflows/control-room-test-ledger.yml') continue;
+    if (!/^\d+$/.test(String(run.id ?? '')) || !/^\d+$/.test(String(run.workflow_id ?? '')) ||
+        !run.event || !run.name || !run.head_branch) {
+      throw new Error('Invalid exact-head workflow-run identity.');
+    }
+    const key = JSON.stringify([String(run.workflow_id), run.event, run.head_branch]);
+    const old = latest.get(key);
+    if (!old || compareWorkflowAttempts(run, old) > 0) latest.set(key, run);
+    const success = latestSuccess.get(key);
+    if (run.status === 'completed' && run.conclusion === 'success' &&
+        (!success || compareWorkflowAttempts(run, success) > 0)) latestSuccess.set(key, run);
+    if (run.status === 'completed' && run.conclusion === 'failure') {
+      realFailureLanes.add(JSON.stringify([String(run.workflow_id), run.head_branch]));
+    }
+    const oldFailure = latestStartupFailure.get(key);
+    if (run.status === 'completed' && run.conclusion === 'startup_failure' &&
+        (!oldFailure || compareWorkflowAttempts(run, oldFailure) > 0)) {
+      latestStartupFailure.set(key, run);
+    }
+  }
+  return [...latest].flatMap(([key, newest]) => {
+    if (newest.status === 'completed' && newest.conclusion === 'success') return [];
+    // GitHub may return only the newer state of the same run ID on a rerun.
+    // A rerun pending before its first job must not vanish from the ledger.
+    const lastFailure = latestStartupFailure.get(key);
+    const recovery = latestSuccess.get(key);
+    const unresolved = lastFailure && (!recovery || compareWorkflowAttempts(lastFailure, recovery) >= 0)
+      ? lastFailure : null;
+    const pendingRetry = ['queued', 'running'].includes(mapCheckState(newest)) &&
+      (lastFailure || (Number.isSafeInteger(newest.run_attempt) && newest.run_attempt > 1));
+    const run = unresolved ?? (pendingRetry ? newest : null);
+    if (!run) return [];
+    if (run.conclusion === 'startup_failure' && twinEvent[run.event] &&
+        !realFailureLanes.has(JSON.stringify([String(run.workflow_id), run.head_branch]))) {
+      const twin = latest.get(JSON.stringify(
+        [String(run.workflow_id), twinEvent[run.event], run.head_branch]));
+      if (twin?.status === 'completed' && twin.conclusion === 'success' &&
+          compareWorkflowAttempts(twin, run) > 0) return [];
+    }
+    return [{
+      id: String(run.id),
+      name: `Workflow startup: ${run.name} (${run.event}, workflow ${run.workflow_id}, branch ${JSON.stringify(run.head_branch)})`,
+      app: {slug: 'github-actions-workflow'},
+      head_sha: sha,
+      status: run.status,
+      conclusion: run.conclusion ?? null,
+      started_at: run.created_at,
+      completed_at: run.updated_at,
+      details_url: `https://github.com/${repository}/actions/runs/${run.id}`,
+    }];
+  });
+}
+
+export async function fetchExactHeadEvidence({repository, sha, token, getJson = githubJson, sleepImpl = sleep}) {
+  const [owner, repo] = repository.split('/');
+  const [checks, workflows] = await Promise.all([
+    fetchAllCheckRuns({repository, sha, token, getJson, sleepImpl}),
+    (async () => {
+      const runs = [];
+      let total = null;
+      for (let page = 1; page <= 10; page += 1) {
+        const url = new URL(`https://api.github.com/repos/${owner}/${repo}/actions/runs`);
+        url.searchParams.set('head_sha', sha);
+        url.searchParams.set('per_page', '100');
+        url.searchParams.set('page', String(page));
+        const payload = await getJson(url, token);
+        if (!Array.isArray(payload?.workflow_runs) || !Number.isSafeInteger(payload.total_count) ||
+            payload.total_count < 0 || (total !== null && total !== payload.total_count)) {
+          throw new CheckSnapshotUnstableError('Incomplete or moving exact-head workflow-run snapshot.');
+        }
+        total = payload.total_count;
+        runs.push(...payload.workflow_runs);
+        if (payload.workflow_runs.length < 100) break;
+      }
+      const ids = runs.map(run => String(run?.id ?? ''));
+      if (runs.length !== total || ids.some(id => !/^\d+$/.test(id)) ||
+          new Set(ids).size !== ids.length || runs.some(run => run.head_sha !== sha)) {
+        throw new CheckSnapshotUnstableError('Incomplete, duplicate or mismatched exact-head workflow-run snapshot.');
+      }
+      return runs;
+    })(),
+  ]);
+  return [...checks, ...workflowStartupFailureChecks(workflows, sha, repository)];
+}
+
 export async function observeExactHeadChecks(env = process.env, {
-  now = Date.now, sleepImpl = sleep, fetchRuns = fetchAllCheckRuns,
+  now = Date.now, sleepImpl = sleep, fetchRuns = fetchExactHeadEvidence,
   reconcileRuns = reconcileGithubActionsCheckRuns, writeLedgerImpl = writeLedger,
 } = {}) {
   const repository = clean(env.GITHUB_REPOSITORY);

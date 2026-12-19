@@ -4,6 +4,8 @@ import {
   aggregateTestLedger,
   CheckSnapshotUnstableError,
   fetchAllCheckRuns,
+  fetchExactHeadEvidence,
+  workflowStartupFailureChecks,
   observeExactHeadChecks,
   assertLedgerMergeReady,
   buildTestLedger,
@@ -13,6 +15,7 @@ import {
   githubJson,
   isRetryableGithubResponse,
   isRetryableGithubStatus,
+  manifestExcludedCheckNames,
   mapCheckState,
   reconcileGithubActionsCheckRuns,
   selectLatestChecks,
@@ -90,6 +93,7 @@ test('reconciles a stale running GitHub Actions check from the completed Actions
         check_run_url: 'https://api.github.com/repos/jussray/Sekret-Bip/check-runs/119893375614',
         status: 'completed',
         conclusion: 'success',
+        steps: [{status: 'completed', conclusion: 'success'}],
         completed_at: '2026-10-22T14:58:05Z',
       };
     },
@@ -108,6 +112,7 @@ test('keeps a pending check when a completed Actions job has the wrong identity'
   });
   const exact = {
     id: 456, head_sha: SHA, status: 'completed', conclusion: 'success',
+    steps: [{status: 'completed', conclusion: 'success'}],
     check_run_url: 'https://api.github.com/repos/jussray/Sekret-Bip/check-runs/991',
   };
   for (const mismatch of [
@@ -124,6 +129,30 @@ test('keeps a pending check when a completed Actions job has the wrong identity'
     assert.equal(observed, stale);
     assert.equal(mapCheckState(observed), 'running');
   }
+});
+
+test('does not promote an exact success with absent, null, empty or skipped-only steps', async () => {
+  const stale = check({
+    id: 991, status: 'in_progress', conclusion: null,
+    details_url: 'https://github.com/jussray/Sekret-Bip/actions/runs/123/job/456',
+  });
+  const exact = {
+    id: 456, head_sha: SHA, status: 'completed', conclusion: 'success',
+    check_run_url: 'https://api.github.com/repos/jussray/Sekret-Bip/check-runs/991',
+  };
+  for (const steps of [undefined, null, [], [{status: 'completed', conclusion: 'skipped'}]]) {
+    const [observed] = await reconcileGithubActionsCheckRuns([stale], {
+      repository: 'jussray/Sekret-Bip', token: 'synthetic',
+      fetchJob: async () => ({...exact, steps}),
+    });
+    assert.equal(observed, stale);
+    assert.equal(mapCheckState(observed), 'running');
+  }
+  const [failed] = await reconcileGithubActionsCheckRuns([stale], {
+    repository: 'jussray/Sekret-Bip', token: 'synthetic',
+    fetchJob: async () => ({...exact, conclusion: 'startup_failure', steps: []}),
+  });
+  assert.equal(mapCheckState(failed), 'failed');
 });
 
 test('reconciliation fails closed when Actions job state is unavailable or still running', async () => {
@@ -370,6 +399,53 @@ test('fails closed when a stable terminal exact-head check failed', () => {
   );
 });
 
+test('rejects an otherwise successful Supabase check whose project is unresolved', () => {
+  const checks = selectLatestChecks([
+    check({
+      name: 'Supabase Preview',
+      app: {slug: 'supabase'},
+      details_url: 'https://supabase.com/dashboard',
+    }),
+  ], SHA);
+  const ledger = buildTestLedger({
+    repository: 'jussray/Sekret-Bip', sha: SHA, branch: 'main',
+    checks, observerState: 'stable',
+  });
+  assert.equal(ledger.aggregate.counts.passed, 1);
+  assert.equal(checks[0].authorityDisposition, 'blocked');
+  assert.throws(() => assertLedgerMergeReady(ledger), /Supabase check target is unresolved/);
+});
+
+test('rejects noncanonical Supabase URL origins and embedded userinfo', () => {
+  const route = `/dashboard/project/${BIP_SUPABASE}`;
+  for (const details_url of [
+    `http://supabase.com${route}`,
+    `ftp://supabase.com${route}`,
+    `https://supabase.com:8443${route}`,
+    `https://example@supabase.com${route}`,
+  ]) {
+    const checks = selectLatestChecks([check({name: 'Supabase Preview', app: {slug: 'supabase'}, details_url})], SHA);
+    assert.equal(checks[0].providerAuthority, 'unknown-target');
+    assert.throws(() => assertLedgerMergeReady(buildTestLedger({repository: 'jussray/Sekret-Bip', sha: SHA, branch: 'main', checks, observerState: 'stable'})), /Supabase check target is unresolved/);
+  }
+  assert.equal(classifyProviderAuthority(check({app: {slug: 'supabase'}, details_url: `https://supabase.com:443${route}/branches`})).providerAuthority, 'canonical-target');
+});
+
+test('accepts an otherwise successful Supabase check bound to the canonical project', () => {
+  const checks = selectLatestChecks([
+    check({
+      name: 'Supabase Preview',
+      app: {slug: 'supabase'},
+      details_url: `https://supabase.com/dashboard/project/${BIP_SUPABASE}`,
+    }),
+  ], SHA);
+  const ledger = buildTestLedger({
+    repository: 'jussray/Sekret-Bip', sha: SHA, branch: 'main',
+    checks, observerState: 'stable',
+  });
+  assert.equal(assertLedgerMergeReady(ledger), ledger);
+});
+
 test('allows stable terminal success with intentionally skipped checks', () => {
   const checks = selectLatestChecks([
     check({name: 'Repository Truth Gate'}),
@@ -394,6 +470,32 @@ test('classifies only evidenced 403 rate limits as retryable', () => {
   assert.equal(isRetryableGithubResponse(response(403, '{}', {}, {'retry-after': '2'})), true);
   assert.equal(isRetryableGithubResponse(response(403, '{}', {}, {'x-ratelimit-remaining': '0'})), true);
   assert.equal(isRetryableGithubResponse(response(403, '{}')), false);
+});
+
+test('bounds provider requests and transport retry delay without following redirects', async () => {
+  let calls = 0;
+  const delays = [];
+  const requests = [];
+  const payload = await githubJson('https://api.github.test/check-runs', 'redacted-token', {
+    maxAttempts: 2,
+    baseDelayMs: 100,
+    maxDelayMs: 20,
+    sleepImpl: async delay => delays.push(delay),
+    fetchImpl: async (_url, options) => {
+      requests.push(options);
+      calls += 1;
+      if (calls === 1) throw new Error('transport failure');
+      return response(200, '{}', {check_runs: []});
+    },
+  });
+  assert.deepEqual(payload, {check_runs: []});
+  assert.equal(calls, 2);
+  assert.deepEqual(delays, [20]);
+  for (const request of requests) {
+    assert.ok(request.signal instanceof AbortSignal);
+    assert.equal(request.redirect, 'error');
+  }
+  assert.notEqual(requests[0].signal, requests[1].signal);
 });
 
 test('retries transient GitHub provider errors and returns the recovered payload', async () => {
@@ -709,7 +811,7 @@ test('non-retryable snapshot failure also overwrites previous evidence before pr
 
 test('enumerates a complete provider snapshot and refuses incomplete, duplicate or malformed pages', async () => {
   const args = {repository: 'jussray/Sekret-Bip', sha: SHA, token: 'synthetic', sleepImpl: async () => {}};
-  const row = (id) => ({id});
+  const row = (id) => ({id, head_sha: SHA});
   assert.deepEqual(await fetchAllCheckRuns({...args, getJson: async () => ({
     total_count: 2, check_runs: [row(1), row(2)],
   })}), [row(1), row(2)]);
@@ -725,7 +827,7 @@ test('enumerates a complete provider snapshot and refuses incomplete, duplicate 
 });
 
 test('re-enumerates moving page boundaries rather than deduplicating partial proof', async () => {
-  const row = (id) => ({id});
+  const row = (id) => ({id, head_sha: SHA});
   const firstPage = Array.from({length: 100}, (_, i) => row(i + 1));
   let calls = 0;
   const result = await fetchAllCheckRuns({
@@ -786,4 +888,183 @@ test('reconciliation failure invalidates the previous snapshot before propagatin
     assert.deepEqual(receipts.at(-1).checks, []);
     assert.throws(() => assertLedgerMergeReady(receipts.at(-1)));
   }
+});
+
+test('a twin-event success at exact head supersedes a jobless workflow startup failure', async () => {
+  const startup = {id: 101, workflow_id: 10, name: 'PR Continuity', event: 'pull_request_target',
+    path: '.github/workflows/pr-continuity.yml', head_branch: 'fix/ledger', head_sha: SHA,
+    status: 'completed', conclusion: 'startup_failure'};
+  const green = {...startup, id: 102, event: 'pull_request', conclusion: 'success'};
+  const rows = await fetchExactHeadEvidence({repository: 'jussray/Sekret-Bip', sha: SHA,
+    token: 'synthetic', getJson: async url => url.pathname.endsWith('/check-runs')
+      ? {total_count: 1, check_runs: [check()]}
+      : {total_count: 2, workflow_runs: [startup, green]}});
+  const checks = selectLatestChecks(rows, SHA);
+  assert.equal(checks.find(row => row.app === 'github-actions-workflow'), undefined);
+  assert.doesNotThrow(() => assertLedgerMergeReady(buildTestLedger({repository: 'jussray/Sekret-Bip',
+    sha: SHA, checks, observerState: 'stable'})));
+  assert.deepEqual(workflowStartupFailureChecks([startup, {...startup, id: 103, conclusion: 'success'}],
+    SHA, 'jussray/Sekret-Bip'), []);
+  assert.deepEqual(workflowStartupFailureChecks([{...startup, path: '.github/workflows/control-room-test-ledger.yml'}],
+    SHA, 'jussray/Sekret-Bip'), []);
+});
+
+test('a startup failure with no twin success remains preserved', () => {
+  const startup = {id: 201, workflow_id: 20, name: 'Merge Membrane', event: 'pull_request_target',
+    path: '.github/workflows/github-merge-membrane.yml', head_branch: 'fix/ledger', head_sha: SHA,
+    status: 'completed', conclusion: 'startup_failure'};
+  const checks = workflowStartupFailureChecks([startup], SHA, 'jussray/Sekret-Bip');
+  assert.equal(checks.length, 1);
+  assert.equal(mapCheckState(checks[0]), 'failed');
+  // A twin lane that did not succeed does not supersede either.
+  const twinSkipped = {...startup, id: 202, event: 'pull_request', conclusion: 'skipped'};
+  assert.equal(workflowStartupFailureChecks([startup, twinSkipped], SHA, 'jussray/Sekret-Bip').length, 1);
+});
+
+test('a real failure is never superseded by a twin-event success', () => {
+  const startup = {id: 301, workflow_id: 10, name: 'PR Continuity', event: 'pull_request_target',
+    path: '.github/workflows/pr-continuity.yml', head_branch: 'fix/ledger', head_sha: SHA,
+    status: 'completed', conclusion: 'startup_failure'};
+  const green = {...startup, id: 302, event: 'pull_request', conclusion: 'success'};
+  const realFailure = {...startup, id: 303, conclusion: 'failure'};
+  const checks = workflowStartupFailureChecks([startup, green, realFailure], SHA, 'jussray/Sekret-Bip');
+  assert.equal(checks.length, 1);
+  assert.match(checks[0].details_url, /\/301$/);
+});
+
+test('an incomplete workflow-run snapshot cannot corroborate green checks', async () => {
+  await assert.rejects(fetchExactHeadEvidence({repository: 'jussray/Sekret-Bip', sha: SHA,
+    token: 'synthetic', getJson: async url => url.pathname.endsWith('/check-runs')
+      ? {total_count: 1, check_runs: [check()]}
+      : {total_count: 1, workflow_runs: []}}), /Incomplete, duplicate or mismatched/);
+});
+
+test('rejects a complete count with foreign or missing check-run SHA', async () => {
+  const base = {repository: 'jussray/Sekret-Bip', sha: SHA, token: 'synthetic', sleepImpl: async () => {}};
+  for (const invalid of [check({id: 2, head_sha: 'a'.repeat(40)}), check({id: 2, head_sha: undefined})]) {
+    await assert.rejects(fetchAllCheckRuns({...base, getJson: async () => ({
+      total_count: 2, check_runs: [check({id: 1}), invalid],
+    })}), CheckSnapshotUnstableError);
+  }
+});
+
+test('retries a foreign-head snapshot and returns only the corrected complete response', async () => {
+  let calls = 0;
+  const delays = [];
+  const result = await fetchAllCheckRuns({
+    repository: 'jussray/Sekret-Bip', sha: SHA, token: 'synthetic',
+    sleepImpl: async ms => delays.push(ms),
+    getJson: async () => ({
+      total_count: 2, check_runs: [check({id: 1}), check({id: 2, head_sha: ++calls === 1 ? 'a'.repeat(40) : SHA})],
+    }),
+  });
+  assert.deepEqual(result, [check({id: 1}), check({id: 2})]);
+  assert.equal(calls, 2);
+  assert.deepEqual(delays, [250]);
+});
+
+test('queued, skipped or cancelled retries do not erase an exact-head startup failure', () => {
+  const failed = {id: 501, workflow_id: 10, name: 'PR Continuity', event: 'pull_request_target',
+    path: '.github/workflows/pr-continuity.yml', head_branch: 'fix/ledger', head_sha: SHA,
+    status: 'completed', conclusion: 'startup_failure'};
+  for (const next of [
+    {...failed, id: 502, status: 'queued', conclusion: null},
+    {...failed, id: 503, conclusion: 'skipped'},
+    {...failed, id: 504, conclusion: 'cancelled'},
+  ]) {
+    const checks = workflowStartupFailureChecks([next, failed], SHA, 'jussray/Sekret-Bip');
+    assert.equal(checks.length, 1);
+    assert.notEqual(mapCheckState(checks[0]), 'passed');
+    assert.notEqual(mapCheckState(checks[0]), 'skipped');
+    assert.match(checks[0].details_url, /\/501$/);
+  }
+  assert.deepEqual(workflowStartupFailureChecks([failed, {...failed, id: 505, conclusion: 'success'}],
+    SHA, 'jussray/Sekret-Bip'), []);
+});
+
+test('a pending workflow retry remains visible before any check-run is scheduled', () => {
+  const retry = {id: 600, workflow_id: 30, name: 'Merge Membrane', event: 'pull_request_target',
+    path: '.github/workflows/github-merge-membrane.yml', head_branch: 'fix/ledger', head_sha: SHA,
+    run_attempt: 2, status: 'in_progress', conclusion: null};
+  const [result] = workflowStartupFailureChecks([retry], SHA, 'jussray/Sekret-Bip');
+  assert.ok(result);
+  assert.equal(mapCheckState(result), 'running');
+  assert.match(result.details_url, /\/600$/);
+});
+
+test('manifest workflowStartupName exclusion clears only the startup record', () => {
+  const excluded = manifestExcludedCheckNames({source: {excludedChecks: [
+    {workflowStartupName: 'GitHub Merge Membrane'},
+    {checkName: 'Exact Name Gate'},
+  ]}});
+  const startup = {id: 700, name: 'Workflow startup: GitHub Merge Membrane (pull_request_target, workflow 42)',
+    head_sha: SHA, status: 'completed', conclusion: 'startup_failure',
+    app: {slug: 'github-actions-workflow'}};
+  const realJob = {id: 701, name: 'merge-membrane', head_sha: SHA,
+    status: 'completed', conclusion: 'failure', app: {slug: 'github-actions'}};
+  const exact = {id: 702, name: 'Exact Name Gate', head_sha: SHA,
+    status: 'completed', conclusion: 'failure', app: {slug: 'github-actions'}};
+  const selected = selectLatestChecks([startup, realJob, exact], SHA, '', excluded);
+  assert.deepEqual(selected.map((entry) => entry.name), ['merge-membrane']);
+  assert.equal(selected[0].state, 'failed');
+});
+
+test('Marketplace SSO identifies a claimed target without granting provider authority', () => {
+  const url = (ref) => 'https://vercel.com/api/marketplace/sso?product_id=supabase&resource_id=' + ref;
+  const run = (details_url) => check({app:{slug:'supabase'}, conclusion:'skipped', details_url});
+  const canonical = classifyProviderAuthority(run(url(BIP_SUPABASE)));
+  assert.equal(canonical.providerTarget, BIP_SUPABASE);
+  assert.equal(canonical.providerAuthority, 'unknown-target');
+  assert.equal(canonical.authorityDisposition, 'blocked');
+  assert.equal(classifyProviderAuthority(run(url(FOREIGN_SUPABASE))).providerAuthority, 'foreign-target');
+  assert.equal(classifyProviderAuthority(run(url(BIP_SUPABASE)+'&resource_id='+FOREIGN_SUPABASE)).providerTarget, null);
+  assert.equal(classifyProviderAuthority(run(url(BIP_SUPABASE).replace('vercel.com','vercel.com.example.org'))).providerTarget, null);
+});
+
+test('startup failure and pending retry on distinct branches cannot collapse into one check', () => {
+  const failed = {id: 701, workflow_id: 10, name: 'PR Continuity', event: 'pull_request_target',
+    path: '.github/workflows/pr-continuity.yml', head_branch: 'fix/one', head_sha: SHA,
+    status: 'completed', conclusion: 'startup_failure'};
+  const pending = {...failed, id: 702, head_branch: 'fix/two', run_attempt: 2,
+    status: 'in_progress', conclusion: null};
+  const rows = workflowStartupFailureChecks([failed, pending], SHA, 'jussray/Sekret-Bip');
+  const selected = selectLatestChecks(rows, SHA);
+  assert.equal(selected.length, 2);
+  assert.deepEqual(selected.map(row => row.state).sort(), ['failed', 'running']);
+  assert.throws(() => assertLedgerMergeReady(buildTestLedger({repository: 'jussray/Sekret-Bip',
+    sha: SHA, checks: selected, observerState: 'stable'})));
+  const bothFailed = selectLatestChecks(workflowStartupFailureChecks([
+    failed, {...failed, id: 703, head_branch: 'fix/two'},
+  ], SHA, 'jussray/Sekret-Bip'), SHA);
+  assert.equal(bothFailed.length, 2);
+  assert.ok(bothFailed.every(row => row.state === 'failed'));
+  const recovered = selectLatestChecks(workflowStartupFailureChecks([
+    failed, {...failed, id: 703, head_branch: 'fix/two'},
+    {...failed, id: 704, conclusion: 'success'},
+  ], SHA, 'jussray/Sekret-Bip'), SHA);
+  assert.equal(recovered.length, 1);
+  assert.equal(recovered[0].id, '703');
+  assert.equal(recovered[0].state, 'failed');
+});
+
+test('startup recovery follows attempt start chronology even when the successful rerun has a lower run ID', () => {
+  const repo = 'jussray/Sekret-Bip';
+  const failure = {id: 900, workflow_id: 10, name: 'PR Continuity', event: 'pull_request_target',
+    path: '.github/workflows/pr-continuity.yml', head_branch: 'fix/ledger', head_sha: SHA,
+    status: 'completed', conclusion: 'startup_failure', run_attempt: 1,
+    run_started_at: '2026-12-12T10:00:00Z'};
+  const recovery = {...failure, id: 899, run_attempt: 2, conclusion: 'success',
+    run_started_at: '2026-12-12T10:02:00Z'};
+  for (const runs of [[failure, recovery], [recovery, failure]]) {
+    assert.deepEqual(workflowStartupFailureChecks(runs, SHA, repo), []);
+  }
+  const skipped = {...failure, id: 901, conclusion: 'skipped', run_started_at: '2026-12-12T10:03:00Z'};
+  assert.deepEqual(workflowStartupFailureChecks([failure, recovery, skipped], SHA, repo), []);
+  const pending = {...skipped, status: 'in_progress', conclusion: null};
+  assert.equal(mapCheckState(workflowStartupFailureChecks([failure, recovery, pending], SHA, repo)[0]), 'running');
+  const freshFailure = {...skipped, conclusion: 'startup_failure'};
+  assert.equal(workflowStartupFailureChecks([failure, recovery, freshFailure], SHA, repo)[0].id, '901');
+  assert.deepEqual(workflowStartupFailureChecks([failure, {...recovery, event: 'pull_request'}], SHA, repo), []);
+  const olderTwin = {...recovery, event: 'pull_request', run_started_at: '2026-12-12T09:59:00Z'};
+  assert.equal(workflowStartupFailureChecks([failure, olderTwin], SHA, repo)[0].id, '900');
 });
