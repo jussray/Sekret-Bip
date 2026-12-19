@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { buildFirewallFingerprint } from '../scripts/build-firewall-fingerprint.mjs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { buildFirewallFingerprint, readOptionalJson } from '../scripts/build-firewall-fingerprint.mjs';
 
 const head = 'a'.repeat(40);
 const template = () => ({
@@ -137,3 +139,25 @@ for (const witness of ['supabase_management_identity', 'production_browser_obser
     assert.ok(evidenceStep.includes(`steps.${witness}.outcome`));
   });
 }
+
+test('optional evidence reads enforce size and regular file boundaries', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bip-firewall-evidence-'));
+  const file = join(dir, 'evidence.json');
+  try {
+    assert.equal(readOptionalJson(file), null);
+    assert.equal(readOptionalJson(dir), null);
+    writeFileSync(file, '{malformed');
+    assert.equal(readOptionalJson(file), null);
+    writeFileSync(file, 'true' + ' '.repeat(999_996));
+    assert.equal(readOptionalJson(file), true);
+    writeFileSync(file, 'true' + ' '.repeat(999_997));
+    assert.equal(readOptionalJson(file), null);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('guardian workflow pins the upstream Supabase setup action by commit', () => {
+  const workflow = readFileSync(new URL('../.github/workflows/safety-alert-guardian-boundary.yml', import.meta.url), 'utf8');
+  assert.match(workflow, /uses: supabase\/setup-cli@[a-f0-9]{40}(?:\s|$)/);
+});
