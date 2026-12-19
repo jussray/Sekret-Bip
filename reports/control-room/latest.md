@@ -25,3 +25,9 @@ Demo ready: **yes**
 - No OpenAI key is required or read by this script.
 - Do not run fixture audits on real teen private content.
 - Use GitHub Actions only as a release/PR backup while minutes are constrained.
+
+## Later scoped reports
+
+The status and scores above are historical, not current release proof.
+
+- [Safety-alert replay repair](2026-12-19-safety-alert-replay-repair.md)
