@@ -369,3 +369,11 @@ test('token preflight distinguishes missing and malformed credentials without ov
   assert.match(workflow, /artifacts\/cloudflare-email-token-preflight-evidence\.json/);
   assert.match(workflow, /if-no-files-found: error/);
 });
+
+test('typed token preflight never overwrites provider reconciliation evidence', () => {
+  const workflow = fs.readFileSync(
+    new URL('../.github/workflows/cloudflare-email-routing.yml', import.meta.url), 'utf8');
+  assert.doesNotMatch(workflow, /Retain invalid Cloudflare token transport receipt/);
+  assert.match(workflow, /writeFile\('artifacts\/cloudflare-email-token-preflight-evidence\.json'/);
+  assert.doesNotMatch(workflow, /writeFile\('artifacts\/cloudflare-resend-dns-evidence\.json'/);
+});
