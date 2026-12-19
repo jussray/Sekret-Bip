@@ -20,6 +20,11 @@ const probePath = path.join(
 
 const migration = fs.readFileSync(migrationPath, 'utf8');
 const probe = fs.readFileSync(probePath, 'utf8');
+const workflow = fs.readFileSync(path.join(root, '.github', 'workflows', 'safety-alert-guardian-boundary.yml'), 'utf8');
+
+test('database proof applies the repository migration history before running SQL assertions', () => {
+  assert.match(workflow, /supabase start -x[\s\S]*supabase db reset --local/);
+});
 
 test('verified guardian helper is caller-scoped and relationship-scoped', () => {
   assert.match(migration, /create or replace function public\.has_verified_guardian_link\(/i);
