@@ -13,6 +13,7 @@ export const ALWAYS_REQUIRED_CHECKS = Object.freeze([
   'deploy',
   'bearer',
   'repository-truth',
+  'Repo Reality / exact-head',
   'PR Continuity Exact-Head Gate',
   'Verify test-ledger contract',
 ]);

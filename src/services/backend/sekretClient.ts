@@ -162,7 +162,9 @@ export interface WorkerHealthResult {
 
 export const sekretClient = {
   sendReply(input: CompanionReplyRequest): Promise<WorkerResult<CompanionReplyData>> {
-    return postJson<CompanionReplyData>('/api/sekret/reply', input);
+    const request = { ...input };
+    delete request.parentSharingEnabled;
+    return postJson<CompanionReplyData>('/api/sekret/reply', request);
   },
 
   synthesizeVoice(input: VoiceSynthesisRequest): Promise<WorkerResult<VoiceSynthesisData>> {
