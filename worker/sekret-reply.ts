@@ -1578,7 +1578,7 @@ async function handleReply(request: Request, env: Env, principal: PreflightPrinc
   const characterId = normalizeCharacter(body.characterId ?? body.personality);
   if (!characterId) return json({ error: 'characterId must be raylene, rylane, cloud, night, sekret, or parentCoach' }, 400);
   const surface = normalizeSurface(body.surface ?? body.context);
-  // Generic companion replies never grant guardian-sharing authority. Explicit shares use the owned Bridge request flow.
+  // Generic replies cannot authorize sharing. Explicit requests use the owned Bridge flow.
   const parentSharingEnabled = false;
   const rawHistory = normalizeHistory(body.history);
   const preflight = runPreflight(rawHistory, body.memory, principal);

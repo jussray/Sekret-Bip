@@ -19,7 +19,10 @@ test('reply transport strips untrusted sharing flags without mutating the caller
 
 test('legacy profile and local reply paths never derive guardian authority', () => {
   assert.doesNotMatch(read('src/utils/api.ts'), /parentSharingEnabled:\s*profileSide\s*===/);
-  assert.doesNotMatch(read('src/utils/sekretCompanionReply.ts'), /parentShareSummary:\s*context\.parentSharingEnabled/);
+  const local = read('src/utils/sekretCompanionReply.ts').split('export function getSekretCompanionReply(')[1];
+  assert.doesNotMatch(local, /parentShareSummary:/);
+  assert.match(local, /trusted adult right now or call emergency help/);
+  assert.match(read('src/utils/api.ts'), /parentShareSummary: null/);
 });
 
 test('explicit Bridge shares retain their separate owned-request handler', () => {
@@ -27,4 +30,11 @@ test('explicit Bridge shares retain their separate owned-request handler', () =>
   assert.match(source, /requireUser\(principal\)/);
   assert.match(source, /fetchOwnedRequest\(requestId, userId\)/);
   assert.match(source, /requestIsUsable\(shareRequest\)/);
+});
+test('generic worker ignores a caller flag and never returns a model-supplied guardian summary', () => {
+  const source = read('worker/sekret-reply.ts');
+  const handler = source.split('async function handleReply(')[1];
+  assert.match(handler, /const parentSharingEnabled = false;/);
+  assert.match(handler, /crisisReply\(characterId, parentSharingEnabled\)/);
+  assert.doesNotMatch(handler, /parentShareSummary:\s*typeof parsed\.parentShareSummary/);
 });

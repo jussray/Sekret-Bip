@@ -244,7 +244,7 @@ export async function fetchSekretBrainReply(input: {
     tone: data.tone || input.characterId,
     avatarState: normalizeAvatarState(data.avatarState),
     safetyFlag: Boolean(data.safetyFlag),
-    parentShareSummary: typeof data.parentShareSummary === 'string' ? data.parentShareSummary : null,
+    parentShareSummary: null,
     suggestedComfortTool: typeof data.suggestedComfortTool === 'string' ? data.suggestedComfortTool : null,
     replySource: normalizeReplySource(data.replySource),
     traceId: data.traceId ?? result.meta.traceId,

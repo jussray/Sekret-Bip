@@ -12,6 +12,58 @@
 --   · founder-only RLS on all new objects
 -- ─────────────────────────────────────────────────────────────────────────────
 
+-- Clean-replay prerequisites.
+-- This legacy 8-digit migration sorts before the timestamped foundation files.
+-- These minimal definitions match those later canonical migrations so this
+-- historical migration can execute safely; the timestamped files still own
+-- grants, RLS, indexes, and subsequent schema hardening.
+create table if not exists public.app_profiles (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  email text,
+  role text not null default 'user'
+    check (role in ('user', 'teen', 'parent', 'moderator', 'developer', 'admin', 'founder')),
+  can_view_audits boolean not null default false,
+  can_manage_app boolean not null default false,
+  exclude_from_analytics boolean not null default false,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists public.audit_events (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid references auth.users(id) on delete set null,
+  event_type text not null,
+  screen text,
+  severity text not null default 'info'
+    check (severity in ('info', 'warning', 'error', 'critical')),
+  message text,
+  metadata jsonb not null default '{}'::jsonb,
+  resolved boolean not null default false,
+  resolved_at timestamptz,
+  resolved_by uuid references auth.users(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.control_room_issues (
+  id uuid primary key default gen_random_uuid(),
+  category text not null,
+  severity text not null default 'info',
+  status text not null default 'open',
+  title text not null,
+  summary text,
+  suggested_fix text,
+  affected_surface text,
+  affected_users integer not null default 0,
+  occurrence_count integer not null default 1,
+  first_seen_at timestamptz not null default now(),
+  last_seen_at timestamptz not null default now(),
+  owner text,
+  release text,
+  metadata jsonb,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
 -- ── Helpers ──────────────────────────────────────────────────────────────────
 
 create or replace function public.is_founder()
