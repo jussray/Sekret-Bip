@@ -318,7 +318,8 @@ test('production Playwright verifies both public variants and their Enter paths'
   assert.match(productionSmoke, /web-welcome-hero-bip-jr/);
   assert.match(productionSmoke, /YOUR PEOPLE\. YOUR PEACE\./);
   assert.match(productionSmoke, /YOUR FAMILY\. YOUR SPACE\./);
-  assert.match(productionSmoke, /How old are you\?/);
+  assert.match(productionSmoke, /Choose your age range/);
+  assert.match(productionSmoke, /Select an age range to continue[^\n]*toBeDisabled/);
   assert.match(productionSmoke, /parent-welcome/);
   assert.match(productionSmoke, /Create my Parent account/);
   assert.match(productionSmoke, /I already have an account/);

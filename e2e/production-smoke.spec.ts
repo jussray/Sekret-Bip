@@ -87,7 +87,8 @@ test('production Teen front door renders and Enter reaches Teen onboarding', asy
 
   await page.getByTestId('web-welcome-enter').click();
   await expect(page).toHaveURL(/\/welcome(?:\?|$)/);
-  await expect(page.getByText('How old are you?')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText('Choose your age range', { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole('button', { name: 'Select an age range to continue', exact: true })).toBeDisabled();
 });
 
 test('production Bip Jr front door renders and Enter reaches parent onboarding', async ({ page }, testInfo) => {
@@ -190,7 +191,8 @@ test('signup recovers from an ambiguous Supabase timeout without creating a real
   });
 
   await page.goto('/signup?side=teen');
-  await expect(page.getByText('How old are you?')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText('Choose your age range', { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole('button', { name: 'Select an age range to continue', exact: true })).toBeDisabled();
   await page.getByRole('button', { name: /13\s*[–-]\s*15/i }).click();
   await page.getByRole('button', { name: /Continue to sign up/i }).click();
   await page.getByPlaceholder('email').fill('playwright-signup-timeout@example.invalid');
