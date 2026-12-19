@@ -5,14 +5,16 @@ on:
     branches: [main]
     paths:
       - 'supabase/migrations/20260808220000_require_verified_guardian_for_safety_alerts.sql'
-      - 'supabase/probes/authorization_safety_alert_guardian_phase1.sql'
+      - 'supabase/migrations/20261219040600_require_verified_guardian_on_canonical_safety_alerts.sql'
+      - 'supabase/probes/authorization_safety_alert_runtime_schema_phase1.sql'
       - 'test/safety-alert-guardian-boundary.test.mjs'
       - '.github/workflows/safety-alert-guardian-boundary.yml'
   push:
     branches: [main]
     paths:
       - 'supabase/migrations/20260808220000_require_verified_guardian_for_safety_alerts.sql'
-      - 'supabase/probes/authorization_safety_alert_guardian_phase1.sql'
+      - 'supabase/migrations/20261219040600_require_verified_guardian_on_canonical_safety_alerts.sql'
+      - 'supabase/probes/authorization_safety_alert_runtime_schema_phase1.sql'
       - 'test/safety-alert-guardian-boundary.test.mjs'
       - '.github/workflows/safety-alert-guardian-boundary.yml'
   workflow_dispatch:
@@ -70,7 +72,7 @@ jobs:
           test "$actual" = "$EXPECTED_HEAD_SHA"
 
       - name: Set up Supabase CLI
-        uses: supabase/setup-cli@v1
+        uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1
         with:
           version: latest
 
@@ -84,39 +86,11 @@ jobs:
           set -euo pipefail
           supabase start -x gotrue,realtime,storage-api,imgproxy,kong,mailpit,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
 
-      - name: Prepare assertive rollback-contained proof
+      - name: Apply repository migrations to the local database
         shell: bash
         run: |
           set -euo pipefail
-          source_file='supabase/probes/authorization_safety_alert_guardian_phase1.sql'
-          proof_file="$RUNNER_TEMP/authorization_safety_alert_guardian_phase1.assert.sql"
-
-          head -n -1 "$source_file" > "$proof_file"
-          cat >> "$proof_file" <<'SQL'
-          do $assert$
-          declare
-            v_failed integer;
-            v_total integer;
-          begin
-            select count(*) into v_failed
-            from safety_alert_results
-            where passed is not true;
-
-            select count(*) into v_total
-            from safety_alert_results;
-
-            if v_total <> 5 then
-              raise exception 'expected 5 safety-alert guardian checks, got %', v_total;
-            end if;
-
-            if v_failed <> 0 then
-              raise exception 'safety-alert guardian boundary proof failed: % check(s) failed', v_failed;
-            end if;
-          end
-          $assert$;
-
-          rollback;
-          SQL
+          supabase db reset --local
 
       - name: Execute dynamic authorization proof
         shell: bash
@@ -131,7 +105,7 @@ jobs:
           test -n "$DB_URL"
           psql "$DB_URL" \
             --set=ON_ERROR_STOP=1 \
-            --file "$RUNNER_TEMP/authorization_safety_alert_guardian_phase1.assert.sql"
+            --file supabase/probes/authorization_safety_alert_runtime_schema_phase1.sql
 
       - name: Stop local Supabase
         if: always()

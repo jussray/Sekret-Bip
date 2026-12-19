@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, fstatSync, mkdirSync, openSync, readSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -56,12 +56,26 @@ export function buildFirewallFingerprint({ repository, expectedSha, runId, runAt
   return { ...receipt, fingerprint: 'sha256:' + createHash('sha256').update(JSON.stringify(receipt)).digest('hex') };
 }
 
-function readOptionalJson(file) {
+export function readOptionalJson(file) {
+  let fd;
   try {
-    if (statSync(file).size > 1_000_000) return null;
-    return JSON.parse(readFileSync(file, 'utf8'));
+    fd = openSync(file, constants.O_RDONLY | constants.O_NONBLOCK);
+    const info = fstatSync(fd);
+    if (!info.isFile() || info.size > 1_000_000) return null;
+
+    // Read from the inspected descriptor and cap the bytes even if it grows.
+    const buffer = Buffer.alloc(1_000_001);
+    let size = 0;
+    while (size < buffer.length) {
+      const count = readSync(fd, buffer, size, buffer.length - size, null);
+      if (count === 0) return JSON.parse(buffer.toString('utf8', 0, size));
+      size += count;
+    }
+    return null;
   } catch {
     return null;
+  } finally {
+    if (fd !== undefined) closeSync(fd);
   }
 }
 
