@@ -162,9 +162,32 @@ permissions:
 
 jobs:
   neuralegion_scan:
-    runs-on: ubuntu-18.04
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
     name: A job to run a Nexploit scan
     steps:
+      - name: Validate isolated scan target and provider configuration
+        id: target
+        shell: bash
+        env:
+          SCAN_URL: ${{ vars.NEURALEGION_SCAN_URL }}
+          ISOLATED_TARGET_APPROVED: ${{ vars.NEURALEGION_ISOLATED_TARGET_APPROVED }}
+          SCAN_TOKEN: ${{ secrets.NEURALEGION_TOKEN }}
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const { SCAN_URL, ISOLATED_TARGET_APPROVED, SCAN_TOKEN, GITHUB_OUTPUT } = process.env;
+          if (!SCAN_TOKEN) throw new Error('NEURALEGION_TOKEN is not configured');
+          if (ISOLATED_TARGET_APPROVED !== 'true') throw new Error('An explicitly approved isolated Bip preview is required');
+          let target;
+          try { target = new URL(SCAN_URL); } catch { throw new Error('NEURALEGION_SCAN_URL is missing or invalid'); }
+          if (target.protocol !== 'https:' || target.username || target.password || target.port ||
+              !/^[a-z0-9-]+\.sekret-bip\.pages\.dev$/.test(target.hostname) ||
+              target.search || target.hash) {
+            throw new Error('Only an explicitly configured isolated Bip Pages preview is permitted');
+          }
+          fs.appendFileSync(GITHUB_OUTPUT, 'crawler_urls=' + JSON.stringify([target.href]) + '\n');
+          NODE
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
@@ -176,5 +199,4 @@ jobs:
           name: GitHub scan ${{ github.sha }}
           discovery_types: |
             [ "crawler" ]
-          crawler_urls: |
-            [ "https://brokencrystals.com" ] # ✏️ Update this to the url you wish to scan
+          crawler_urls: ${{ steps.target.outputs.crawler_urls }}
