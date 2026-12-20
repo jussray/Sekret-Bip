@@ -78,6 +78,13 @@ export function RoomHotspot({
 
   const hideLabel = useCallback(() => {
     clearHideTimer();
+    if (reduceMotion) {
+      labelOpacity.value = 0;
+      labelScale.value = 1;
+      labelOffsetY.value = 0;
+      setShowLabel(false);
+      return;
+    }
     labelOpacity.value = withTiming(0, {
       duration: 180,
       easing: Easing.out(Easing.ease),
@@ -96,7 +103,7 @@ export function RoomHotspot({
       setShowLabel(false);
       hideTimerRef.current = null;
     }, 190);
-  }, [clearHideTimer, labelOffsetY, labelOpacity, labelScale]);
+  }, [clearHideTimer, labelOffsetY, labelOpacity, labelScale, reduceMotion]);
 
   const revealLabel = useCallback(() => {
     if (!label) return;
@@ -104,6 +111,13 @@ export function RoomHotspot({
     clearHideTimer();
     setShowLabel(true);
 
+    if (reduceMotion) {
+      labelOpacity.value = 1;
+      labelScale.value = 1;
+      labelOffsetY.value = 0;
+      hideTimerRef.current = setTimeout(hideLabel, 2000);
+      return;
+    }
     labelOpacity.value = withTiming(1, {
       duration: 160,
       easing: Easing.out(Easing.ease),
@@ -120,7 +134,7 @@ export function RoomHotspot({
     });
 
     hideTimerRef.current = setTimeout(hideLabel, 2000);
-  }, [clearHideTimer, hideLabel, label, labelOffsetY, labelOpacity, labelScale]);
+  }, [clearHideTimer, hideLabel, label, labelOffsetY, labelOpacity, labelScale, reduceMotion]);
 
   useEffect(() => () => {
     clearHideTimer();
@@ -149,13 +163,10 @@ export function RoomHotspot({
   const showDiscoverCue = Boolean(onPress) && !hasInteracted && discoveryWindowOpen;
 
   useEffect(() => {
-    if (!showDiscoverCue) {
-      discoverPulse.value = withTiming(0, { duration: 200 });
-      return;
-    }
-    if (reduceMotion) {
-      // Static, non-animated cue — no unnecessary motion for reduced-motion users.
-      discoverPulse.value = withTiming(0.5, { duration: 1 });
+    if (!showDiscoverCue || reduceMotion) {
+      cancelAnimation(discoverPulse);
+      // Static cue; there is nothing to animate when hidden or motion is reduced.
+      discoverPulse.value = showDiscoverCue ? 0.5 : 0;
       return;
     }
     discoverPulse.value = withRepeat(
@@ -163,6 +174,7 @@ export function RoomHotspot({
       -1,
       true,
     );
+    return () => cancelAnimation(discoverPulse);
   }, [showDiscoverCue, reduceMotion, discoverPulse]);
 
   const discoverStyle = useAnimatedStyle(() => ({
