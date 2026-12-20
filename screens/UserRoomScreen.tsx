@@ -772,12 +772,6 @@ export function UserRoomScreen({
     ]));
     glowLoop.start();
 
-    const pulseLoop = Animated.loop(Animated.sequence([
-      Animated.timing(pulseAnim, { toValue: 1, duration: 1200, useNativeDriver: true }),
-      Animated.timing(pulseAnim, { toValue: 0, duration: 1200, useNativeDriver: true }),
-    ]));
-    pulseLoop.start();
-
     const breathLoop = Animated.loop(Animated.sequence([
       Animated.timing(breathAnim, { toValue: 1, duration: 2400, useNativeDriver: true }),
       Animated.timing(breathAnim, { toValue: 0, duration: 2400, useNativeDriver: true }),
@@ -786,10 +780,28 @@ export function UserRoomScreen({
 
     return () => {
       glowLoop.stop();
-      pulseLoop.stop();
       breathLoop.stop();
     };
   }, []);
+
+  // Preserve the Room's existing pulsing hotspots for standard motion.
+  // Under reduced motion, show a brief static ring instead, then clear it.
+  useEffect(() => {
+    if (reduceMotion) {
+      pulseAnim.setValue(0.5);
+      const clearCue = setTimeout(() => pulseAnim.setValue(0), 8000);
+      return () => clearTimeout(clearCue);
+    }
+
+    pulseAnim.setValue(0);
+    const pulseLoop = Animated.loop(Animated.sequence([
+      Animated.timing(pulseAnim, { toValue: 1, duration: 1200, useNativeDriver: true }),
+      Animated.timing(pulseAnim, { toValue: 0, duration: 1200, useNativeDriver: true }),
+    ]));
+    pulseLoop.start();
+
+    return () => pulseLoop.stop();
+  }, [pulseAnim, reduceMotion]);
 
   // One-time, sequential "what is this" tour: reveal each hotspot's existing
   // tap-hint label (same isHinted/hintAnim/tapHint path used for a single
