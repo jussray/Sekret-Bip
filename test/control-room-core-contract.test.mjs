@@ -40,3 +40,19 @@ test('frontend verification uses a timestamped artifact directory without overri
   assert.match(frontend, /non-browser-fallback/);
   assert.match(frontend, /must not be described as browser/);
 });
+const controlRoomLegacyMigration = fs.readFileSync('supabase/migrations/20260701_control_room_normalization.sql', 'utf8');
+const controlRoomProfileFoundation = fs.readFileSync('supabase/migrations/20260701000000_founder_audit_foundation.sql', 'utf8');
+const controlRoomIssueFoundation = fs.readFileSync('supabase/migrations/20260701010000_control_room_issues_foundation.sql', 'utf8');
+
+test('legacy control-room normalization declares clean-replay prerequisites before its founder helper', () => {
+  const helperIndex = controlRoomLegacyMigration.indexOf('create or replace function public.is_founder()');
+  for (const table of ['app_profiles', 'audit_events', 'control_room_issues']) {
+    const tableIndex = controlRoomLegacyMigration.indexOf(`create table if not exists public.${table}`);
+    assert.ok(tableIndex >= 0 && tableIndex < helperIndex, `${table} must exist before is_founder()`);
+  }
+  assert.match(controlRoomLegacyMigration, /can_view_audits boolean not null default false/);
+  assert.match(controlRoomLegacyMigration, /event_type text not null/);
+  assert.match(controlRoomLegacyMigration, /updated_at timestamptz not null default now\(\)/);
+  assert.match(controlRoomProfileFoundation, /create table if not exists public\.app_profiles/);
+  assert.match(controlRoomIssueFoundation, /create table if not exists public\.control_room_issues/);
+});

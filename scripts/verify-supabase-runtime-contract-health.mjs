@@ -5,19 +5,21 @@ import { pathToFileURL } from 'node:url';
 // This non-secret migration-history checksum is a pinned integrity witness,
 // not a credential. Short hexadecimal segments avoid a generic secret detector
 // misclassifying the 64-digit migration digest as a token.
+// The previous 37-record checksum reproduces exactly when the two recorded
+// 2026-12-07 consent/retention migrations are excluded. Access and pgjwt pins are unchanged.
 const HISTORY_DIGEST_SEGMENTS = Object.freeze([
-  'a9d821c9dc9a545f',
-  '21c33fe550ad7f2f',
-  '2a858c1e0e14fade',
-  '618b1623732f59f0',
+  'a2f3b9e6bfac6975',
+  '8c75ccac28c64f65',
+  '94fd24ef1c9d5629',
+  '0d5a43d67531b73a',
 ]);
 
 export const RUNTIME_SCHEMA_WITNESS = Object.freeze({
   contractVersion: '20260927185000',
   authorityFloorVersion: '20260805170500',
   expectedHistorySha256: HISTORY_DIGEST_SEGMENTS.join(''),
-  expectedLiveMaxVersion: '20261020075835',
-  expectedHistoryCount: 35,
+  expectedLiveMaxVersion: '20261207121252',
+  expectedHistoryCount: 39,
   expectedPgjwtInstalled: true,
   expectedPgjwtVersion: '0.2.0',
 });
@@ -56,11 +58,33 @@ export function evaluateRuntimeContractHealth(payload) {
     pgjwtVersion: witness.pgjwtVersion === RUNTIME_SCHEMA_WITNESS.expectedPgjwtVersion,
     schemaVerified: witness.verified === true,
     noMissingContracts: Array.isArray(payload?.missing) && payload.missing.length === 0,
+    requiredContractVersion: Array.isArray(payload?.contracts) &&
+      payload.contracts.filter(row => row?.contractKey === 'consent_deletion_runtime_truth').length === 1 &&
+      payload.contracts.some(row => row?.contractKey === 'consent_deletion_runtime_truth' &&
+        row.expectedVersion === '20260715060000' && row.actualVersion === '20260715060000'),
   };
 
+  const verified = Object.values(checks).every(Boolean);
+  // Report the runtime's configured expectations independently from the
+  // schema values it reports observing. Neither alone authorizes release.
+  const expectedPinsMatch = [
+    'contractVersion', 'authorityFloorVersion', 'expectedHistorySha256',
+    'expectedLiveMaxVersion', 'expectedHistoryCount',
+    'expectedPgjwtInstalled', 'expectedPgjwtVersion',
+  ].every(key => checks[key] === true);
+  const reportedObservedPinsMatch = [
+    'historySha256', 'liveMaxVersion', 'historyCount',
+    'pgjwtInstalled', 'pgjwtVersion',
+  ].every(key => checks[key] === true);
+  const classification = verified ? 'verified'
+    : !expectedPinsMatch && reportedObservedPinsMatch ? 'runtime-expected-pins-mismatch'
+    : !reportedObservedPinsMatch ? 'reported-observed-pins-mismatch-or-missing'
+    : 'runtime-contract-unverified';
+
   return {
-    verified: Object.values(checks).every(Boolean),
+    verified,
     checks,
+    diagnosis: { classification, expectedPinsMatch, reportedObservedPinsMatch },
     witness,
     contracts: Array.isArray(payload?.contracts) ? payload.contracts : [],
     missing: Array.isArray(payload?.missing) ? payload.missing : null,
@@ -79,6 +103,7 @@ export async function verifySupabaseRuntimeContractHealth(options = {}) {
     expected: RUNTIME_SCHEMA_WITNESS,
     httpStatus: null,
     checks: null,
+    diagnosis: null,
     witness: null,
     contracts: [],
     missing: null,
@@ -114,6 +139,7 @@ export async function verifySupabaseRuntimeContractHealth(options = {}) {
 
   const evaluated = evaluateRuntimeContractHealth(payload);
   evidence.checks = evaluated.checks;
+  evidence.diagnosis = evaluated.diagnosis;
   evidence.witness = evaluated.witness;
   evidence.contracts = evaluated.contracts;
   evidence.missing = evaluated.missing;
@@ -128,7 +154,7 @@ export async function verifySupabaseRuntimeContractHealth(options = {}) {
       .map(([name]) => name)
       .join(',');
     throw new Error(
-      `SUPABASE_RUNTIME_SCHEMA_WITNESS_DRIFT: http=${response.status}; failed=${failedChecks || 'unknown'}`,
+      `SUPABASE_RUNTIME_SCHEMA_WITNESS_DRIFT: http=${response.status}; failed=${failedChecks || 'unknown'}; diagnosis=${evaluated.diagnosis.classification}`,
     );
   }
 

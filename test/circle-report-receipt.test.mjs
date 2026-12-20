@@ -7,7 +7,7 @@ const source = fs.readFileSync('screens/ParentCircleScreen.tsx', 'utf8');
 const handler = source.match(/  function handleReport\(postId: string \| number\) \{[\s\S]*?\n  \}/)?.[0];
 assert.ok(handler, 'screen report handler must exist');
 
-function harness({ ids = ['1'], result = true, rejects = false, customReporter = false } = {}) {
+function harness({ ids = ['1'], result = true, rejects = false, useCallback = false } = {}) {
   const alerts = [];
   const calls = [];
   const warnings = [];
@@ -20,8 +20,8 @@ function harness({ ids = ['1'], result = true, rejects = false, customReporter =
       Alert: { alert(title, _body, buttons) { alerts.push(title); if (buttons) actions = buttons; } },
       reportablePostIds: new Set(ids),
       pendingReports,
-      onReportPost: customReporter ? async (...args) => { calls.push(args); if (rejects) throw new Error('synthetic'); return result; } : undefined,
       reportPost: async (...args) => { calls.push(args); if (rejects) throw new Error('synthetic'); return result; },
+      onReportPost: useCallback ? async (...args) => { calls.push(args); if (rejects) throw new Error('synthetic'); return result; } : undefined,
       setReportedIds: update => { hidden = update(hidden); },
       console: { warn: (...args) => warnings.push(args) },
       Set,
@@ -71,23 +71,49 @@ test('legacy Circle does not pretend to report or block users', () => {
   assert.match(legacy, /Reporting unavailable here/);
 });
 
+test('canonical callback accepts confirmed UUIDs and hides only after success', async () => {
+  const id = '12345678-1234-4234-8234-123456789abc';
+  for (const result of [true, false]) {
+    const h = harness({ ids: [id], useCallback: true, result });
+    h.handleReport(id);
+    assert.deepEqual(h.hidden(), []);
+    await h.confirm();
+    assert.deepEqual(h.calls, [[id]]);
+    assert.deepEqual(h.hidden(), result ? [id] : []);
+    assert.equal(h.alerts.at(-1), result ? 'Report submitted' : 'Report not sent');
+  }
+});
+
+test('canonical callback rejects unconfirmed IDs and keeps failed reports retryable', async () => {
+  const id = '12345678-1234-4234-8234-123456789abc';
+  const h = harness({ ids: [id], useCallback: true, rejects: true });
+  h.handleReport('seed-1');
+  assert.equal(h.alerts.at(-1), 'Report unavailable');
+  assert.deepEqual(h.calls, []);
+  h.handleReport(id);
+  await h.confirm();
+  await h.confirm();
+  assert.deepEqual(h.calls, [[id], [id]]);
+  assert.deepEqual(h.hidden(), []);
+  assert.equal(h.alerts.at(-1), 'Report not sent');
+});
 
 test('confirmed custom report uses the original identifier and hides only after acceptance', async () => {
   const id = 'server-confirmed-post';
-  const accepted = harness({ ids: [id], customReporter: true });
+  const accepted = harness({ ids: [id], useCallback: true });
   accepted.handleReport(id);
   assert.deepEqual(accepted.hidden(), []);
   await accepted.confirm();
   assert.deepEqual(accepted.calls, [[id]]);
   assert.deepEqual(accepted.hidden(), [id]);
   for (const options of [{ result: false }, { rejects: true }]) {
-    const denied = harness({ ids: [id], customReporter: true, ...options });
+    const denied = harness({ ids: [id], useCallback: true, ...options });
     denied.handleReport(id);
     await denied.confirm();
     assert.deepEqual(denied.hidden(), []);
     assert.equal(denied.alerts.at(-1), 'Report not sent');
   }
-  const unknown = harness({ ids: [], customReporter: true });
+  const unknown = harness({ ids: [], useCallback: true });
   unknown.handleReport(id);
   assert.deepEqual(unknown.calls, []);
   assert.equal(unknown.alerts.at(-1), 'Report unavailable');

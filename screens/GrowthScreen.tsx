@@ -29,6 +29,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 const GROWTH_COMPLETED_KEY = 'bip_growth_completed';
 import { getRoomBg, TimeOfDay } from '../constants/theme';
 import { glowForMood as glowFor } from '../constants/moodGlow';
+import { getMoodEngine } from '../src/utils/moodEngine';
 
 // ── Glow palette ─────────────────────────────────────────────────────────────
 function timeOfDay(): TimeOfDay {
@@ -177,6 +178,7 @@ export function GrowthScreen({
   const time     = useMemo(() => timeOfDay(), []);
   const bgSource = useMemo(() => getRoomBg(charKey, time), [charKey, time]);
   const glow     = useMemo(() => glowFor(mood), [mood]);
+  const growthGuidance = useMemo(() => getMoodEngine(mood), [mood]);
 
   const [openKey, setOpenKey] = useState<TrackKey | null>(null);
   const [completed, setCompleted] = useState<Record<TrackKey, boolean>>({
@@ -297,6 +299,22 @@ export function GrowthScreen({
             </View>
           </View>
         </Animated.View>
+
+        {/* Recovered mood guidance; no additional data collection or sharing. */}
+        <View style={[styles.cloudBubble, { borderColor: glow + '66', marginBottom: 18 }]}>
+          <Text style={styles.trackTitle}>Bippin2Grow · Current growth room</Text>
+          <Text style={styles.cloudText}>{growthGuidance.room}</Text>
+          <Text style={styles.trackTitle}>{growthGuidance.title}</Text>
+          <Text style={styles.cloudText}>{growthGuidance.message}</Text>
+          <Text style={styles.cloudText}>{growthGuidance.action}</Text>
+          <TouchableOpacity
+            accessibilityRole="button"
+            style={[styles.doneBtn, { backgroundColor: glow, marginTop: 12 }]}
+            onPress={() => setScreen('bippin2')}
+          >
+            <Text style={styles.doneBtnText}>Explore growing-up guides</Text>
+          </TouchableOpacity>
+        </View>
 
         {/* Streak */}
         <Animated.View style={{ opacity: fadeStreak, transform: [{ translateY: transStreak }] }}>

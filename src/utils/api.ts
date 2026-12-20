@@ -49,6 +49,8 @@ export interface SekretBrainResponse {
   replySource: SekretReplySource;
   traceId?: string;
   questionBudget?: number;
+  /** True only when this client generated the reply rather than the Worker. */
+  localFallbackUsed?: boolean;
 }
 
 export interface SekretVoiceResponse {
@@ -205,7 +207,7 @@ export async function fetchSekretBrainReply(input: {
       history: input.history,
       reason: 'worker_base_url_missing',
     });
-    return fallback;
+    return { ...fallback, localFallbackUsed: true };
   }
 
   const request: CompanionReplyRequest = input;
@@ -220,7 +222,7 @@ export async function fetchSekretBrainReply(input: {
       history: input.history,
       reason: result.error.code || 'worker_reply_failed',
     });
-    return fallback;
+    return { ...fallback, localFallbackUsed: true };
   }
 
   const data = result.data;
@@ -234,14 +236,15 @@ export async function fetchSekretBrainReply(input: {
       history: input.history,
       reason: 'worker_reply_empty',
     });
+    return { ...fallback, localFallbackUsed: true, safetyFlag: fallback.safetyFlag || Boolean(data.safetyFlag), traceId: data.traceId ?? result.meta.traceId };
   }
 
   return {
-    reply: data.reply || fallback.reply,
+    reply: data.reply,
     tone: data.tone || input.characterId,
     avatarState: normalizeAvatarState(data.avatarState),
     safetyFlag: Boolean(data.safetyFlag),
-    parentShareSummary: typeof data.parentShareSummary === 'string' ? data.parentShareSummary : null,
+    parentShareSummary: null,
     suggestedComfortTool: typeof data.suggestedComfortTool === 'string' ? data.suggestedComfortTool : null,
     replySource: normalizeReplySource(data.replySource),
     traceId: data.traceId ?? result.meta.traceId,
@@ -296,7 +299,7 @@ export async function fetchSekretReply(
   avatarKey?: string,
   _extra1?: unknown,
   privateProfile?: unknown,
-  profileSide?: string,
+  _profileSide?: string,
   history?: unknown[],
 ): Promise<string> {
   const surface: SekretSurface = context === 'voiceBip' || context === 'comfort' || context === 'circle' || context === 'parentBridge' || context === 'selfDiscovery' ? context : 'journal';
@@ -317,7 +320,6 @@ export async function fetchSekretReply(
     mood,
     userText: text,
     memory,
-    parentSharingEnabled: profileSide === 'parent',
     history: normalizeHistory(history),
     isFirstCompanionChat: !history || history.length === 0,
   });

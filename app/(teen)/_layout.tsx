@@ -66,7 +66,7 @@ function TeenTabs({
         <Tabs.Screen name="chores" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
         <Tabs.Screen name="history" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
         <Tabs.Screen name="continuity" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
-        <Tabs.Screen name="bridge" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
+        <Tabs.Screen name="bridge" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />\n        <Tabs.Screen name="bridge-learning" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
         <Tabs.Screen name="s2tell" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
         <Tabs.Screen name="period-calendar" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
         <Tabs.Screen name="discover" options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
@@ -152,11 +152,32 @@ export default function TeenLayout() {
   );
 
   useEffect(() => {
-    if (isTeenActive && !sessionLogged.current) {
+    if (!isTeenActive || founderPreview || sessionLogged.current) return;
+
+    let cancelled = false;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const recordSession = async (attempt: number) => {
+      if (cancelled || sessionLogged.current) return;
       sessionLogged.current = true;
-      logEvent('session_start');
-    }
-  }, [isTeenActive]);
+
+      const result = await logEvent('session_start');
+      if (result.ok || cancelled) return;
+
+      sessionLogged.current = false;
+      if (result.retryable && attempt < 1) {
+        retryTimer = setTimeout(() => {
+          void recordSession(attempt + 1);
+        }, 1500);
+      }
+    };
+
+    void recordSession(0);
+    return () => {
+      cancelled = true;
+      if (retryTimer) clearTimeout(retryTimer);
+    };
+  }, [isTeenActive, founderPreview]);
 
   // Split View and exact-head browser proof can land on the teen copy of a
   // duplicate web URL first. Honor the explicit side even outside Founder

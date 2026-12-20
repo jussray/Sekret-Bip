@@ -1,3 +1,4 @@
+import {randomBytes} from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -7,6 +8,7 @@ const DEFAULT_FRONTEND_RELEASE_URL = 'https://app.sekretbip.net/.well-known/sekr
 const DEFAULT_BACKEND_HEALTH_URL = 'https://api.sekretbip.net/health';
 const DEFAULT_EVIDENCE_PATH = 'artifacts/production-release-endpoint-probe.json';
 const DEFAULT_CLOUDFLARE_EVIDENCE_PATH = 'artifacts/cloudflare-native-deploy.json';
+const CLOUDFLARE_ACCESS_BLOCK_MARKERS = ['cloudflare access', 'that account does not have access'];
 
 function safeString(value) {
   return typeof value === 'string' && value.trim() ? value.trim() : null;
@@ -22,6 +24,11 @@ function isCloudflareAccessUrl(rawUrl) {
   }
 }
 
+function hasCloudflareAccessBlockMarker(rawBody) {
+  if (typeof rawBody !== 'string') return false;
+  const normalized = rawBody.toLowerCase();
+  return CLOUDFLARE_ACCESS_BLOCK_MARKERS.some((marker) => normalized.includes(marker));
+}
 export function hasCloudflareAccessHtmlMarker(rawBody) {
   if (typeof rawBody !== 'string' || !rawBody) return false;
   const normalized = rawBody.toLowerCase();
@@ -55,6 +62,8 @@ export function sanitizeObservedUrl(rawUrl) {
   if (!value) return null;
   try {
     const parsed = new URL(value);
+    parsed.username = '';
+    parsed.password = '';
     parsed.search = '';
     parsed.hash = '';
     if (isCloudflareAccessUrl(value)) {
@@ -70,8 +79,12 @@ export function classifyEndpointProbe(evidence) {
   if (evidence?.redirected && isCloudflareAccessUrl(evidence?.finalUrl)) {
     return 'cloudflare-access-intercepted';
   }
+  if ((evidence?.status === 401 || evidence?.status === 403) && evidence?.accessBlockPage === true) {
+    return 'cloudflare-access-intercepted';
+  }
   if (evidence?.accessBlockPage === true) return 'cloudflare-access-intercepted';
   if (evidence?.challengeBlockPage === true) return 'cloudflare-challenge-intercepted';
+  if (evidence?.status === 405) return 'method-not-allowed';
   if (evidence?.jsonState === 'fetch-error') return 'fetch-error';
   if (evidence?.ok !== true) return 'http-error';
   if (evidence?.jsonState !== 'ok') return 'invalid-json';
@@ -79,11 +92,11 @@ export function classifyEndpointProbe(evidence) {
 }
 
 export async function probeJsonEndpoint(rawUrl, {fetchImpl = fetch, accessAuth} = {}) {
-  const requestedUrl = new URL(rawUrl);
-  requestedUrl.searchParams.set('probe', `${Date.now()}-${Math.random().toString(16).slice(2)}`);
   const resolvedAccessAuth = accessAuth ?? resolveCloudflareAccessServiceAuth();
 
   try {
+    const requestedUrl = new URL(rawUrl);
+    requestedUrl.searchParams.set('probe', `${Date.now()}-${randomBytes(16).toString('hex')}`);
     const response = await fetchImpl(requestedUrl, {
       headers: {
         Accept: 'application/json',
@@ -121,6 +134,13 @@ export async function probeJsonEndpoint(rawUrl, {fetchImpl = fetch, accessAuth} 
       } catch {
         jsonState = 'invalid';
       }
+    } else if (response.status === 401 || response.status === 403) {
+      try {
+        const responseBody = await response.text();
+        accessBlockPage = accessBlockPage || hasCloudflareAccessBlockMarker(responseBody);
+      } catch {
+        accessBlockPage = false;
+      }
     }
 
     const rawFinalUrl = safeString(response.url);
@@ -134,7 +154,7 @@ export async function probeJsonEndpoint(rawUrl, {fetchImpl = fetch, accessAuth} 
       challengeBlockPage,
     };
     const evidence = {
-      requestedUrl: rawUrl,
+      requestedUrl: sanitizeObservedUrl(rawUrl),
       finalUrl: sanitizeObservedUrl(rawFinalUrl),
       status: response.status,
       ok: response.ok,
@@ -155,7 +175,7 @@ export async function probeJsonEndpoint(rawUrl, {fetchImpl = fetch, accessAuth} 
     };
   } catch (error) {
     return {
-      requestedUrl: rawUrl,
+      requestedUrl: sanitizeObservedUrl(rawUrl),
       finalUrl: null,
       status: null,
       ok: false,
@@ -198,12 +218,18 @@ export async function collectProductionReleaseEndpointEvidence({
     backend.classification === 'cloudflare-challenge-intercepted' ? 'backend' : null,
   ].filter(Boolean);
 
+  const blockedByRuntime = [
+    frontend.classification === 'method-not-allowed' ? 'frontend' : null,
+  ].filter(Boolean);
+
   const status =
     blockedByAccess.length > 0
       ? 'cloudflare-access-intercepted'
       : blockedByChallenge.length > 0
         ? 'cloudflare-challenge-intercepted'
-        : 'observed';
+        : blockedByRuntime.length > 0
+          ? 'frontend-runtime-mismatch'
+          : 'observed';
 
   return {
     version: 3,
@@ -213,6 +239,7 @@ export async function collectProductionReleaseEndpointEvidence({
     accessServiceAuthConfigured: accessAuth.configured,
     blockedByAccess,
     blockedByChallenge,
+    blockedByRuntime,
     frontend,
     backend,
   };
@@ -232,7 +259,8 @@ export function buildCloudflareAccessBlockerEvidence(evidence) {
       : 'cloudflare-access-intercepted';
   return {
     version: 5,
-    commitSha: expectedSha,
+    // A transport blocker has no independently observed release identity.
+    commitSha: null,
     expectedSha,
     status: 'failed',
     complete: false,
@@ -270,6 +298,51 @@ export function writeCloudflareAccessBlockerEvidence(
   return evidencePath;
 }
 
+export function buildFrontendRuntimeBlockerEvidence(evidence) {
+  const expectedSha = safeString(evidence?.expectedSha)?.toLowerCase() ?? null;
+  return {
+    version: 5,
+    // A transport blocker has no independently observed release identity.
+    commitSha: null,
+    expectedSha,
+    status: 'failed',
+    complete: false,
+    readinessState: 'frontend-runtime-mismatch',
+    observerError: null,
+    transportBlocker: {
+      status: 'frontend-runtime-mismatch',
+      accessServiceAuthConfigured: evidence?.accessServiceAuthConfigured === true,
+      blockedSurfaces: Array.isArray(evidence?.blockedByRuntime) ? [...evidence.blockedByRuntime] : ['frontend'],
+      blockedByChallenge: [],
+      frontendClassification: safeString(evidence?.frontend?.classification),
+      frontendStatus: Number.isInteger(evidence?.frontend?.status) ? evidence.frontend.status : null,
+      backendClassification: safeString(evidence?.backend?.classification),
+      backendStatus: Number.isInteger(evidence?.backend?.status) ? evidence.backend.status : null,
+    },
+    checkSummary: {missing: [], pending: [], failed: [], unsuccessful: []},
+    requiredChecks: {},
+    pagesRelease: {commitSha: null, expectedSha, complete: false},
+    workerRuntime: {
+      expectedSha,
+      releaseSha: safeString(evidence?.backend?.releaseSha),
+      versionId: null,
+      versionTag: null,
+      healthOk: evidence?.backend?.healthOk === true,
+      complete: false,
+    },
+  };
+}
+
+export function writeFrontendRuntimeBlockerEvidence(
+  evidence,
+  evidencePath = process.env.CLOUDFLARE_EVIDENCE_PATH ?? DEFAULT_CLOUDFLARE_EVIDENCE_PATH,
+) {
+  const blocker = buildFrontendRuntimeBlockerEvidence(evidence);
+  fs.mkdirSync(path.dirname(evidencePath), {recursive: true});
+  fs.writeFileSync(evidencePath, `${JSON.stringify(blocker, null, 2)}\n`, 'utf8');
+  return evidencePath;
+}
+
 async function main() {
   const evidence = await collectProductionReleaseEndpointEvidence();
   const evidencePath = process.env.RELEASE_ENDPOINT_PROBE_PATH ?? DEFAULT_EVIDENCE_PATH;
@@ -284,6 +357,11 @@ async function main() {
   if (evidence.status === 'cloudflare-challenge-intercepted') {
     writeCloudflareAccessBlockerEvidence(evidence);
     throw new Error(`CLOUDFLARE_CHALLENGE_INTERCEPTED surfaces=${evidence.blockedByChallenge.join(',')}`);
+  }
+
+  if (evidence.status === 'frontend-runtime-mismatch') {
+    writeFrontendRuntimeBlockerEvidence(evidence);
+    throw new Error(`FRONTEND_RUNTIME_MISMATCH classification=${evidence.frontend.classification} status=${evidence.frontend.status}`);
   }
 }
 

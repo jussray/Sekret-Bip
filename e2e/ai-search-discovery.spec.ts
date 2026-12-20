@@ -19,6 +19,15 @@ test('AI search definition page is crawlable, extractable, and privacy-bounded',
   expect(robots).toContain('Allow: /llms.txt');
   expect(robots).toContain('Sitemap: https://sekretbip.net/sitemap.xml');
 
+  const crawlerResponse = await request.get('/crawlers.json');
+  expect(crawlerResponse.ok()).toBe(true);
+  expect(crawlerResponse.headers()['content-type']).toContain('application/json');
+  const crawlerPolicy = await crawlerResponse.json();
+  expect(crawlerPolicy.schema).toBe('juss/ai-crawler-contract@v1');
+  expect(crawlerPolicy.policy.model_training).toBe('deny');
+  expect(crawlerPolicy.policy.write_or_action_authority).toBe('none');
+  expect(robots).toContain('Allow: /crawlers.json$');
+
   const sitemapResponse = await request.get('/sitemap.xml');
   expect(sitemapResponse.ok()).toBe(true);
   const sitemap = await sitemapResponse.text();

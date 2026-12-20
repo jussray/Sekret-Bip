@@ -110,6 +110,17 @@ jobs:
       - name: Verify deployment and merge-authority contracts
         run: node --test test/production-authority-workflow-contracts.test.mjs test/github-merge-membrane.test.mjs test/pr-continuity.attack20.test.mjs test/cloudflare-pages-build-environment.test.mjs test/cloudflare-worker-identity.test.mjs
 
+      - name: Verify release source contracts without provider credentials
+        run: >-
+          node --test
+          test/cloudflare-access-coverage-audit.test.mjs
+          test/cloudflare-zone-access-coverage-audit.test.mjs
+          test/cloudflare-app-binding-authority-audit.test.mjs
+          test/cloudflare-branch-authority-workflow-contract.test.mjs
+          test/cloudflare-pages-branch-authority.test.mjs
+          test/deploy-cloudflare-workflow-contract.test.mjs
+          test/production-smoke-workflow-contract.test.mjs
+
       - name: Prove exact-head Worker deployability without mutation
         run: npx wrangler deploy --dry-run --config wrangler.toml
 
@@ -160,6 +171,8 @@ jobs:
             "headSha": "${EXPECTED_HEAD_SHA}",
             "event": "pull_request",
             "productionMutation": false,
+            "sourceReleaseContracts": true,
+            "productionProviderReadback": false,
             "workerDryRun": true,
             "pagesBuild": true,
             "pagesCloudflareMode": true,

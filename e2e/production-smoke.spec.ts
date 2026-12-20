@@ -48,19 +48,26 @@ test('production exposes the exact expected Pages and Worker release commit', as
     releaseSha: expectedReleaseSha,
   });
 
-  
   // Public disclosure is verified only after matching frontend and backend SHAs.
-  const disclosureResponse = await request.get('https://sekretbip.net/.well-known/security.txt', {
-    maxRedirects: 0,
-    headers: { 'cache-control': 'no-cache' },
-  });
-  expect(disclosureResponse.status()).toBe(200);
-  expect(disclosureResponse.headers()['content-type'] ?? '').toContain('text/plain');
-  const contents = await disclosureResponse.text();
-  expect(contents).toMatch(/^Contact: mailto:founder@jussco\.company$/m);
-  const expiration = contents.match(/^Expires: ([^\r\n]+)$/m);
-  expect(expiration).not.toBeNull();
-  expect(Date.parse(expiration![1])).toBeGreaterThan(Date.now());
+  const disclosurePath = '/.well-known/security.txt';
+  const hosts = ['https://sekretbip.net', 'https://app.sekretbip.net'];
+  const documents = await Promise.all(hosts.map(async (host) => {
+    const url = new URL(disclosurePath, host).href;
+    const response = await request.get(url, {
+      maxRedirects: 0,
+      headers: { 'cache-control': 'no-cache' },
+    });
+    expect(response.status()).toBe(200);
+    expect(response.headers()['content-type'] ?? '').toContain('text/plain');
+    const contents = await response.text();
+    expect(contents).toMatch(/^Contact: mailto:founder@jussco\.company$/m);
+    expect(contents.split(/\r?\n/)).toContain(`Canonical: ${url}`);
+    const expiration = contents.match(/^Expires: ([^\r\n]+)$/m);
+    expect(expiration).not.toBeNull();
+    expect(Date.parse(expiration![1])).toBeGreaterThan(Date.now());
+    return contents;
+  }));
+  expect(documents[0]).toBe(documents[1]);
 });
 
 test('production Teen front door renders and Enter reaches Teen onboarding', async ({ page }, testInfo) => {
@@ -80,7 +87,8 @@ test('production Teen front door renders and Enter reaches Teen onboarding', asy
 
   await page.getByTestId('web-welcome-enter').click();
   await expect(page).toHaveURL(/\/welcome(?:\?|$)/);
-  await expect(page.getByText('How old are you?')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText('Choose your age range', { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole('button', { name: 'Select an age range to continue', exact: true })).toBeDisabled();
 });
 
 test('production Bip Jr front door renders and Enter reaches parent onboarding', async ({ page }, testInfo) => {
@@ -183,7 +191,8 @@ test('signup recovers from an ambiguous Supabase timeout without creating a real
   });
 
   await page.goto('/signup?side=teen');
-  await expect(page.getByText('How old are you?')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText('Choose your age range', { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole('button', { name: 'Select an age range to continue', exact: true })).toBeDisabled();
   await page.getByRole('button', { name: /13\s*[–-]\s*15/i }).click();
   await page.getByRole('button', { name: /Continue to sign up/i }).click();
   await page.getByPlaceholder('email').fill('playwright-signup-timeout@example.invalid');

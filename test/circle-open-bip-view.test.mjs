@@ -39,3 +39,13 @@ test('Circle tab keeps the canonical three destinations in Bip language', () => 
     assert.equal(route.includes(label), true, `missing ${label}`);
   }
 });
+
+test('Open Bip redesign keeps the current public report and block controls', () => {
+  const feed = read('app/(teen)/circle/feed-v2.tsx');
+  assert.match(feed, /onPress=\{\(\) => confirmModeration\(item\)\}/);
+  assert.match(feed, /accessibilityLabel="Circle safety options"/);
+  assert.match(feed, /reportPublicCirclePost\(item\.id\)/);
+  assert.match(feed, /blockPublicCircleAuthor\(item\.id\)/);
+  assert.match(feed, /removeAuthor\(item\.authorPublicId\)/);
+  assert.doesNotMatch(feed, /onPress=\{\(\) => confirmReport\(item\)\}/);
+});

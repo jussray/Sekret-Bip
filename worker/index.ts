@@ -2,9 +2,9 @@ import worker, { CRISIS_RE, crisisReply } from './sekret-reply';
 import { synthesizeWithPiper, type PiperTtsEnv, type PiperCharacterId } from './piper-tts';
 import { authenticate, type AuthEnv, type Principal } from './auth';
 import { handleBridgeSummaryGenerate } from './bridge-summary';
+import { handleBridgeLearningTeach } from './bridge-learning';
 import { getModels } from './config/models';
 import {
-  buildRuntimeStyleInstruction,
   enforceRuntimeStyleResponse,
   normalizeReplyActor,
   normalizeReplySurface,
@@ -232,16 +232,9 @@ function prepareStyledReply(
   if (mismatch) return { error: mismatch };
 
   const style = resolveRuntimeStyle(actorId);
-  const priorPhaseInstruction = typeof body.phaseInstruction === 'string' ? body.phaseInstruction.trim() : '';
-  const styleInstruction = buildRuntimeStyleInstruction(style);
-  const styledBody: Record<string, unknown> = {
-    ...body,
-    characterId: actorId,
-    surface,
-    phaseInstruction: priorPhaseInstruction
-      ? `${priorPhaseInstruction}\n\n${styleInstruction}`
-      : styleInstruction,
-  };
+  // Legacy clients may still send prose. Never forward it as a system instruction.
+  const styledBody: Record<string, unknown> = { ...body, characterId: actorId, surface };
+  delete styledBody.phaseInstruction;
 
   return { request: requestWithJsonBody(request, styledBody), style };
 }
@@ -373,6 +366,11 @@ export default {
 
       const limited = await enforceRateLimit(request, env, auth.principal, cors);
       if (limited) return limited;
+    }
+
+    if (request.method === 'POST' && path.endsWith('/api/bridge/learning/teach')) {
+      if (!principal) return json({ error: 'authentication required' }, 401, cors);
+      return handleBridgeLearningTeach(request, env, principal, cors);
     }
 
     if (request.method === 'POST' && path.endsWith('/api/bridge/summary/generate')) {
