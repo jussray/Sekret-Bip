@@ -41,13 +41,13 @@ test('the cue is bounded — it closes itself after 8s even if never pressed, so
 });
 
 test('reduced motion gets a static cue, not a looping animation', () => {
-  const effectStart = source.indexOf('useEffect(() => {\n    if (!showDiscoverCue)');
+  const effectStart = source.indexOf('useEffect(() => {\n    if (!showDiscoverCue || reduceMotion)');
   const effectEnd = source.indexOf('}, [showDiscoverCue, reduceMotion, discoverPulse]);');
   const effectBody = source.slice(effectStart, effectEnd);
 
-  assert.match(effectBody, /if \(reduceMotion\) \{/);
+  assert.match(effectBody, /discoverPulse\.value = showDiscoverCue \? 0\.5 : 0;/);
   assert.doesNotMatch(
-    effectBody.slice(effectBody.indexOf('if (reduceMotion)'), effectBody.indexOf('withRepeat')),
+    effectBody.slice(effectBody.indexOf('if (!showDiscoverCue || reduceMotion)'), effectBody.indexOf('withRepeat')),
     /withRepeat/,
   );
   assert.match(effectBody, /withRepeat\(/);

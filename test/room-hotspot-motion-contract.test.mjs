@@ -35,3 +35,20 @@ test('room hotspots expose deterministic interaction witnesses for browser proof
   assert.match(source, /testID={`room-hotspot-\$\{id\}-button`}/);
   assert.match(source, /testID={`room-hotspot-\$\{id\}-label`}/);
 });
+
+test('reduced motion presents and clears labels immediately without invoking animation', () => {
+  for (const [handler, visible] of [['revealLabel', 1], ['hideLabel', 0]]) {
+    const start = source.indexOf('const ' + handler + ' = useCallback(');
+    assert.ok(start >= 0);
+    const callback = source.slice(start, source.indexOf('  }, [', start));
+    const branch = callback.match(/if \(reduceMotion\) \{([\s\S]*?)\n    \}/)?.[1];
+    assert.ok(branch, handler + ' must have a reduced-motion branch');
+    assert.match(branch, new RegExp('labelOpacity\\.value = ' + visible + ';'));
+    assert.match(branch, /labelScale\.value = 1;/);
+    assert.match(branch, /labelOffsetY\.value = 0;/);
+    assert.doesNotMatch(branch, /withTiming|withSpring|withRepeat/);
+    assert.match(branch, /return;/);
+    if (visible) assert.match(branch, /setTimeout\(hideLabel, 2000\)/);
+    else assert.match(branch, /setShowLabel\(false\)/);
+  }
+});
