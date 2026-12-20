@@ -3,7 +3,7 @@
 
 ## Current production evidence — 2026-12-20
 
-**Current main:** `c8b73f23ccd455082bdb95106f8fcbc998ef3d5b`.
+**Application-code commit tested by Production Smoke:** `c8b73f23ccd455082bdb95106f8fcbc998ef3d5b`. Subsequent README-only status edits do not change the tested app code.
 
 The [Production Smoke run](https://github.com/jussray/Sekret-Bip/actions/runs/50640838059) passed against this exact main SHA. It verified production release identity, public Pages/Worker front doors, Teen and Bip Jr entry routes, and that blank unauthenticated sessions cannot enter protected Teen or Parent routes. The executed Playwright suite reported **16 passed, 1 skipped**; the skipped auth-transport suite remains an explicit unresolved proof gap.
 
