@@ -1,6 +1,15 @@
 <!-- truth-mode: durable -->
 # Se’kret Bip 💜
 
+## Current production evidence — 2026-12-20
+
+**Current main:** `c8b73f23ccd455082bdb95106f8fcbc998ef3d5b`.
+
+The [Production Smoke run](https://github.com/jussray/Sekret-Bip/actions/runs/50640838059) passed against this exact main SHA. It verified production release identity, public Pages/Worker front doors, Teen and Bip Jr entry routes, and that blank unauthenticated sessions cannot enter protected Teen or Parent routes. The executed Playwright suite reported **16 passed, 1 skipped**; the skipped auth-transport suite remains an explicit unresolved proof gap.
+
+This is public-front-door and unauthenticated-boundary evidence, not proof of complete signed-in Teen, Parent/guardian, linking, revocation, deletion, notification, or physical-device journeys. Do not infer those capabilities from source presence or this smoke run. The [truth authority](docs/TRUTH_AUTHORITY.md), [current status protocol](docs/CURRENT_STATUS.md), newest marked production receipt, provider readbacks and required authenticated/device evidence remain authoritative.
+
+
 **A private, age-aware space for reflection, self-expression, emotional growth, and healthier family communication.**
 
 🌐 **Official site:** https://sekretbip.net
