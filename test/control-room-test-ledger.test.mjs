@@ -1068,3 +1068,25 @@ test('startup recovery follows attempt start chronology even when the successful
   const olderTwin = {...recovery, event: 'pull_request', run_started_at: '2026-12-12T09:59:00Z'};
   assert.equal(workflowStartupFailureChecks([failure, olderTwin], SHA, repo)[0].id, '900');
 });
+
+
+test('accepts only the provider-readback-bound Supabase marketplace installation', () => {
+  const integration = 'icfg_v3CousBaJVAqOT9wXYPLhyR2';
+  const url = 'https://vercel.com/api/marketplace/sso?product_id=supabase&resource_id=' + BIP_SUPABASE + '&integrationConfigurationId=' + integration;
+  const app = {slug: 'supabase', id: 330661};
+  const preview = (details_url, overrides = {}) => check({name: 'Supabase Preview', app, conclusion: 'skipped', details_url, ...overrides});
+  const selected = selectLatestChecks([preview(url)], SHA);
+  assert.equal(selected[0].providerAuthority, 'canonical-target');
+  assert.equal(selected[0].state, 'skipped');
+  assert.equal(selected[0].authorityDisposition, null);
+  for (const candidate of [
+    preview(url.replace(integration, 'icfg_wrong')),
+    preview(url + '&integrationConfigurationId=' + integration),
+    preview(url, {app: {slug: 'supabase', id: 1}}),
+    preview(url.replace('https://vercel.com', 'https://vercel.com.example.org')),
+  ]) {
+    assert.equal(classifyProviderAuthority(candidate).providerAuthority, 'unknown-target');
+  }
+  assert.equal(classifyProviderAuthority(preview(url.replace(BIP_SUPABASE, FOREIGN_SUPABASE))).providerAuthority, 'foreign-target');
+  assert.equal(selectLatestChecks([preview(url, {conclusion: 'failure'})], SHA)[0].state, 'failed');
+});

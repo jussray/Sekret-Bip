@@ -78,6 +78,7 @@ export function classifyProviderAuthority(run) {
 
   const directProjectRef = supabaseProjectRef(run?.details_url);
   let marketplaceProjectRef = null;
+  let marketplaceBindingVerified = false;
   try {
     const url = new URL(clean(run?.details_url));
     const products = url.searchParams.getAll('product_id');
@@ -87,6 +88,15 @@ export function classifyProviderAuthority(run) {
         products[0] === 'supabase' && resources.length === 1 &&
         /^[a-z0-9]{20}$/.test(resources[0])) {
       marketplaceProjectRef = resources[0];
+      // Provider readback (2026-12-20): the canonical project's organization_id
+      // is vercel_icfg_v3CousBaJVAqOT9wXYPLhyR2. Bind the exact Supabase GitHub
+      // App and marketplace installation, not merely the claimed project ref.
+      // This is source-bound identity evidence only, not fresh runtime proof.
+      const integrations = url.searchParams.getAll('integrationConfigurationId');
+      marketplaceBindingVerified = run?.app?.id === 330661 &&
+        run?.app?.slug === 'supabase' &&
+        integrations.length === 1 &&
+        integrations[0] === 'icfg_v3CousBaJVAqOT9wXYPLhyR2';
     }
   } catch {
     // Invalid or absent URLs provide no target evidence.
@@ -113,7 +123,7 @@ export function classifyProviderAuthority(run) {
     };
   }
 
-  if (!directProjectRef) {
+  if (!directProjectRef && !marketplaceBindingVerified) {
     return {
       providerAuthority: 'unknown-target',
       providerTarget: observedProjectRef,
