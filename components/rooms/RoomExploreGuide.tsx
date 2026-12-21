@@ -36,9 +36,10 @@ const PARENT_ITEMS: RoomGuideItem[] = [
 interface RoomExploreGuideProps {
   side: RoomGuideSide;
   onNavigate: (route: string) => void;
+  onTalk?: () => void;
 }
 
-export function RoomExploreGuide({ side, onNavigate }: RoomExploreGuideProps) {
+export function RoomExploreGuide({ side, onNavigate, onTalk }: RoomExploreGuideProps) {
   const [open, setOpen] = useState(false);
   const items = useMemo(() => (side === 'parent' ? PARENT_ITEMS : TEEN_ITEMS), [side]);
   const accent = side === 'parent' ? '#a7f3d0' : '#c4b5fd';
@@ -71,6 +72,20 @@ export function RoomExploreGuide({ side, onNavigate }: RoomExploreGuideProps) {
 
   return (
     <View pointerEvents="box-none" style={styles.shell}>
+      <View style={styles.shortcuts}>
+      {side === 'teen' && onTalk ? (
+        <TouchableOpacity
+          testID="teen-room-talk"
+          accessibilityRole="button"
+          accessibilityLabel="Talk with a companion"
+          accessibilityHint="Opens the companion chooser without sending a message."
+          activeOpacity={0.84}
+          onPress={onTalk}
+          style={[styles.trigger, { borderColor: accent, backgroundColor: panelBackground }]}
+        >
+          <Text style={[styles.triggerText, { color: accent }]}>✦ Talk</Text>
+        </TouchableOpacity>
+      ) : null}
       <TouchableOpacity
         testID="room-explore-guide-button"
         accessibilityRole="button"
@@ -82,6 +97,7 @@ export function RoomExploreGuide({ side, onNavigate }: RoomExploreGuideProps) {
       >
         <Text style={[styles.triggerText, { color: accent }]}>{open ? 'Hide shortcuts' : '✦ What can I tap?'}</Text>
       </TouchableOpacity>
+      </View>
 
       <Animated.View
         testID="room-explore-guide-panel"
@@ -129,6 +145,7 @@ const styles = StyleSheet.create({
     zIndex: 70,
     alignItems: 'flex-end',
   },
+  shortcuts: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 7 },
   trigger: {
     minHeight: 44,
     borderRadius: 22,
