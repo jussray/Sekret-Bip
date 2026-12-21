@@ -1,7 +1,7 @@
 <!-- truth-mode: durable -->
 # Se’kret Bip 💜
 
-## Current production evidence — 2026-12-20
+## Historical production smoke evidence — 2026-12-20
 
 **Application-code commit tested by Production Smoke:** `c8b73f23ccd455082bdb95106f8fcbc998ef3d5b`. Subsequent README-only status edits do not change the tested app code.
 
