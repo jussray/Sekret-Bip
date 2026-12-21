@@ -84,8 +84,7 @@ export default function TeenRoomRoute() {
         updateRoomMemory={updateRoomMemory}
       />
       <VisualCanonAtmosphere />
-      <RoomExploreGuide
-        side="teen"
+      <RoomExploreGuide side="teen"
         onNavigate={handleScreen}
         onTalk={() => router.push(TEEN_ROUTES.discover as never)}
       />
