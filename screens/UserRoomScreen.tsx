@@ -35,6 +35,7 @@ import { RoomWallScrapbook } from '../components/rooms/RoomWallScrapbook';
 import { AmbientWeatherOverlay } from '../components/AmbientWeatherOverlay';
 import { getCompanionRuntime } from '@/config/companionRuntimeRegistry';
 import { useReducedMotion } from '../hooks/useReducedMotion';
+import { ROOM_RENDER_PROFILES, resolveRoomRenderProfile, type RoomRenderProfileId } from '../src/motion/roomRenderProfiles';
 
 const { width, height } = Dimensions.get('window');
 
@@ -56,6 +57,7 @@ export interface PlacedItem {
 export interface UserRoomConfig {
   baseRoomId:   Character;
   lightingMode: LightingMode;
+  renderProfile?: RoomRenderProfileId;
   companionId:  Character;
   roomName:     string;
   placedItems:  PlacedItem[];
@@ -67,6 +69,7 @@ export interface UserRoomConfig {
 const DEFAULT_USER_ROOM: UserRoomConfig = {
   baseRoomId:   'raylene',
   lightingMode: 'auto',
+  renderProfile: 'canon',
   companionId:  'raylene',
   roomName:     '',
   placedItems:  [],
@@ -475,6 +478,29 @@ function VibeLab2Sheet({ visible, current, onSave, onClose }: VibeLab2SheetProps
                 </TouchableOpacity>
               );
             })}
+            <Text style={vl.lightLabel}>Cinematic atmosphere</Text>
+            {ROOM_RENDER_PROFILES.map(profile => {
+              const selected = resolveRoomRenderProfile(draft.renderProfile).id === profile.id;
+              return (
+                <TouchableOpacity
+                  key={profile.id}
+                  testID={`room-render-profile-${profile.id}`}
+                  style={[vl.lightRow, selected && vl.lightRowSelected]}
+                  onPress={() => setDraft(d => ({ ...d, renderProfile: profile.id }))}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                  accessibilityLabel={profile.label}
+                  activeOpacity={0.82}
+                >
+                  <Text style={vl.lightEmoji}>✦</Text>
+                  <View style={vl.lightTextBlock}>
+                    <Text style={vl.lightLabel}>{profile.label}</Text>
+                    <Text style={vl.lightHint}>{profile.hint}</Text>
+                  </View>
+                  {selected && <Text style={vl.check}>✓</Text>}
+                </TouchableOpacity>
+              );
+            })}
           </ScrollView>
         )}
 
@@ -735,6 +761,7 @@ export function UserRoomScreen({
   }, [userRoom.lightingMode, now, vibe]);
 
   const vibePack = THEME_PACKS[vibe] ?? THEME_PACKS.raylene;
+  const roomRenderProfile = resolveRoomRenderProfile(userRoom.renderProfile);
 
   // ─── Companion ─────────────────────────────────────────────────────────
   const cId         = userRoom.companionId;
@@ -871,6 +898,9 @@ export function UserRoomScreen({
         )}
         {userRoom.vibeOverlay !== 'none' && (
           <View style={[s.overlay, { backgroundColor: userRoom.vibeOverlay }]} />
+        )}
+        {roomRenderProfile.id !== 'canon' && (
+          <View pointerEvents="none" accessible={false} testID="room-cinematic-grade" style={[s.overlay, { backgroundColor: roomRenderProfile.tint }]} />
         )}
       </Animated.View>
 
