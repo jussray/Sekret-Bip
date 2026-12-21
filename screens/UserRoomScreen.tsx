@@ -420,6 +420,10 @@ function VibeLab2Sheet({ visible, current, onSave, onClose }: VibeLab2SheetProps
           {(['room', 'lighting', 'companion', 'decor', 'vibe'] as VLTab[]).map(t => (
             <TouchableOpacity
               key={t}
+              testID={`room-vibelab-tab-${t}`}
+              accessibilityRole="button"
+              accessibilityLabel={`Room customization: ${t}`}
+              accessibilityState={{ selected: tab === t }}
               style={[vl.tab, tab === t && vl.tabActive]}
               onPress={() => setTab(t)}
             >
@@ -668,7 +672,7 @@ function VibeLab2Sheet({ visible, current, onSave, onClose }: VibeLab2SheetProps
           </ScrollView>
         )}
 
-        <TouchableOpacity style={vl.saveBtn} onPress={() => { onSave(draft); onClose(); }}>
+        <TouchableOpacity testID="room-vibelab-save" accessibilityRole="button" accessibilityLabel="Save my room" style={vl.saveBtn} onPress={() => { onSave(draft); onClose(); }}>
           <Text style={vl.saveBtnText}>save my room</Text>
         </TouchableOpacity>
       </Animated.View>

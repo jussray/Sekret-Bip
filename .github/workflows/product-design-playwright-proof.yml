@@ -34,6 +34,7 @@ on:
       - 'scripts/room-asset-verification.mjs'
       - 'scripts/room-production-foreman.mjs'
       - 'test/room-production-*'
+      - 'test/room-render-profiles.test.mjs'
       - 'config/room-production.manifest.json'
       - 'config/leonardo/night-asset-prompt-pack.json'
       - 'src/config/nightRoomAssetRegistry.ts'
@@ -80,7 +81,7 @@ on:
       - '.github/workflows/deploy-cloudflare.yml'
       - '.github/workflows/product-design-playwright-proof.yml'
   push:
-    branches: [main]
+    branches: [main, feat/room-cinematic-profiles-20261221]
   workflow_dispatch:
 
 permissions:
@@ -129,7 +130,7 @@ jobs:
         run: npm run verify:character-canon
 
       - name: Verify Product Design contracts
-        run: node --test test/founder-visual-authority-contract.test.mjs test/product-design-workflow-contract.test.mjs test/product-design-workflow-yaml-structure.test.mjs test/scrapbook-ui-contract.test.mjs test/companion-display-name-canon.test.mjs test/visual-wonder-contract.test.mjs test/room-intentions-hierarchy-contract.test.mjs test/pages-companion-asset-contract.test.mjs test/night-room-runtime-registry.test.mjs test/companion-runtime-contracts.test.mjs test/sorian-character-engine-contract.test.mjs test/dual-front-door-contract.test.mjs test/front-door-final-canon.test.mjs test/front-door-motion-contract.test.mjs test/voice-presence-motion-contract.test.mjs test/calm-companion-motion-contract.test.mjs test/character-recognition-gate.test.mjs test/ux-clarity-contract.test.mjs test/screen-purpose-parity.test.mjs test/retention-event-write-truth.test.mjs
+        run: node --test test/room-render-profiles.test.mjs test/founder-visual-authority-contract.test.mjs test/product-design-workflow-contract.test.mjs test/product-design-workflow-yaml-structure.test.mjs test/scrapbook-ui-contract.test.mjs test/companion-display-name-canon.test.mjs test/visual-wonder-contract.test.mjs test/room-intentions-hierarchy-contract.test.mjs test/pages-companion-asset-contract.test.mjs test/night-room-runtime-registry.test.mjs test/companion-runtime-contracts.test.mjs test/sorian-character-engine-contract.test.mjs test/dual-front-door-contract.test.mjs test/front-door-final-canon.test.mjs test/front-door-motion-contract.test.mjs test/voice-presence-motion-contract.test.mjs test/calm-companion-motion-contract.test.mjs test/character-recognition-gate.test.mjs test/ux-clarity-contract.test.mjs test/screen-purpose-parity.test.mjs test/retention-event-write-truth.test.mjs
 
       - run: npx playwright install --with-deps chromium
 

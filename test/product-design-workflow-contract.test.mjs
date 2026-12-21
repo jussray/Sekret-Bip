@@ -19,7 +19,7 @@ test('Product Design proof cannot skip a fresh main SHA because of push path fil
   const push = sectionBetween('  push:', '  workflow_dispatch:');
 
   assert.match(pullRequest, /^\s+paths:/m, 'pull requests should keep the scoped path filter');
-  assert.match(push, /branches:\s*\[main\]/, 'main push proof must target main');
+  assert.match(push, /branches:\s*\[main(?:,\s*feat\/room-cinematic-profiles-20261221)?\]/, 'main push proof must target main; the named candidate may also run');
   assert.doesNotMatch(push, /^\s+paths:/m, 'main visual proof must not be path-filtered');
 });
 
