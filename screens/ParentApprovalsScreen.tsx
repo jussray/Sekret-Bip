@@ -328,7 +328,7 @@ const s = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', gap: 12,
     paddingTop: TOP, paddingHorizontal: 20, paddingBottom: 16,
   },
-  back:  { color: '#a7f3d0', fontSize: 22, fontWeight: '300' },
+  back:  { color: '#A764FF', fontSize: 22, fontWeight: '300' },
   title: { color: '#fff', fontSize: 20, fontWeight: '800' },
   sub:   { color: '#94A3B8', fontSize: 12, marginTop: 2 },
 
@@ -337,7 +337,7 @@ const s = StyleSheet.create({
     borderWidth: 1, borderColor: '#34d399',
     borderRadius: 12, paddingHorizontal: 10, paddingVertical: 4,
   },
-  countText: { color: '#a7f3d0', fontSize: 13, fontWeight: '700' },
+  countText: { color: '#A764FF', fontSize: 13, fontWeight: '700' },
 
   privacyNote: {
     marginHorizontal: 20, marginBottom: 16,
@@ -351,7 +351,7 @@ const s = StyleSheet.create({
   tabBtn: { flex: 1, paddingVertical: 10, borderRadius: 10, alignItems: 'center' },
   tabBtnActive: { backgroundColor: 'rgba(52,211,153,0.16)' },
   tabText: { color: '#64748B', fontSize: 13, fontWeight: '700' },
-  tabTextActive: { color: '#a7f3d0' },
+  tabTextActive: { color: '#A764FF' },
 
   loadingWrap: { paddingTop: 40, alignItems: 'center' },
 
@@ -377,7 +377,7 @@ const s = StyleSheet.create({
   rejectBtn: { borderColor: '#334155', backgroundColor: 'transparent' },
   rejectText: { color: '#94A3B8', fontSize: 13, fontWeight: '700' },
   approveBtn: { borderColor: '#34d399', backgroundColor: 'rgba(52,211,153,0.16)' },
-  approveText: { color: '#a7f3d0', fontSize: 13, fontWeight: '700' },
+  approveText: { color: '#A764FF', fontSize: 13, fontWeight: '700' },
 
   formCard: {
     marginHorizontal: 20, marginBottom: 24,
@@ -395,7 +395,7 @@ const s = StyleSheet.create({
   categoryChip: { borderWidth: 1, borderColor: '#334155', borderRadius: 10, paddingHorizontal: 10, paddingVertical: 7 },
   categoryChipActive: { borderColor: '#34d399', backgroundColor: 'rgba(52,211,153,0.14)' },
   categoryChipText: { color: '#94A3B8', fontSize: 12, fontWeight: '600' },
-  categoryChipTextActive: { color: '#a7f3d0' },
+  categoryChipTextActive: { color: '#A764FF' },
   pointsRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 16 },
   pointsInput: {
     color: '#fff', fontSize: 15, width: 70, textAlign: 'center',
