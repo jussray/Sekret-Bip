@@ -26,8 +26,8 @@ const TERMS_URL = 'https://github.com/jussray/Sekret-Bip/blob/main/docs/TERMS_OF
 const TEEN_PURPLE     = '#7c3aed';
 const TEEN_PURPLE_DIM = '#4c1d95';
 const TEEN_BG         = '#0a0a0a';
-// ─ Parent tokens (intentionally distinct green theme) ─────────────────────
-const PARENT_BG       = '#08140f';
+// ─ Parent tokens share the canonical Se’kret Bip visual universe. ────────
+const PARENT_BG       = '#05030F';
 
 function normalizeSide(value: string | undefined): AccountSide {
   return value === 'parent' ? 'parent' : 'teen';
@@ -75,7 +75,7 @@ export default function ConsentScreen() {
   const [error, setError]                 = useState<string | null>(null);
 
   const isParent = side === 'parent';
-  const accent   = isParent ? '#a7f3d0' : TEEN_PURPLE;
+  const accent   = isParent ? '#A764FF' : TEEN_PURPLE;
   const bg       = isParent ? PARENT_BG : TEEN_BG;
 
   useEffect(() => {
@@ -212,7 +212,7 @@ export default function ConsentScreen() {
           accessibilityLabel="Save consent choices and continue"
         >
           {loading || saving ? (
-            <ActivityIndicator color={isParent ? '#062015' : '#fff'} />
+            <ActivityIndicator color={isParent ? '#FFFFFF' : '#fff'} />
           ) : (
             <Text style={[styles.buttonText, isParent && styles.parentButtonText]}>Continue →</Text>
           )}
@@ -250,7 +250,7 @@ const styles = StyleSheet.create({
   button:          { height: 58, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
   disabled:        { opacity: 0.35 },
   buttonText:      { color: '#fff', fontSize: 16, fontWeight: '900' },
-  parentButtonText: { color: '#062015' },
+  parentButtonText: { color: '#FFFFFF' },
   backLink:        { alignItems: 'center', paddingVertical: 12 },
   backText:        { color: '#756a7e', fontSize: 13, fontWeight: '700' },
 });
