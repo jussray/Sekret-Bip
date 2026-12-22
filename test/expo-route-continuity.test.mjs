@@ -39,3 +39,14 @@ test('every verification hold lands on a non-content route rather than a missing
   assert.match(notice, /router\.replace\('\/\(auth\)\/logout'\)/);
   assert.match(await read('app/(protected)/_layout.tsx'), /router\.replace\('\/\(auth\)\/login'\)/);
 });
+
+test('verified teen Room Talk opens the guarded companion chooser only', async () => {
+  const room = await read('app/(teen)/room.tsx');
+  const guide = await read('components/rooms/RoomExploreGuide.tsx');
+  const chooser = await read('app/(teen)/discover.tsx');
+  assert.match(room, /<RoomExploreGuide\s+side="teen"[\s\S]*?onTalk=\{\(\) => router\.push\(TEEN_ROUTES\.discover as never\)\}/);
+  assert.doesNotMatch(room, /router\.push\(\s*TEEN_ROUTES\.companionChat/);
+  assert.match(guide, /side === 'teen' && onTalk/);
+  assert.match(guide, /accessibilityHint="Opens the companion chooser without sending a message\."/);
+  assert.match(chooser, /if \(!unlocked\) return;/);
+});
