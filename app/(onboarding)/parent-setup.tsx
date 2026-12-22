@@ -105,12 +105,12 @@ export default function ParentSetup() {
 
   const underlineColor = underline.interpolate({
     inputRange: [0, 1],
-    outputRange: ['#ffffff14', '#a7f3d0'],
+    outputRange: ['#ffffff14', '#A764FF'],
   });
 
   return (
     <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-      <LinearGradient colors={['#071410', '#0d1f18', '#08140f']} style={StyleSheet.absoluteFill} />
+      <LinearGradient colors={['#030109', '#120628', '#05030F']} style={StyleSheet.absoluteFill} />
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
         <TouchableOpacity onPress={() => router.back()} style={styles.back}>
           <Text style={styles.backText}>←</Text>
@@ -129,7 +129,7 @@ export default function ParentSetup() {
             value={name}
             onChangeText={handleNameChange}
             placeholder="Mom, Dad, Titi…"
-            placeholderTextColor="#3d5e4a"
+            placeholderTextColor="#A99DBC"
             style={styles.input}
             autoCapitalize="words"
             returnKeyType="done"
@@ -186,28 +186,28 @@ export default function ParentSetup() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#08140f' },
+  root: { flex: 1, backgroundColor: '#05030F' },
   scroll: { paddingTop: Platform.OS === 'ios' ? 64 : 44, paddingHorizontal: 28, paddingBottom: 24 },
   back: { marginBottom: 28 },
-  backText: { color: '#789082', fontSize: 22 },
-  step: { color: '#6ee7b7', fontSize: 10, fontWeight: '900', letterSpacing: 2.5, marginBottom: 10 },
+  backText: { color: '#A99DBC', fontSize: 22 },
+  step: { color: '#D6C8FF', fontSize: 10, fontWeight: '900', letterSpacing: 2.5, marginBottom: 10 },
   title: { color: '#fff', fontSize: 32, fontWeight: '900', lineHeight: 40, marginBottom: 12 },
-  intro: { color: '#8aaf9c', fontSize: 13, lineHeight: 20, marginBottom: 32 },
-  label: { color: '#8aaf9c', fontSize: 12, fontWeight: '800', letterSpacing: 1, marginBottom: 14 },
+  intro: { color: '#C9BDDF', fontSize: 13, lineHeight: 20, marginBottom: 32 },
+  label: { color: '#C9BDDF', fontSize: 12, fontWeight: '800', letterSpacing: 1, marginBottom: 14 },
   labelSpaced: { marginTop: 24 },
-  hint: { color: '#3d5e4a', fontSize: 11, lineHeight: 16, marginTop: 10 },
+  hint: { color: '#A99DBC', fontSize: 11, lineHeight: 16, marginTop: 10 },
   inputWrap: { marginBottom: 36, paddingBottom: 8 },
   input: { color: '#fff', fontSize: 28, fontWeight: '800', paddingBottom: 8 },
   inputUnderline: { height: 2, borderRadius: 1 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   card: { width: '47%', height: 72, borderRadius: 20, borderWidth: 1.5, borderColor: '#ffffff10', backgroundColor: 'rgba(255,255,255,0.03)', alignItems: 'center', justifyContent: 'center', gap: 6 },
-  cardActive: { borderColor: '#a7f3d0', backgroundColor: 'rgba(167,243,208,0.12)' },
+  cardActive: { borderColor: '#A764FF', backgroundColor: 'rgba(167,243,208,0.12)' },
   cardEmoji: { fontSize: 20 },
-  cardText: { color: '#789082', fontSize: 13, fontWeight: '800' },
-  cardTextActive: { color: '#a7f3d0' },
+  cardText: { color: '#A99DBC', fontSize: 13, fontWeight: '800' },
+  cardTextActive: { color: '#A764FF' },
   error: { color: '#fca5a5', fontSize: 13, lineHeight: 19, marginTop: 24 },
   footer: { paddingHorizontal: 28, paddingBottom: Platform.OS === 'ios' ? 52 : 36 },
-  btn: { height: 58, borderRadius: 20, backgroundColor: '#a7f3d0', alignItems: 'center', justifyContent: 'center' },
+  btn: { height: 58, borderRadius: 20, backgroundColor: '#A764FF', alignItems: 'center', justifyContent: 'center' },
   btnDisabled: { opacity: 0.35 },
-  btnText: { color: '#062015', fontSize: 17, fontWeight: '900' },
+  btnText: { color: '#FFFFFF', fontSize: 17, fontWeight: '900' },
 });
