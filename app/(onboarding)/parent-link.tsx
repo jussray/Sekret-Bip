@@ -105,7 +105,7 @@ export default function ParentLinkOnboarding() {
       style={styles.root}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
-      <LinearGradient colors={['#071410', '#0d1f18', '#08140f']} style={StyleSheet.absoluteFill} />
+      <LinearGradient colors={['#030109', '#120628', '#05030F']} style={StyleSheet.absoluteFill} />
 
       <View style={styles.content}>
         <TouchableOpacity onPress={() => router.back()} style={styles.back}>
@@ -166,7 +166,7 @@ export default function ParentLinkOnboarding() {
           style={[styles.primary, !ready && styles.disabled]}
         >
           {loading && ready ? (
-            <ActivityIndicator color="#062015" />
+            <ActivityIndicator color="#FFFFFF" />
           ) : (
             <Text style={styles.primaryText}>Request teen approval</Text>
           )}
@@ -195,7 +195,7 @@ export default function ParentLinkOnboarding() {
 
         <TouchableOpacity disabled={loading} onPress={handleLinkLater} style={styles.linkLater}>
           {loading && !ready ? (
-            <ActivityIndicator color="#789082" />
+            <ActivityIndicator color="#A99DBC" />
           ) : (
             <Text style={styles.helpText}>Continue to guardian verification</Text>
           )}
@@ -206,23 +206,23 @@ export default function ParentLinkOnboarding() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#08140f' },
+  root: { flex: 1, backgroundColor: '#05030F' },
   content: { flex: 1, paddingTop: Platform.OS === 'ios' ? 68 : 46, paddingHorizontal: 28 },
   back: { marginBottom: 28 },
-  backText: { color: '#789082', fontSize: 22 },
-  kicker: { color: '#6ee7b7', fontSize: 10, fontWeight: '900', letterSpacing: 2.5, marginBottom: 12 },
+  backText: { color: '#A99DBC', fontSize: 22 },
+  kicker: { color: '#D6C8FF', fontSize: 10, fontWeight: '900', letterSpacing: 2.5, marginBottom: 12 },
   title: { color: '#fff', fontSize: 36, lineHeight: 42, fontWeight: '900', marginBottom: 14 },
-  body: { color: '#b7c9bf', fontSize: 15, lineHeight: 23, marginBottom: 32 },
-  codeWrap: { borderRadius: 22, borderWidth: 1.5, borderColor: '#a7f3d044', backgroundColor: '#ffffff08', paddingHorizontal: 20, marginBottom: 18 },
+  body: { color: '#C9BDDF', fontSize: 15, lineHeight: 23, marginBottom: 32 },
+  codeWrap: { borderRadius: 22, borderWidth: 1.5, borderColor: '#A764FF44', backgroundColor: '#ffffff08', paddingHorizontal: 20, marginBottom: 18 },
   codeInput: { height: 86, color: '#fff', fontSize: 30, fontWeight: '900', letterSpacing: 6, textAlign: 'center' },
-  privacy: { color: '#789082', fontSize: 12, lineHeight: 18, marginBottom: 18 },
-  helpCard: { borderRadius: 18, borderWidth: 1, borderColor: '#a7f3d033', backgroundColor: '#a7f3d010', padding: 14, marginBottom: 14 },
-  helpTitle: { color: '#a7f3d0', fontSize: 13, fontWeight: '900', marginBottom: 6 },
-  helpBody: { color: '#8aaf9c', fontSize: 12, lineHeight: 18 },
+  privacy: { color: '#A99DBC', fontSize: 12, lineHeight: 18, marginBottom: 18 },
+  helpCard: { borderRadius: 18, borderWidth: 1, borderColor: '#A764FF33', backgroundColor: '#A764FF10', padding: 14, marginBottom: 14 },
+  helpTitle: { color: '#A764FF', fontSize: 13, fontWeight: '900', marginBottom: 6 },
+  helpBody: { color: '#C9BDDF', fontSize: 12, lineHeight: 18 },
   error: { color: '#fca5a5', fontSize: 13, lineHeight: 19, textAlign: 'center', marginBottom: 14 },
-  primary: { height: 60, borderRadius: 20, backgroundColor: '#a7f3d0', alignItems: 'center', justifyContent: 'center' },
+  primary: { height: 60, borderRadius: 20, backgroundColor: '#A764FF', alignItems: 'center', justifyContent: 'center' },
   disabled: { opacity: 0.35 },
-  primaryText: { color: '#062015', fontSize: 16, fontWeight: '900' },
+  primaryText: { color: '#FFFFFF', fontSize: 16, fontWeight: '900' },
   devCard: { marginTop: 16, borderRadius: 18, borderWidth: 1, borderColor: '#f59e0b55', backgroundColor: '#f59e0b12', padding: 16 },
   devLabel: { color: '#fbbf24', fontSize: 10, fontWeight: '900', letterSpacing: 1.7, marginBottom: 6 },
   devBody: { color: '#d7c9a1', fontSize: 12, lineHeight: 18, marginBottom: 12 },
@@ -230,5 +230,5 @@ const styles = StyleSheet.create({
   devButtonText: { color: '#2b1700', fontSize: 14, fontWeight: '900' },
   help: { alignItems: 'center', paddingTop: 20, paddingBottom: 8 },
   linkLater: { alignItems: 'center', paddingVertical: 12 },
-  helpText: { color: '#789082', fontSize: 13, fontWeight: '700' },
+  helpText: { color: '#A99DBC', fontSize: 13, fontWeight: '700' },
 });
