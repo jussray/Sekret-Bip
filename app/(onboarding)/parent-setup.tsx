@@ -207,7 +207,7 @@ const styles = StyleSheet.create({
   cardTextActive: { color: '#A764FF' },
   error: { color: '#fca5a5', fontSize: 13, lineHeight: 19, marginTop: 24 },
   footer: { paddingHorizontal: 28, paddingBottom: Platform.OS === 'ios' ? 52 : 36 },
-  btn: { height: 58, borderRadius: 20, backgroundColor: '#A764FF', alignItems: 'center', justifyContent: 'center' },
+  btn: { height: 58, borderRadius: 20, backgroundColor: '#6D43F2', alignItems: 'center', justifyContent: 'center' },
   btnDisabled: { opacity: 0.35 },
   btnText: { color: '#FFFFFF', fontSize: 17, fontWeight: '900' },
 });
