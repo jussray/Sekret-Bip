@@ -76,7 +76,7 @@ export default function ParentTeenVerificationScreen() {
 
   return (
     <View style={styles.root}>
-      <LinearGradient colors={['#071410', '#12271d', '#120d1c']} style={StyleSheet.absoluteFill} />
+      <LinearGradient colors={['#030109', '#12271d', '#120d1c']} style={StyleSheet.absoluteFill} />
       <ScrollView contentContainerStyle={styles.content}>
         <Text style={styles.kicker}>TEEN AGE ASSURANCE</Text>
         <Text style={styles.title}>Confirm age.{`\n`}Not access.</Text>
@@ -142,7 +142,7 @@ export default function ParentTeenVerificationScreen() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#071410' },
+  root: { flex: 1, backgroundColor: '#030109' },
   content: {
     flexGrow: 1,
     paddingHorizontal: 22,
@@ -150,24 +150,24 @@ const styles = StyleSheet.create({
     paddingBottom: 120,
     ...(Platform.OS === 'web' ? { width: '100%', maxWidth: 620, alignSelf: 'center' as const } : {}),
   },
-  kicker: { color: '#6ee7b7', fontSize: 10, fontWeight: '900', letterSpacing: 2.2, marginBottom: 12 },
+  kicker: { color: '#D6C8FF', fontSize: 10, fontWeight: '900', letterSpacing: 2.2, marginBottom: 12 },
   title: { color: '#fff', fontSize: 38, lineHeight: 43, fontWeight: '900', marginBottom: 14 },
-  body: { color: '#b7c9bf', fontSize: 15, lineHeight: 23, marginBottom: 18 },
-  boundaryCard: { borderRadius: 20, borderWidth: 1, borderColor: '#a7f3d033', backgroundColor: 'rgba(17,37,28,0.90)', padding: 17, marginBottom: 18 },
-  boundaryTitle: { color: '#d1fae5', fontSize: 14, fontWeight: '900', marginBottom: 7 },
+  body: { color: '#C9BDDF', fontSize: 15, lineHeight: 23, marginBottom: 18 },
+  boundaryCard: { borderRadius: 20, borderWidth: 1, borderColor: '#A764FF33', backgroundColor: 'rgba(17,37,28,0.90)', padding: 17, marginBottom: 18 },
+  boundaryTitle: { color: '#F3E8FF', fontSize: 14, fontWeight: '900', marginBottom: 7 },
   boundaryGap: { marginTop: 14 },
   boundaryText: { color: '#93aa9d', fontSize: 12, lineHeight: 19 },
   statusCard: { borderRadius: 18, borderWidth: 1, borderColor: '#ffffff14', backgroundColor: '#ffffff08', padding: 16 },
   statusTitle: { color: '#fff', fontSize: 15, fontWeight: '900', marginBottom: 6 },
   statusBody: { color: '#91a89b', fontSize: 12, lineHeight: 19 },
-  confirmCard: { borderRadius: 20, borderWidth: 1, borderColor: '#a7f3d033', backgroundColor: 'rgba(8,25,18,0.94)', padding: 18 },
-  confirmTitle: { color: '#d1fae5', fontSize: 15, fontWeight: '900', marginBottom: 8 },
+  confirmCard: { borderRadius: 20, borderWidth: 1, borderColor: '#A764FF33', backgroundColor: 'rgba(8,25,18,0.94)', padding: 18 },
+  confirmTitle: { color: '#F3E8FF', fontSize: 15, fontWeight: '900', marginBottom: 8 },
   confirmBody: { color: '#a5baae', fontSize: 12, lineHeight: 19, marginBottom: 16 },
-  successCard: { borderRadius: 20, borderWidth: 1, borderColor: '#6ee7b755', backgroundColor: '#123525', padding: 18 },
-  successTitle: { color: '#d1fae5', fontSize: 16, fontWeight: '900', marginBottom: 7 },
+  successCard: { borderRadius: 20, borderWidth: 1, borderColor: '#D6C8FF55', backgroundColor: '#123525', padding: 18 },
+  successTitle: { color: '#F3E8FF', fontSize: 16, fontWeight: '900', marginBottom: 7 },
   successBody: { color: '#a7cbbb', fontSize: 12, lineHeight: 19 },
   error: { color: '#fca5a5', fontSize: 12, lineHeight: 18, marginTop: 12, marginBottom: 12 },
-  button: { minHeight: 54, borderRadius: 16, backgroundColor: '#a7f3d0', alignItems: 'center', justifyContent: 'center' },
+  button: { minHeight: 54, borderRadius: 16, backgroundColor: '#A764FF', alignItems: 'center', justifyContent: 'center' },
   buttonDisabled: { opacity: 0.45 },
   buttonText: { color: '#052014', fontSize: 14, fontWeight: '900' },
 });
