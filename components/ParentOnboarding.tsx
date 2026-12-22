@@ -95,17 +95,17 @@ export default function ParentOnboarding({
 
   const underlineColorEmail = underlineEmail.interpolate({
     inputRange: [0, 1],
-    outputRange: ['#ffffff14', '#a7f3d0'],
+    outputRange: ['#ffffff14', '#A764FF'],
   });
 
   const underlineColorPassword = underlinePassword.interpolate({
     inputRange: [0, 1],
-    outputRange: ['#ffffff14', '#a7f3d0'],
+    outputRange: ['#ffffff14', '#A764FF'],
   });
 
   const underlineColorVerify = underlineVerify.interpolate({
     inputRange: [0, 1],
-    outputRange: ['#ffffff14', '#a7f3d0'],
+    outputRange: ['#ffffff14', '#A764FF'],
   });
 
   return (
@@ -114,7 +114,7 @@ export default function ParentOnboarding({
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
       <LinearGradient
-        colors={['#071410', '#0d1f18', '#08140f']}
+        colors={['#030109', '#120628', '#05030F']}
         style={StyleSheet.absoluteFill}
       />
       <ScrollView
@@ -145,7 +145,7 @@ export default function ParentOnboarding({
             value={email}
             onChangeText={handleEmailChange}
             placeholder="guardian@example.com"
-            placeholderTextColor="#3d5e4a"
+            placeholderTextColor="#A99DBC"
             style={styles.input}
             autoCapitalize="none"
             keyboardType="email-address"
@@ -170,7 +170,7 @@ export default function ParentOnboarding({
             value={password}
             onChangeText={handlePasswordChange}
             placeholder="min. 8 characters"
-            placeholderTextColor="#3d5e4a"
+            placeholderTextColor="#A99DBC"
             style={styles.input}
             secureTextEntry={!showPassword}
             returnKeyType="next"
@@ -205,7 +205,7 @@ export default function ParentOnboarding({
             value={passwordVerify}
             onChangeText={handleVerifyChange}
             placeholder="Re-enter your password"
-            placeholderTextColor="#3d5e4a"
+            placeholderTextColor="#A99DBC"
             style={styles.input}
             secureTextEntry={!showPassword}
             returnKeyType="done"
@@ -256,16 +256,16 @@ export default function ParentOnboarding({
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#08140f' },
+  root: { flex: 1, backgroundColor: '#05030F' },
   scroll: {
     paddingTop: Platform.OS === 'ios' ? 64 : 44,
     paddingHorizontal: 28,
     paddingBottom: 24,
   },
   back: { marginBottom: 28 },
-  backText: { color: '#789082', fontSize: 22 },
+  backText: { color: '#A99DBC', fontSize: 22 },
   step: {
-    color: '#6ee7b7',
+    color: '#D6C8FF',
     fontSize: 10,
     fontWeight: '900',
     letterSpacing: 2.5,
@@ -278,16 +278,16 @@ const styles = StyleSheet.create({
     lineHeight: 40,
     marginBottom: 12,
   },
-  intro: { color: '#8aaf9c', fontSize: 13, lineHeight: 20, marginBottom: 32 },
+  intro: { color: '#C9BDDF', fontSize: 13, lineHeight: 20, marginBottom: 32 },
   label: {
-    color: '#8aaf9c',
+    color: '#C9BDDF',
     fontSize: 12,
     fontWeight: '800',
     letterSpacing: 1,
     marginBottom: 14,
   },
   labelSpaced: { marginTop: 24 },
-  hint: { color: '#3d5e4a', fontSize: 11, lineHeight: 16, marginTop: 10 },
+  hint: { color: '#A99DBC', fontSize: 11, lineHeight: 16, marginTop: 10 },
   inputWrap: { marginBottom: 12, paddingBottom: 8 },
   input: { color: '#fff', fontSize: 16, fontWeight: '500', paddingBottom: 8 },
   inputUnderline: {
@@ -295,7 +295,7 @@ const styles = StyleSheet.create({
     borderRadius: 1,
   },
   togglePassword: { marginBottom: 24, paddingHorizontal: 2 },
-  toggleText: { color: '#6ee7b7', fontSize: 12, fontWeight: '600' },
+  toggleText: { color: '#D6C8FF', fontSize: 12, fontWeight: '600' },
   error: {
     color: '#ff6b6b',
     fontSize: 12,
@@ -305,12 +305,12 @@ const styles = StyleSheet.create({
   },
   footer: { paddingHorizontal: 28, paddingBottom: 24 },
   btn: {
-    backgroundColor: '#6ee7b7',
+    backgroundColor: '#D6C8FF',
     paddingVertical: 16,
     paddingHorizontal: 24,
     borderRadius: 12,
     alignItems: 'center',
   },
   btnDisabled: { opacity: 0.4 },
-  btnText: { color: '#08140f', fontSize: 16, fontWeight: '700' },
+  btnText: { color: '#05030F', fontSize: 16, fontWeight: '700' },
 });
