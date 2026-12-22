@@ -220,7 +220,7 @@ const styles = StyleSheet.create({
   helpTitle: { color: '#A764FF', fontSize: 13, fontWeight: '900', marginBottom: 6 },
   helpBody: { color: '#C9BDDF', fontSize: 12, lineHeight: 18 },
   error: { color: '#fca5a5', fontSize: 13, lineHeight: 19, textAlign: 'center', marginBottom: 14 },
-  primary: { height: 60, borderRadius: 20, backgroundColor: '#A764FF', alignItems: 'center', justifyContent: 'center' },
+  primary: { height: 60, borderRadius: 20, backgroundColor: '#6D43F2', alignItems: 'center', justifyContent: 'center' },
   disabled: { opacity: 0.35 },
   primaryText: { color: '#FFFFFF', fontSize: 16, fontWeight: '900' },
   devCard: { marginTop: 16, borderRadius: 18, borderWidth: 1, borderColor: '#f59e0b55', backgroundColor: '#f59e0b12', padding: 16 },
