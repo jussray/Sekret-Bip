@@ -100,7 +100,7 @@ export default function ParentProfile() {
       {tab === 'identity' ? (
         <>
           <Text style={styles.label}>Your name</Text>
-          <TextInput value={name} onChangeText={text => { setName(text); setError(null); }} placeholder="name" placeholderTextColor="#789082" style={styles.input} />
+          <TextInput value={name} onChangeText={text => { setName(text); setError(null); }} placeholder="name" placeholderTextColor="#A99DBC" style={styles.input} />
 
           <Text style={styles.label}>Main focus</Text>
           <View style={styles.grid}>
@@ -123,9 +123,9 @@ export default function ParentProfile() {
             <Text style={styles.identityHelp}>This is your community-facing support identity, separate from your private Parent name.</Text>
           </View>
           <Text style={styles.label}>Parent Circle name</Text>
-          <TextInput value={circleName} onChangeText={text => { setCircleName(text); setError(null); }} placeholder="display name" placeholderTextColor="#789082" style={styles.input} />
+          <TextInput value={circleName} onChangeText={text => { setCircleName(text); setError(null); }} placeholder="display name" placeholderTextColor="#A99DBC" style={styles.input} />
           <Text style={styles.label}>Support style</Text>
-          <TextInput value={supportStyle} onChangeText={setSupportStyle} placeholder="listen first, repair gently..." placeholderTextColor="#789082" style={styles.input} />
+          <TextInput value={supportStyle} onChangeText={setSupportStyle} placeholder="listen first, repair gently..." placeholderTextColor="#A99DBC" style={styles.input} />
           <TouchableOpacity style={styles.ownerCard} onPress={() => router.push('/(parent)/circle' as any)}>
             <Text style={styles.ownerTitle}>🤝 View this identity in Parent Circle</Text>
             <Text style={styles.ownerText}>Parent Circle uses this identity for community support.</Text>
@@ -165,31 +165,31 @@ export default function ParentProfile() {
 }
 
 const styles = StyleSheet.create({
-  root: { flexGrow: 1, backgroundColor: '#08140f', padding: 22, paddingTop: 60, paddingBottom: 40 },
-  kicker: { color: '#a7f3d0', fontSize: 10, fontWeight: '900', letterSpacing: 2 },
+  root: { flexGrow: 1, backgroundColor: '#05030F', padding: 22, paddingTop: 60, paddingBottom: 40 },
+  kicker: { color: '#A764FF', fontSize: 10, fontWeight: '900', letterSpacing: 2 },
   title: { color: '#fff', fontSize: 30, fontWeight: '900', marginTop: 8 },
-  sub: { color: '#b7c9bf', fontSize: 13, lineHeight: 20, marginTop: 8, marginBottom: 20 },
+  sub: { color: '#C9BDDF', fontSize: 13, lineHeight: 20, marginTop: 8, marginBottom: 20 },
   tabs: { flexDirection: 'row', gap: 8, marginBottom: 16 },
   tab: { flex: 1, paddingVertical: 12, borderRadius: 14, alignItems: 'center', backgroundColor: 'rgba(255,255,255,0.04)' },
-  tabActive: { backgroundColor: 'rgba(167,243,208,0.16)', borderWidth: 1, borderColor: '#a7f3d0' },
-  tabText: { color: '#789082', fontWeight: '800', fontSize: 12 },
+  tabActive: { backgroundColor: 'rgba(167,100,255,0.16)', borderWidth: 1, borderColor: '#A764FF' },
+  tabText: { color: '#A99DBC', fontWeight: '800', fontSize: 12 },
   tabTextActive: { color: '#edfdf4' },
-  identityCard: { padding: 16, borderRadius: 18, backgroundColor: 'rgba(167,243,208,0.10)', borderWidth: 1, borderColor: '#a7f3d044', marginBottom: 12 },
-  identityLabel: { color: '#a7f3d0', fontSize: 11, fontWeight: '900', letterSpacing: 1 },
-  identityHelp: { color: '#b7c9bf', fontSize: 12, lineHeight: 18, marginTop: 6 },
+  identityCard: { padding: 16, borderRadius: 18, backgroundColor: 'rgba(167,243,208,0.10)', borderWidth: 1, borderColor: '#A764FF44', marginBottom: 12 },
+  identityLabel: { color: '#A764FF', fontSize: 11, fontWeight: '900', letterSpacing: 1 },
+  identityHelp: { color: '#C9BDDF', fontSize: 12, lineHeight: 18, marginTop: 6 },
   label: { color: '#edfdf4', fontSize: 12, fontWeight: '900', marginBottom: 8, marginTop: 16 },
   input: { minHeight: 52, borderRadius: 16, borderWidth: 1, borderColor: '#ffffff18', backgroundColor: 'rgba(255,255,255,0.05)', color: '#fff', paddingHorizontal: 14 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   card: { minWidth: '31%', minHeight: 48, borderRadius: 16, borderWidth: 1, borderColor: '#ffffff14', alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.04)', paddingHorizontal: 12 },
-  active: { borderColor: '#a7f3d0', backgroundColor: 'rgba(167,243,208,0.16)' },
+  active: { borderColor: '#A764FF', backgroundColor: 'rgba(167,100,255,0.16)' },
   cardText: { color: '#edfdf4', fontSize: 12, fontWeight: '800' },
   ownerCard: { padding: 16, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.05)', borderWidth: 1, borderColor: '#ffffff18', marginTop: 16 },
   ownerTitle: { color: '#fff', fontSize: 14, fontWeight: '900' },
-  ownerText: { color: '#b7c9bf', fontSize: 12, lineHeight: 18, marginTop: 5 },
+  ownerText: { color: '#C9BDDF', fontSize: 12, lineHeight: 18, marginTop: 5 },
   memoryCard: { flexDirection: 'row', gap: 12, padding: 16, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.05)', borderWidth: 1, borderColor: '#ffffff18', marginBottom: 10 },
   memoryEmoji: { fontSize: 24, width: 34, textAlign: 'center' },
   error: { color: '#fca5a5', fontSize: 12, lineHeight: 18, marginTop: 14 },
-  button: { minHeight: 54, borderRadius: 18, backgroundColor: '#a7f3d0', alignItems: 'center', justifyContent: 'center', marginTop: 30 },
+  button: { minHeight: 54, borderRadius: 18, backgroundColor: '#A764FF', alignItems: 'center', justifyContent: 'center', marginTop: 30 },
   disabled: { opacity: 0.4 },
-  buttonText: { color: '#062015', fontSize: 15, fontWeight: '900' },
+  buttonText: { color: '#FFFFFF', fontSize: 15, fontWeight: '900' },
 });
