@@ -41,7 +41,7 @@ interface RoomExploreGuideProps {
 export function RoomExploreGuide({ side, onNavigate }: RoomExploreGuideProps) {
   const [open, setOpen] = useState(false);
   const items = useMemo(() => (side === 'parent' ? PARENT_ITEMS : TEEN_ITEMS), [side]);
-  const accent = side === 'parent' ? '#a7f3d0' : '#c4b5fd';
+  const accent = side === 'parent' ? '#A764FF' : '#c4b5fd';
   const panelBackground = side === 'parent' ? 'rgba(4,16,12,0.96)' : 'rgba(18,8,36,0.96)';
   const panelProgress = useSharedValue(0);
 
