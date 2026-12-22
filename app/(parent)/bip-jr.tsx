@@ -135,7 +135,7 @@ export default function BipJrParentRoute() {
 
   return (
     <View style={styles.root}>
-      <LinearGradient colors={['#071410', '#12271d', '#120d1c']} style={StyleSheet.absoluteFill} />
+      <LinearGradient colors={['#030109', '#12271d', '#120d1c']} style={StyleSheet.absoluteFill} />
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Text style={styles.kicker}>BIP JR · PARENT MANAGED</Text>
         <Text style={styles.title}>Their little space.{`\n`}Your supervision.</Text>
@@ -262,7 +262,7 @@ export default function BipJrParentRoute() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#071410' },
+  root: { flex: 1, backgroundColor: '#030109' },
   content: {
     flexGrow: 1,
     paddingHorizontal: 22,
@@ -270,42 +270,42 @@ const styles = StyleSheet.create({
     paddingBottom: 120,
     ...(Platform.OS === 'web' ? { width: '100%', maxWidth: 620, alignSelf: 'center' as const } : {}),
   },
-  kicker: { color: '#6ee7b7', fontSize: 10, fontWeight: '900', letterSpacing: 2.2, marginBottom: 12 },
+  kicker: { color: '#D6C8FF', fontSize: 10, fontWeight: '900', letterSpacing: 2.2, marginBottom: 12 },
   title: { color: '#fff', fontSize: 38, lineHeight: 43, fontWeight: '900', marginBottom: 14 },
-  body: { color: '#b7c9bf', fontSize: 15, lineHeight: 23, marginBottom: 18 },
-  truthCard: { borderRadius: 20, borderWidth: 1, borderColor: '#a7f3d033', backgroundColor: 'rgba(17,37,28,0.90)', padding: 17, marginBottom: 24 },
+  body: { color: '#C9BDDF', fontSize: 15, lineHeight: 23, marginBottom: 18 },
+  truthCard: { borderRadius: 20, borderWidth: 1, borderColor: '#A764FF33', backgroundColor: 'rgba(17,37,28,0.90)', padding: 17, marginBottom: 24 },
   practiceButton: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, marginRight: 8 },
   practiceText: { color: '#c4b5fd', fontSize: 13, fontWeight: '900' },
   studyCard: { borderRadius: 20, borderWidth: 1, borderColor: '#bca7ff55', backgroundColor: 'rgba(28,20,52,0.90)', padding: 17, marginBottom: 24 },
   studyTitle: { color: '#ede9fe', fontSize: 15, fontWeight: '900', marginBottom: 6 },
-  truthTitle: { color: '#d1fae5', fontSize: 15, fontWeight: '900', marginBottom: 6 },
+  truthTitle: { color: '#F3E8FF', fontSize: 15, fontWeight: '900', marginBottom: 6 },
   truthBody: { color: '#93aa9d', fontSize: 12, lineHeight: 18 },
-  section: { color: '#85aa96', fontSize: 10, fontWeight: '900', letterSpacing: 1.7, marginBottom: 10, marginTop: 8 },
+  section: { color: '#D6C8FF', fontSize: 10, fontWeight: '900', letterSpacing: 1.7, marginBottom: 10, marginTop: 8 },
   emptyCard: { borderRadius: 18, borderWidth: 1, borderColor: '#ffffff12', backgroundColor: '#ffffff08', padding: 16, marginBottom: 20 },
   emptyTitle: { color: '#fff', fontSize: 14, fontWeight: '800' },
   emptyBody: { color: '#83978b', fontSize: 12, marginTop: 4 },
-  profileCard: { flexDirection: 'row', alignItems: 'center', borderRadius: 18, borderWidth: 1, borderColor: '#a7f3d026', backgroundColor: 'rgba(17,37,28,0.90)', padding: 14, marginBottom: 10 },
+  profileCard: { flexDirection: 'row', alignItems: 'center', borderRadius: 18, borderWidth: 1, borderColor: '#A764FF26', backgroundColor: 'rgba(17,37,28,0.90)', padding: 14, marginBottom: 10 },
   profileText: { flex: 1 },
   profileName: { color: '#fff', fontSize: 16, fontWeight: '900' },
   profileMeta: { color: '#85a091', fontSize: 11, marginTop: 3 },
   archiveButton: { paddingHorizontal: 11, paddingVertical: 8, borderRadius: 12, borderWidth: 1, borderColor: '#ffffff18' },
   archiveText: { color: '#a8b9af', fontSize: 11, fontWeight: '800' },
-  formCard: { borderRadius: 22, borderWidth: 1, borderColor: '#a7f3d033', backgroundColor: 'rgba(8,25,18,0.94)', padding: 18 },
-  label: { color: '#d1fae5', fontSize: 12, fontWeight: '800', marginBottom: 8, marginTop: 4 },
-  input: { minHeight: 52, borderWidth: 1, borderColor: '#a7f3d033', borderRadius: 14, backgroundColor: '#0c1c14', color: '#fff', paddingHorizontal: 14, fontSize: 15, marginBottom: 16 },
+  formCard: { borderRadius: 22, borderWidth: 1, borderColor: '#A764FF33', backgroundColor: 'rgba(8,25,18,0.94)', padding: 18 },
+  label: { color: '#F3E8FF', fontSize: 12, fontWeight: '800', marginBottom: 8, marginTop: 4 },
+  input: { minHeight: 52, borderWidth: 1, borderColor: '#A764FF33', borderRadius: 14, backgroundColor: '#0c1c14', color: '#fff', paddingHorizontal: 14, fontSize: 15, marginBottom: 16 },
   ageRow: { gap: 8, marginBottom: 18 },
-  ageButton: { minHeight: 46, borderRadius: 14, borderWidth: 1, borderColor: '#a7f3d022', backgroundColor: '#0c1c14', justifyContent: 'center', paddingHorizontal: 14 },
-  ageButtonActive: { borderColor: '#6ee7b7', backgroundColor: '#123525' },
+  ageButton: { minHeight: 46, borderRadius: 14, borderWidth: 1, borderColor: '#A764FF22', backgroundColor: '#0c1c14', justifyContent: 'center', paddingHorizontal: 14 },
+  ageButtonActive: { borderColor: '#D6C8FF', backgroundColor: '#123525' },
   ageText: { color: '#799083', fontSize: 13, fontWeight: '800' },
-  ageTextActive: { color: '#d1fae5' },
+  ageTextActive: { color: '#F3E8FF' },
   consentRow: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: 14 },
   checkbox: { width: 23, height: 23, borderRadius: 7, borderWidth: 1, borderColor: '#6b8576', marginRight: 10, alignItems: 'center', justifyContent: 'center' },
-  checkboxChecked: { backgroundColor: '#6ee7b7', borderColor: '#6ee7b7' },
+  checkboxChecked: { backgroundColor: '#D6C8FF', borderColor: '#D6C8FF' },
   checkmark: { color: '#052014', fontSize: 14, fontWeight: '900' },
   consentText: { flex: 1, color: '#b2c5ba', fontSize: 12, lineHeight: 18 },
   privacyNote: { color: '#708679', fontSize: 10, lineHeight: 16, marginBottom: 14 },
   error: { color: '#fca5a5', fontSize: 12, lineHeight: 18, marginBottom: 12 },
-  createButton: { minHeight: 54, borderRadius: 16, backgroundColor: '#a7f3d0', alignItems: 'center', justifyContent: 'center' },
+  createButton: { minHeight: 54, borderRadius: 16, backgroundColor: '#A764FF', alignItems: 'center', justifyContent: 'center' },
   createButtonDisabled: { opacity: 0.4 },
   createText: { color: '#052014', fontSize: 14, fontWeight: '900' },
 });
