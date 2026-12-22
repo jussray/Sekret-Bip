@@ -33,7 +33,7 @@ export default function ParentWelcome() {
 
   return (
     <View style={styles.root}>
-      <LinearGradient colors={['#071410', '#0d1f18', '#08140f']} style={StyleSheet.absoluteFill} />
+      <LinearGradient colors={['#030109', '#120628', '#05030F']} style={StyleSheet.absoluteFill} />
 
       <Animated.View style={[styles.glow, { transform: [{ scale: pulse }] }]} />
 
@@ -85,21 +85,21 @@ export default function ParentWelcome() {
 }
 
 const styles = StyleSheet.create({
-  root:       { flex: 1, backgroundColor: '#08140f' },
-  glow:       { position: 'absolute', width: 320, height: 320, borderRadius: 160, backgroundColor: '#a7f3d0', opacity: 0.07, top: '16%', alignSelf: 'center' },
+  root:       { flex: 1, backgroundColor: '#05030F' },
+  glow:       { position: 'absolute', width: 320, height: 320, borderRadius: 160, backgroundColor: '#A764FF', opacity: 0.07, top: '16%', alignSelf: 'center' },
   content:    { flex: 1, paddingTop: Platform.OS === 'ios' ? 80 : 60, paddingHorizontal: 28 },
-  kicker:     { color: '#6ee7b7', fontSize: 11, fontWeight: '900', letterSpacing: 3, marginBottom: 20 },
+  kicker:     { color: '#D6C8FF', fontSize: 11, fontWeight: '900', letterSpacing: 3, marginBottom: 20 },
   title:      { color: '#fff', fontSize: 44, fontWeight: '900', lineHeight: 50 },
-  divider:    { width: 40, height: 3, backgroundColor: '#a7f3d0', borderRadius: 2, marginTop: 22, marginBottom: 22 },
-  body:       { color: '#b7c9bf', fontSize: 16, lineHeight: 26, marginBottom: 12 },
-  bodyAccent: { color: '#789082', fontSize: 13, marginBottom: 36 },
+  divider:    { width: 40, height: 3, backgroundColor: '#A764FF', borderRadius: 2, marginTop: 22, marginBottom: 22 },
+  body:       { color: '#C9BDDF', fontSize: 16, lineHeight: 26, marginBottom: 12 },
+  bodyAccent: { color: '#A99DBC', fontSize: 13, marginBottom: 36 },
   pillRow:    { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   pill:       { borderRadius: 999, borderWidth: 1, borderColor: '#ffffff15', paddingHorizontal: 12, paddingVertical: 7 },
-  pillText:   { color: '#8aaf9c', fontSize: 12, fontWeight: '700' },
+  pillText:   { color: '#C9BDDF', fontSize: 12, fontWeight: '700' },
   footer:     { paddingHorizontal: 28, paddingBottom: Platform.OS === 'ios' ? 52 : 36 },
-  btn:        { height: 58, borderRadius: 20, backgroundColor: '#a7f3d0', alignItems: 'center', justifyContent: 'center', marginBottom: 8 },
-  btnText:    { color: '#062015', fontSize: 16, fontWeight: '900' },
+  btn:        { height: 58, borderRadius: 20, backgroundColor: '#A764FF', alignItems: 'center', justifyContent: 'center', marginBottom: 8 },
+  btnText:    { color: '#FFFFFF', fontSize: 16, fontWeight: '900' },
   signIn:     { alignItems: 'center', paddingVertical: 10, marginBottom: 4 },
-  signInText: { color: '#8aaf9c', fontSize: 13, fontWeight: '800' },
-  legal:      { color: '#3d5e4a', fontSize: 11, textAlign: 'center' },
+  signInText: { color: '#C9BDDF', fontSize: 13, fontWeight: '800' },
+  legal:      { color: '#A99DBC', fontSize: 11, textAlign: 'center' },
 });
