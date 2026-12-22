@@ -120,7 +120,7 @@ export default function ParentLayout() {
   if (!entryState) {
     return (
       <View style={styles.guardRoot}>
-        <ActivityIndicator color="#a7f3d0" />
+        <ActivityIndicator color="#A764FF" />
       </View>
     );
   }
@@ -135,13 +135,13 @@ export default function ParentLayout() {
 const styles = StyleSheet.create({
   guardRoot: {
     flex: 1,
-    backgroundColor: '#08140f',
+    backgroundColor: '#05030F',
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 28,
   },
   guardTitle: { color: '#fff', fontSize: 22, fontWeight: '900', textAlign: 'center', marginBottom: 10 },
   guardBody: { color: '#9fb6aa', fontSize: 14, lineHeight: 21, textAlign: 'center', marginBottom: 22 },
-  retry: { minWidth: 160, height: 52, borderRadius: 16, backgroundColor: '#a7f3d0', alignItems: 'center', justifyContent: 'center' },
-  retryText: { color: '#062015', fontSize: 15, fontWeight: '900' },
+  retry: { minWidth: 160, height: 52, borderRadius: 16, backgroundColor: '#A764FF', alignItems: 'center', justifyContent: 'center' },
+  retryText: { color: '#FFFFFF', fontSize: 15, fontWeight: '900' },
 });
