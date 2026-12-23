@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { runInNewContext } from 'node:vm';
 
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 
@@ -48,8 +49,20 @@ test('Figma foundation covers the terminal verification states the guard routes 
   assert.match(source, /route: '\/\(auth\)\/suspended'/);
 });
 
+test('tracked Figma package is installable without ignored scratch files', async () => {
+  const manifest = JSON.parse(await read('tools/figma-plugin/manifest.json'));
+  assert.equal(manifest.id, 'bip-vibe-system-001');
+  assert.equal(manifest.main, 'code.js');
+  assert.deepEqual(manifest.editorType, ['figma']);
+  assert.match(await read('tools/figma-plugin/character-canon.svg'), /<svg\b/);
+  await assert.rejects(read('figma/code.js'), { code: 'ENOENT' });
+  await assert.rejects(read('figma/manifest.json'), { code: 'ENOENT' });
+});
+
 test('local Figma plugin builds the terminal-state frames matching the contract', async () => {
-  const plugin = await read('figma/code.js');
+  const manifest = JSON.parse(await read('tools/figma-plugin/manifest.json'));
+  assert.equal(manifest.main, 'code.js');
+  const plugin = await read(`tools/figma-plugin/${manifest.main}`);
   // Frame names mirror FIGMA_FRAME_SPECS so design output maps to the contract.
   assert.match(plugin, /Bip \/ Safety \/ Manual Review \/ Night/);
   assert.match(plugin, /Bip \/ Auth \/ Suspended \/ Night/);
@@ -63,4 +76,22 @@ test('design system documents privacy boundaries', async () => {
   assert.match(source, /No open stranger DMs/);
   assert.match(source, /Public Circle identity never falls back to real account identity/);
   assert.match(source, /Parents never receive journal text/);
+});
+
+test('Figma plugin reports a fixed failure and closes without exposing the original error', async () => {
+  const source = await read('tools/figma-plugin/code.js');
+  const messages = [];
+  const diagnostics = [];
+  let closes = 0;
+  await runInNewContext(source, {
+    figma: {
+      createFrame() { throw new Error('private fixture detail'); },
+      notify(message) { messages.push(message); },
+      closePlugin() { closes++; },
+    },
+    console: { error(message) { diagnostics.push(message); } },
+  });
+  assert.deepEqual(messages, ['Could not create Bip frames. Try running the plugin again.']);
+  assert.deepEqual(diagnostics, ['BIP_FIGMA_FRAME_BUILD_FAILED']);
+  assert.equal(closes, 1);
 });

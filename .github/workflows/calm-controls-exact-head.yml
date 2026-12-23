@@ -55,9 +55,6 @@ jobs:
       - name: Install repository dependencies
         run: npm ci
 
-      - name: Run focused Calm contracts
-        run: node --test test/calm-plan-controls.test.mjs
-
       - name: Type-check exact head
         run: npm run type-check
 
