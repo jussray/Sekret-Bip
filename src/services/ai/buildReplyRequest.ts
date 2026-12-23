@@ -36,7 +36,7 @@ export interface ReplyRequestContext {
   profileName?: string;
   /** Explicit structured Oracle context. When omitted, the bounded teen profile is loaded locally. */
   oracleContext?: string[];
-  /** Surface-specific memory keys folded into the memory bundle (e.g. teenGender). */
+  /** Only the supported surface-specific teenGender field may supplement canonical memory. */
   extraMemory?: Record<string, unknown>;
   /** True only for the user's first introduction to this companion. */
   isFirstCompanionChat?: boolean;
@@ -110,7 +110,7 @@ export async function buildReplyRequest(ctx: ReplyRequestContext): Promise<Built
   const memory: Record<string, unknown> = ctx.ephemeral ? {} : {
     relationshipStyle: relationshipProfileToOracleNote(relationship),
     ...(oracleContext.length > 0 ? { oracleContext } : {}),
-    ...(ctx.extraMemory ?? {}),
+    ...(typeof ctx.extraMemory?.teenGender === 'string' ? { teenGender: ctx.extraMemory.teenGender } : {}),
   };
 
   return {
