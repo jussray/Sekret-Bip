@@ -1,3 +1,4 @@
+import { getFallbackAccountability } from '../../../services/sekretFallbackAccountability';
 /**
  * Versioned natural fallback pack for Se'kret Bip companions.
  *
@@ -195,6 +196,23 @@ export function createNaturalFallbackResponse(input: NaturalFallbackInput): Natu
       replySource: 'fallback',
       fallbackPackVersion: NATURAL_FALLBACK_PACK_VERSION,
       fallbackVariantId: `${NATURAL_FALLBACK_PACK_VERSION}:${input.characterId}:identity`,
+    };
+  }
+
+  // An explanation can coexist with accountability. These are conditional,
+  // non-shaming replies to direct first-person statements, not factual verdicts.
+  const accountability = getFallbackAccountability(userText);
+  if (accountability) {
+    return {
+      reply: accountability.reply,
+      tone: `${style.tone}-accountability`,
+      avatarState: 'responding',
+      safetyFlag: false,
+      parentShareSummary: null,
+      suggestedComfortTool: style.suggestedComfortTool,
+      replySource: 'fallback',
+      fallbackPackVersion: NATURAL_FALLBACK_PACK_VERSION,
+      fallbackVariantId: `${NATURAL_FALLBACK_PACK_VERSION}:${input.characterId}:accountability-${accountability.kind}`,
     };
   }
 

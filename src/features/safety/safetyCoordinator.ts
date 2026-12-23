@@ -31,6 +31,7 @@
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getSupabase } from '@/utils/supabase';
+import { isCrisisInput } from '../../../services/sekretSafety';
 import type { CompanionId } from '@/features/sekret/companionEngine';
 
 // ── Tier definitions ───────────────────────────────────────────────────────────
@@ -39,6 +40,14 @@ export type SafetyTier =
   | 'emotional_support'   // low severity
   | 'concerning_pattern'  // medium severity
   | 'immediate_danger';   // high severity
+
+/** Shared tier presentation — single source so the blocking sheet and the
+ *  non-blocking journal nudge (#415) never drift into disagreeing colors/labels. */
+export const TIER_META: Record<SafetyTier, { label: string; color: string }> = {
+  emotional_support:  { label: '💜 here with you', color: '#c4b5fd' },
+  concerning_pattern: { label: '💛 checking in', color: '#fbbf24' },
+  immediate_danger:   { label: '🚨 right here', color: '#f87171' },
+};
 
 // ── Experience shape ───────────────────────────────────────────────────────────
 
@@ -93,7 +102,7 @@ const MESSAGES: CompanionMessages = {
   },
   immediate_danger: {
     default: "You matter. Right now — cold water, sit down, one breath. If it feels like you might hurt yourself, please reach out to a real person or a crisis line.",
-    suhana: "I love you and I'm scared for you right now. Please — cold water, sit down. Call or text 988. Your parent has been quietly notified.",
+    suhana: "I love you and I'm scared for you right now. Please — cold water, sit down. Call or text 988. If you can, reach out to a trusted adult.",
     sy:     "I'm serious right now. Cold water. Sit down. Call 988. You're not alone in this.",
     cloud:   "one thing. cold water on your face. then 988 or text HOME to 741741. I'm staying right here.",
     night:   "stay here with me. one breath. then call 988 or text HOME to 741741. please.",
@@ -162,17 +171,18 @@ function tierForSeverity(severity: string): SafetyTier {
 const PRE_FLIGHT_RULES: { re: RegExp; tier: SafetyTier }[] = [
   // immediate_danger (high)
   {
-    re:   /\b(kill myself|end my life|want to die|suicidal|cut myself|self[- ]?harm|not safe|being abused|he hits|she hits)\b/i,
+    // Terms mirror server CRISIS_RE (worker/sekret-reply.ts) so the sheet and the reply agree.
+    re:   /\b(kill myself|killing myself|end my life|want to die|suicid(?:e|al)|cut myself|cutting myself|self[- ]?harm|hurt myself|hurting myself|disappear forever|run away|abuse|abused|being abused|assault|unsafe|not safe|danger|emergency|he hits|she hits)\b/i,
     tier: 'immediate_danger',
   },
   // concerning_pattern (medium)
   {
-    re:   /\b(can't take it|cant take it|i hate myself|nobody cares|give up|disappear forever|running away|leaving forever|goodbye forever)\b/i,
+    re:   /\b(can't take it|cant take it|i hate myself|nobody cares|give up|running away|leaving forever|goodbye forever)\b/i,
     tier: 'concerning_pattern',
   },
   // emotional_support (low)
   {
-    re:   /\b(worst day|nothing matters|hate everything|end it all|hurt myself)\b/i,
+    re:   /\b(worst day|nothing matters|hate everything|end it all)\b/i,
     tier: 'emotional_support',
   },
 ];
@@ -203,6 +213,8 @@ export function checkTextBeforePost(
   text:        string,
   companionId: CompanionId = 'suhana',
 ): SafetyExperience | null {
+  // Reuse the existing client/Worker crisis vocabulary before checking local tiers.
+  if (isCrisisInput(text)) return buildExperience('immediate_danger', companionId, false);
   for (const rule of PRE_FLIGHT_RULES) {
     if (rule.re.test(text)) {
       return buildExperience(rule.tier, companionId, false);
@@ -252,8 +264,8 @@ export async function checkForFlaggedItems(
     }
 
     return null;
-  } catch (e) {
-    if (__DEV__) console.warn('[safety] checkForFlaggedItems failed:', e);
+  } catch {
+    if (__DEV__) console.warn('SAFETY_FLAGGED_ITEMS_CHECK_FAILED');
     return null;
   }
 }
