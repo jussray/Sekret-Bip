@@ -31,6 +31,7 @@
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getSupabase } from '@/utils/supabase';
+import { isCrisisInput } from '../../../services/sekretSafety';
 import type { CompanionId } from '@/features/sekret/companionEngine';
 
 // ── Tier definitions ───────────────────────────────────────────────────────────
@@ -101,7 +102,7 @@ const MESSAGES: CompanionMessages = {
   },
   immediate_danger: {
     default: "You matter. Right now — cold water, sit down, one breath. If it feels like you might hurt yourself, please reach out to a real person or a crisis line.",
-    suhana: "I love you and I'm scared for you right now. Please — cold water, sit down. Call or text 988. Your parent has been quietly notified.",
+    suhana: "I love you and I'm scared for you right now. Please — cold water, sit down. Call or text 988. If you can, reach out to a trusted adult.",
     sy:     "I'm serious right now. Cold water. Sit down. Call 988. You're not alone in this.",
     cloud:   "one thing. cold water on your face. then 988 or text HOME to 741741. I'm staying right here.",
     night:   "stay here with me. one breath. then call 988 or text HOME to 741741. please.",
@@ -212,6 +213,8 @@ export function checkTextBeforePost(
   text:        string,
   companionId: CompanionId = 'suhana',
 ): SafetyExperience | null {
+  // Reuse the existing client/Worker crisis vocabulary before checking local tiers.
+  if (isCrisisInput(text)) return buildExperience('immediate_danger', companionId, false);
   for (const rule of PRE_FLIGHT_RULES) {
     if (rule.re.test(text)) {
       return buildExperience(rule.tier, companionId, false);

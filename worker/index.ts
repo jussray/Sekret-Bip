@@ -1,4 +1,5 @@
 import worker, { CRISIS_RE, crisisReply } from './sekret-reply';
+import { getFallbackAccountability } from '../services/sekretFallbackAccountability';
 import { synthesizeWithPiper, type PiperTtsEnv, type PiperCharacterId } from './piper-tts';
 import { authenticate, type AuthEnv, type Principal } from './auth';
 import { handleBridgeSummaryGenerate } from './bridge-summary';
@@ -404,6 +405,11 @@ export default {
         // Degraded path: crisis text must never receive a canned greeting.
         if (CRISIS_RE.test(userText)) {
           return json(crisisReply(prepared.style.actorId === 'suhana' ? 'raylene' : prepared.style.actorId === 'sy' ? 'rylane' : prepared.style.actorId, false), 200, cors);
+        }
+        // Direct admissions use the delegated fallback and its identity/safety precedence.
+        if (prepared.style.actorId !== 'parentCoach' && getFallbackAccountability(userText)) {
+          const delegated = await worker.fetch(prepared.request, env as { OPENAI_API_KEY: string }, principal);
+          return rewriteStyledJsonResponse(delegated, prepared.style, cors);
         }
         const options = CHARACTER_FALLBACKS[prepared.style.actorId];
         const start = stableHash(`${prepared.style.actorId}:${userText.toLowerCase()}`) % options.length;

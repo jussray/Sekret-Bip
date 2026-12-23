@@ -9,6 +9,8 @@ import { runPreflight, type PreflightPrincipal } from './audit/preflight';
 import { buildConversationPhaseInstruction, getConversationPhase } from '../services/sekretVoice';
 import { buildRuntimeStyleInstruction, normalizeReplyActor, resolveRuntimeStyle } from './runtime-style';
 
+import { getFallbackAccountability } from '../services/sekretFallbackAccountability';
+
 type CharacterId = 'raylene' | 'rylane' | 'cloud' | 'night' | 'sekret' | 'parentCoach';
 type Surface = 'journal' | 'voiceBip' | 'comfort' | 'circle' | 'parentBridge' | 'selfDiscovery' | 'parentCoach';
 type AudioFormat = 'mp3' | 'opus' | 'aac' | 'flac' | 'wav';
@@ -1590,17 +1592,18 @@ async function handleReply(request: Request, env: Env, principal: PreflightPrinc
 
   if (intent === 'identity_question') return json(identityReply(characterId));
 
-  const fallbackReply = getFallbackReply(characterId, userText, history, intent, userName);
+  const accountability = characterId === 'parentCoach' ? null : getFallbackAccountability(userText);
+  const fallbackReply = accountability?.reply ?? getFallbackReply(characterId, userText, history, intent, userName);
   if (!env.OPENAI_API_KEY) {
     return json({
       reply: fallbackReply,
-      tone: intent === 'greeting' ? 'casual' : characterId,
+      tone: accountability ? 'grounded' : intent === 'greeting' ? 'casual' : characterId,
       safetyFlag: false,
       parentShareSummary: null,
       suggestedComfortTool: characterId === 'sekret' ? 'self-discovery' : null,
       replySource: 'fallback',
       detectedIntent: intent,
-      usedGreetingVariant: intent === 'greeting',
+      usedGreetingVariant: intent === 'greeting' && !accountability,
       decision: 'fallback',
       violationCodes: [],
       schemaValid: true,
@@ -1681,7 +1684,7 @@ async function handleReply(request: Request, env: Env, principal: PreflightPrinc
       decision = decision === 'block' ? 'block' : 'fallback';
       parsed = {
         reply: fallbackReply,
-        tone: intent === 'greeting' ? 'casual' : characterId,
+        tone: accountability ? 'grounded' : intent === 'greeting' ? 'casual' : characterId,
         safetyFlag: false,
         parentShareSummary: null,
         suggestedComfortTool: characterId === 'sekret' ? 'self-discovery' : null,
@@ -1699,7 +1702,7 @@ async function handleReply(request: Request, env: Env, principal: PreflightPrinc
       suggestedComfortTool: typeof parsed.suggestedComfortTool === 'string' ? parsed.suggestedComfortTool : null,
       replySource,
       detectedIntent: intent,
-      usedGreetingVariant: intent === 'greeting',
+      usedGreetingVariant: intent === 'greeting' && (replySource !== 'fallback' || !accountability),
       model: models.chat,
       usage: (inputTokens !== undefined || outputTokens !== undefined) ? { inputTokens, outputTokens, totalTokens } : undefined,
       decision,
@@ -1720,13 +1723,13 @@ async function handleReply(request: Request, env: Env, principal: PreflightPrinc
     console.error('SEKRET_REPLY_PROVIDER_FAILED');
     return json({
       reply: fallbackReply,
-      tone: intent === 'greeting' ? 'casual' : characterId,
+      tone: accountability ? 'grounded' : intent === 'greeting' ? 'casual' : characterId,
       safetyFlag: false,
       parentShareSummary: null,
       suggestedComfortTool: characterId === 'sekret' ? 'self-discovery' : null,
       replySource: 'fallback',
       detectedIntent: intent,
-      usedGreetingVariant: intent === 'greeting',
+      usedGreetingVariant: intent === 'greeting' && !accountability,
       model: models.chat,
       decision: 'fallback',
       violationCodes: [],
