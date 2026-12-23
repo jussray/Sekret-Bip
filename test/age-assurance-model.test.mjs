@@ -42,7 +42,11 @@ test('age onboarding screen stores assurance metadata instead of raw evidence', 
 test('welcome is a one-page onboarding entry without bypassing age assurance', async () => {
   const welcome = await read('app/(onboarding)/welcome.tsx');
 
-  assert.match(welcome, /One page/);
+  assert.match(welcome, /Your space/);
+  assert.match(welcome, /Choose your age range/);
+  assert.doesNotMatch(welcome, /decision\?\.actionLabel \?\? 'Choose your age range'/);
+  assert.match(welcome, /decision\?\.actionLabel \?\? 'Select an age range to continue'/);
+  assert.match(welcome, /disabled=\{!decision\}/);
   assert.match(welcome, /AGE_OPTIONS/);
   assert.match(welcome, /decideAgeAssurance/);
   assert.match(welcome, /persistDecision/);
