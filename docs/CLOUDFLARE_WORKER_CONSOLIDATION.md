@@ -1,91 +1,105 @@
 # Cloudflare Worker Topology and Consolidation
 
-Last reviewed: 2026-08-19
+Last reviewed: 2026-08-28
 
 ## Decision
 
-Se’kret Bip has multiple distinct Cloudflare authorities that must not be collapsed into one Worker identity:
+Se’kret Bip has distinct Cloudflare authorities that must not be collapsed:
 
-1. `sekret-bip` — Cloudflare Pages frontend project;
-2. `sekret-backend` — canonical API/backend Worker;
-3. `sekret` — separate founder-confirmed active Worker whose exact live route/custom-domain ownership must be read back from Cloudflare before any mutation;
-4. `sekret-backend-alpha` — separate founder-gated non-production Worker.
+1. `sekret-bip` — Pages frontend;
+2. `sekret-backend` — canonical public API and privileged platform Worker;
+3. `bip` — active companion Worker under its current provider name, with previous provider name `sekret` retained as lineage;
+4. `sekret-backend-alpha` — founder-gated non-production Worker.
 
-`bip-mail` remains the legacy migration/retirement target. `sekret` is **not** a retirement target and must not be deleted, detached, renamed, or have its routes/triggers/secrets reassigned merely because repository code proves `sekret-backend` is the canonical API Worker.
+`bip-mail` is retired. `bip` must not be deleted, detached, repurposed, or treated as legacy until exact provider route/binding ownership and rollback are proven.
 
-> **Current release boundary:** [#696](https://github.com/jussray/Sekret-Bip/issues/696) owns exact production proof. Repository topology is not a substitute for live Cloudflare route/domain readback.
+## Current repository routing
 
-## Canonical backend authority
+The checked-in client remains single-homed:
 
-`worker/voice-entry.ts` is the configured `sekret-backend` production entry point and exports both Cloudflare handler types:
+```text
+EXPO_PUBLIC_BACKEND_URL=https://api.sekretbip.net
+                            |
+                            v
+                    sekret-backend
+```
 
-- `fetch()` delegates ordinary HTTP/API work to `worker/observed-index.ts`;
-- `email()` delegates inbound mail to `worker/email-router.ts`.
+The current `wrangler.toml` maps `api.sekretbip.net` to `sekret-backend`. The companion provider rename does not change that public routing contract.
 
-The backend router owns Sekret reply, voice, transcription, Bridge summary, authentication, rate limiting, safety, push, and supporting backend business logic. This proves what `sekret-backend` owns; it does **not** prove that another Cloudflare Worker named `sekret` is unused or safe to retire.
+## Companion contract
 
-The repository contract pins `api.sekretbip.net` to `sekret-backend`. The exact current hostname, routes, custom domains, triggers, and traffic owned by `sekret` remain provider truth and must be observed before any route change.
+The product-level `/api/sekret/*` naming remains stable even though the current Cloudflare Worker resource is named `bip`. Source continues to group reply, voice, transcription, style/identity enforcement, and companion safety behavior behind that contract.
 
-## Cutover gate for `bip-mail`
+## Best-fit target topology
 
-Do not delete `bip-mail` first. Complete this order in the Cloudflare dashboard/provider control plane:
+```text
+                           +---------------------------+
+client -> api.sekretbip.net -> sekret-backend          |
+                           | public/platform authority |
+                           +-------------+-------------+
+                                         |
+                           /api/sekret/*  | Service Binding
+                                         v
+                           +---------------------------+
+                           | bip                       |
+                           | companion execution plane |
+                           +---------------------------+
+```
 
-1. Deploy or confirm the exact intended `sekret-backend` release.
-2. Confirm the canonical backend health route succeeds.
-3. Open Email Routing for the Bip domain.
-4. Change every supported alias Worker action from `bip-mail` to `sekret-backend`:
-   - `hello`;
-   - `support`;
-   - `parents`;
-   - `safety`;
-   - `privacy`;
-   - `legal`;
-   - `security`.
-5. Send a controlled message to every alias.
-6. Confirm every message reaches the verified destination and preserves the expected `X-Bip-*` classification headers.
-7. Confirm `bip-mail` has no remaining Email Routing rules, routes, triggers, service bindings, queues, cron schedules, or custom domains.
-8. Only then delete `bip-mail`.
+Cloudflare Service Bindings remain the preferred boundary. The client should not learn two public Worker URLs.
 
-Rollback: restore the prior Email Routing Worker action before deleting anything if any alias fails.
+### `bip` should own
 
-## Preservation gate for `sekret`
+- companion reply inference;
+- runtime style/identity enforcement;
+- companion safety-response logic coupled to generation;
+- TTS/transcription;
+- AI/voice provider selection;
+- least-privilege companion telemetry.
 
-`sekret` is a separate Worker authority and **must not be deleted** from repository assumptions or provider state.
+### `sekret-backend` should own
 
-Before any change involving `sekret`, retain exact provider route/custom-domain readback showing:
+- stable `api.sekretbip.net` ingress;
+- shared auth/rate-limit/release controls;
+- Bridge privacy-sensitive data work;
+- Supabase service-role operations;
+- inbound email and privileged platform logic.
 
-- routes and custom domains;
-- service bindings;
-- queues, cron triggers, Durable Objects, KV, D1, R2, and Analytics Engine bindings;
-- environment variables and secret names without exposing secret values;
-- Git repository and branch connection;
-- current build/deploy trigger policy;
-- recent request volume and error logs;
-- the exact public hostname(s) currently served by the Worker.
+## Migration sequence for `bip`
 
-If the provider readback shows a binding conflict with Pages or `sekret-backend`, repair only the exact conflicting binding after founder authorization. Do not infer that `sekret` is disposable from the presence of `sekret-backend`.
+1. **Provider census:** prove current immutable `bip` identity and retain the previous provider name `sekret` as provenance; read routes, custom domains, workers.dev, service bindings, secret names, Git/build trigger, versions, request volume, and known callers.
+2. **Compatibility proof:** prove current `/api/sekret/*` shapes against the companion Worker.
+3. **Least privilege:** keep `SUPABASE_SERVICE_ROLE_KEY` backend-only unless separately justified.
+4. **Telemetry seam:** replace direct broad-privilege persistence with a narrow backend/internal path.
+5. **Service binding:** add `sekret-backend -> bip` and delegate only `/api/sekret/*`.
+6. **Controlled proof:** verify reply, voice, transcription, auth denial, rate limiting, fallback, trace identity, and telemetry.
+7. **Production cutover:** explicitly approve and apply provider binding/routing mutation.
+8. **Exact release proof:** bind backend version, `bip` version, service binding, Supabase state, and production Playwright/device journeys.
+9. Remove duplicate companion code from `sekret-backend` only after rollback confidence exists.
+
+Rollback remains server-side: disable delegation and return `/api/sekret/*` to the previously proven local backend implementation.
 
 ## Provider-safe app-domain rule
 
-The app-domain reconciler must treat both `sekret` and `sekret-backend` as protected Worker identities. A provider mutation must fail closed until the exact Worker attached to the target hostname is explicitly identified from live provider readback.
+Provider automation must treat both `bip` and `sekret-backend` as protected identities. It must fail closed until the exact Worker attached to a target hostname/binding is identified from live provider readback.
 
-In particular:
-
-- `api.sekretbip.net` remains bound to canonical backend Worker `sekret-backend`;
-- `sekret` remains independently protected;
-- Pages `sekret-bip` remains an independent frontend authority;
-- a 405/Access response on the public app hostname is evidence of interception, not proof of which Worker may be safely removed;
-- no broad wildcard route may be deleted automatically.
+- `api.sekretbip.net` remains on `sekret-backend` during migration;
+- `bip` remains independently protected;
+- Pages `sekret-bip` remains independent frontend authority;
+- broad wildcard routes, service bindings, secrets, and custom domains are never automatic deletion targets;
+- a 405 or Access response is interception evidence, not deletion authority.
 
 ## Completion evidence
 
-Topology repair is complete only when all applicable current-use claims have fresh evidence:
+The split is complete only when:
 
-- `sekret-bip` serves the intended frontend release marker where Pages is authoritative;
-- `sekret-backend` passes exact release identity and backend health on its canonical API hostname;
-- `sekret` has an explicit retained provider route/custom-domain ownership receipt;
-- all supported email aliases route through the intended backend email handler;
-- `bip-mail` has no remaining provider authority before retirement;
-- Founder Control Room records the exact target, provider observations, actions, and rollback boundary.
+- `sekret-bip` serves the intended frontend release marker;
+- `sekret-backend` serves the exact backend release at `api.sekretbip.net`;
+- `bip` has a retained provider ownership receipt and exact companion release identity;
+- the `sekret-backend -> bip` service binding is read back;
+- companion journeys pass through `bip`;
+- Bridge/email remain correct on the backend;
+- no broad service-role credential was copied into `bip`;
+- Founder Control Room records proof and rollback.
 
-Deleting or detaching a Worker without the preceding route and binding audit is not consolidation. It is an outage lottery ticket.
+Deleting or detaching a Worker without the preceding route/binding audit is not consolidation. It is an outage lottery ticket.

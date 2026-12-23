@@ -40,7 +40,10 @@ test('reconciliation follows the recorded canonical safety runtime contract', ()
 
   assert.match(coordinator, /\.eq\('user_id', user\.id\)/);
   assert.match(coordinator, /parent_notified_at/);
-  assert.match(edge, /\.insert\(\{[\s\S]*user_id,[\s\S]*source_table,[\s\S]*source_id:/i);
+  assert.match(
+    edge,
+    /\.insert\(\{[\s\S]*user_id:\s*metadata\.user_id,[\s\S]*source_table:\s*sourceTable,[\s\S]*source_id:\s*metadata\.record_id,/i,
+  );
   assert.match(edge, /parent_notified_at/);
 });
 
@@ -90,13 +93,15 @@ test('dynamic proof covers canonical insert, owner, linked parent, stranger, cli
     'canonical_service_insert_allowed',
     'teen_owner_read_allowed',
     'linked_parent_read_allowed',
+    'unverified_linked_parent_read_denied',
+    'guardian_downgrade_revokes_read',
     'unrelated_user_read_denied',
     'authenticated_client_insert_denied',
     'revoked_parent_read_denied',
   ]) {
     assert.match(probe, new RegExp(check));
   }
-  assert.match(probe, /expected 6 safety runtime checks/i);
+  assert.match(probe, /expected 8 safety runtime checks/i);
   assert.match(probe, /where passed is not true/i);
 });
 
@@ -113,4 +118,26 @@ test('migration is transactional and adds an owner-time index', () => {
   assert.match(migration, /commit;\s*$/i);
   assert.match(migration, /idx_safety_alerts_user_created/i);
   assert.match(migration, /\(user_id, created_at desc\)/i);
+});
+const legacySnapshotMigrationPath = path.join(
+  root,
+  'supabase',
+  'migrations',
+  '20260626_parent_teen_snapshot_view.sql',
+);
+const legacySnapshotMigration = fs.readFileSync(legacySnapshotMigrationPath, 'utf8');
+const activitySummaryMigrationPath = path.join(
+  root,
+  'supabase',
+  'migrations',
+  '20260626052642_create_teen_activity_summary_and_parent_snapshot.sql',
+);
+const activitySummaryMigration = fs.readFileSync(activitySummaryMigrationPath, 'utf8');
+
+test('legacy parent snapshot defers to the canonical table-creating migration on clean replay', () => {
+  assert.match(legacySnapshotMigration, /to_regclass\('public\.teen_activity_summary'\) is not null/i);
+  assert.match(legacySnapshotMigration, /execute \$sql\$[\s\S]*create or replace view public\.parent_teen_activity_snapshot/i);
+  assert.match(legacySnapshotMigration, /deferred to canonical migration 20260626052642/i);
+  assert.match(activitySummaryMigration, /create table if not exists public\.teen_activity_summary/i);
+  assert.match(activitySummaryMigration, /create or replace view public\.parent_teen_activity_snapshot/i);
 });
