@@ -288,3 +288,87 @@ test('Worker authority verifier treats an undeployed founder-gated alpha as vali
     assert.equal(raw.includes(dedicated), false);
   } finally { await rm(tempDir, { recursive: true, force: true }); }
 });
+async function workerCollectionFixture({ invalidPath = null, invalidResult, omitResult = false } = {}) {
+  const originalFetch = globalThis.fetch;
+  const envKeys = ['CLOUDFLARE_ACCOUNT_ID','CLOUDFLARE_WORKERS_BUILDS_API_TOKEN','CLOUDFLARE_API_TOKEN','EVIDENCE_PATH','GITHUB_REF','GITHUB_SHA'];
+  const originalEnv = Object.fromEntries(envKeys.map((key) => [key, process.env[key]]));
+  const tempDir = await mkdtemp(join(tmpdir(), 'bip-cloudflare-collection-shape-'));
+  const evidencePath = join(tempDir, 'receipt.json');
+  const accountId = 'collection-shape-fixture';
+  const token = 'cfut_synthetic_collection_shape';
+  const tags = { bip: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'sekret-backend': 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', 'sekret-backend-alpha': 'cccccccccccccccccccccccccccccccc' };
+  const lists = {
+    '/bip/triggers': [],
+    '/bip/builds': [],
+    '/sekret-backend/triggers': [{ trigger_uuid:'prod-trigger', branch_includes:['main'], branch_excludes:[], build_command:'', deploy_command:'npm run deploy:api:production', deleted_on:null }],
+    '/sekret-backend/builds': [],
+    '/sekret-backend-alpha/triggers': [],
+  };
+  process.env.CLOUDFLARE_ACCOUNT_ID = accountId;
+  process.env.CLOUDFLARE_WORKERS_BUILDS_API_TOKEN = token;
+  delete process.env.CLOUDFLARE_API_TOKEN;
+  process.env.EVIDENCE_PATH = evidencePath;
+  process.env.GITHUB_REF = 'refs/heads/main';
+  process.env.GITHUB_SHA = '4444444444444444444444444444444444444444';
+  const ok = (result) => ({ ok: true, status: 200, json: async () => ({ success: true, result }) });
+  globalThis.fetch = async (url, options = {}) => {
+    assert.equal(options.headers?.Authorization, 'Bearer ' + token);
+    assert.equal(options.method || 'GET', 'GET');
+    const text = String(url);
+    if (text.endsWith('/user/tokens/verify')) return ok({ status:'active' });
+    if (text.endsWith(`/accounts/${accountId}/workers/scripts`)) return ok(Object.entries(tags).map(([id, tag]) => ({ id, tag })));
+    for (const [worker, tag] of Object.entries(tags)) {
+      for (const list of ['triggers', 'builds']) {
+        const fixturePath = '/' + worker + '/' + list;
+        if (!text.endsWith(`/builds/workers/${tag}/${list}${list === 'builds' ? '?per_page=50' : ''}`) || !Object.hasOwn(lists, fixturePath)) continue;
+        if (fixturePath === invalidPath) {
+          if (omitResult) return { ok: true, status: 200, json: async () => ({ success: true }) };
+          return ok(invalidResult);
+        }
+        return ok(lists[fixturePath]);
+      }
+    }
+    throw new Error('Unexpected fixture request');
+  };
+  let thrown;
+  try { await import(`${workerVerifierUrl.href}?collection-shape=${tempDir}`); } catch (error) { thrown = error; }
+  finally {
+    globalThis.fetch = originalFetch;
+    for (const key of envKeys) {
+      if (originalEnv[key] === undefined) delete process.env[key];
+      else process.env[key] = originalEnv[key];
+    }
+  }
+  try {
+    const raw = await readFile(evidencePath, 'utf8');
+    assert.equal(raw.includes(token), false);
+    return { thrown, receipt: JSON.parse(raw) };
+  } finally { await rm(tempDir, { recursive: true, force: true }); }
+}
+
+test('valid empty provider collections preserve disabled separate build connection and verified main-only backend', async () => {
+  const { thrown, receipt } = await workerCollectionFixture();
+  assert.equal(thrown, undefined);
+  assert.equal(receipt.status, 'verified');
+  assert.equal(receipt.workersAuthorityVerified, true);
+  assert.equal(receipt.separateWorker.buildConnectionState, 'disabled');
+  assert.equal(receipt.productionWorker.verifiedMainOnly, true);
+});
+
+for (const fixture of [
+  { invalidPath:'/bip/triggers', invalidResult:null },
+  { invalidPath:'/bip/triggers', omitResult:true },
+  { invalidPath:'/bip/builds', invalidResult:{} },
+  { invalidPath:'/sekret-backend/builds', invalidResult:[null] },
+  { invalidPath:'/sekret-backend-alpha/triggers', invalidResult:{} },
+]) {
+  test('malformed provider collection fails closed: ' + JSON.stringify(fixture), async () => {
+    const { thrown, receipt } = await workerCollectionFixture(fixture);
+    assert.ok(thrown instanceof Error);
+    assert.equal(receipt.status, 'blocked');
+    assert.equal(receipt.workersAuthorityVerified, false);
+    assert.equal(receipt.failure?.code, 'provider-collection-shape-invalid');
+    assert.equal(receipt.failure?.providerStatus, 200);
+    assert.equal(receipt.failure?.providerPath.includes('collection-shape-fixture'), false);
+  });
+}
