@@ -4,11 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
-import {
-  DEFAULT_APPLICATION_NAME,
-  DEFAULT_TARGET_HOSTNAME,
-  rollbackRunCreatedPublicApexAccess,
-} from '../scripts/reconcile-cloudflare-public-apex-access.mjs';
+import { rollbackRunCreatedPublicApexAccess } from '../scripts/reconcile-cloudflare-public-apex-access.mjs';
 
 const reconciler = await readFile('scripts/reconcile-cloudflare-public-apex-access.mjs', 'utf8');
 const workflow = await readFile('.github/workflows/reconcile-cloudflare-public-apex-access.yml', 'utf8');
@@ -29,80 +25,203 @@ test('managed Access identity is selected before destination validation', () => 
   );
 });
 
-test('ambiguous Access create outcomes stay unknown and never acquire rollback authority', () => {
+test('ambiguous Access create outcomes carry durable correlation and stay unknown only when readback cannot attribute them', () => {
+  assert.match(reconciler, /status:\s*'create-pending'/);
+  assert.match(reconciler, /mutationAttribution:\s*'correlation-pending'/);
+  assert.match(reconciler, /createCorrelation/);
+  assert.match(reconciler, /preCreateAppIds/);
+  assert.match(reconciler, /pollCorrelatedManagedCandidate/);
   assert.match(reconciler, /status:\s*'mutation-state-unknown'/);
   assert.match(reconciler, /mutationAttribution:\s*'unproven'/);
   assert.match(reconciler, /observedManagedCandidateCount/);
-  assert.doesNotMatch(reconciler, /createdApp\s*=\s*recoverCreateCandidates/);
+  assert.match(reconciler, /mutationAttribution = 'correlation-readback'/);
   assert.match(reconciler, /ROLLBACK_MUTATION_ATTRIBUTION_UNPROVEN/);
 });
 
-test('rollback cleanup preserves an unknown mutation receipt instead of claiming no rollback is required', async () => {
-  const directory = await mkdtemp(join(tmpdir(), 'sekret-access-rollback-'));
-  const originalFetch = globalThis.fetch;
-  let providerRequestCount = 0;
-  globalThis.fetch = async () => {
-    providerRequestCount += 1;
-    throw new Error('unknown mutation cleanup must not call the provider');
+test('create-pending evidence is durable before the provider POST', () => {
+  const pendingIndex = reconciler.indexOf("status: 'create-pending'");
+  const createIndex = reconciler.indexOf('createdApp = await createPublicBypassApplication(config, createCorrelation)');
+  const evidenceIndex = reconciler.indexOf("status: 'created-awaiting-proof'", createIndex);
+  const policyIndex = reconciler.indexOf('const policies = await listPolicies(config, createdApp.id)', createIndex);
+  const runtimeIndex = reconciler.indexOf('const runtimeAfter = await waitForPublicRuntime(config)', createIndex);
+
+  assert.ok(pendingIndex >= 0, 'pending correlation evidence must exist');
+  assert.ok(createIndex > pendingIndex, 'pending correlation evidence must be written before the provider create');
+  assert.ok(evidenceIndex > createIndex, 'rollback-capable evidence must follow a successful or correlated create identity');
+  assert.ok(policyIndex > evidenceIndex, 'rollback-capable evidence must precede post-create provider readback');
+  assert.ok(runtimeIndex > evidenceIndex, 'rollback-capable evidence must precede runtime proof');
+  assert.match(reconciler, /mutationAttribution = 'provider-returned-id'/);
+  assert.match(reconciler, /mutationAttribution = 'correlation-readback'/);
+});
+
+test('rollback cleanup can identify and delete one correlated app after cancellation during create', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'sekret-access-correlated-rollback-'));
+  const evidencePath = join(directory, 'evidence.json');
+  const correlation = 'run-correlation-123';
+  const evidence = {
+    schemaVersion: 2,
+    status: 'create-pending',
+    mutationState: 'pending',
+    mutationAttribution: 'correlation-pending',
+    mutationPerformed: false,
+    rollbackPerformed: false,
+    targetHostname: 'sekretbip.net',
+    applicationName: 'sekretbip.net - public apex bypass',
+    createCorrelation: correlation,
+    preCreateAppIds: ['pre-existing-app'],
   };
-  const cases = [
-    ['unknown status', { status: 'mutation-state-unknown' }],
-    ['unknown mutation state', { mutationState: 'unknown' }],
-    ['explicitly unproven attribution', { mutationAttribution: 'unproven' }],
-    [
-      'performed mutation without proven attribution',
-      { mutationPerformed: true, mutationAttribution: undefined },
-    ],
-  ];
+  const originalFetch = globalThis.fetch;
+  const methods = [];
+
+  globalThis.fetch = async (url, options = {}) => {
+    const method = options.method || 'GET';
+    methods.push(method);
+    const parsed = new URL(url);
+    if (method === 'GET' && parsed.pathname.endsWith('/access/apps')) {
+      return new Response(JSON.stringify({
+        success: true,
+        result: [
+          {
+            id: 'pre-existing-app',
+            name: 'another app',
+            destinations: [{ type: 'public', uri: 'example.com/*' }],
+          },
+          {
+            id: 'correlated-app',
+            name: 'sekretbip.net - public apex bypass',
+            destinations: [{ type: 'public', uri: 'sekretbip.net/*' }],
+          },
+        ],
+        result_info: { total_pages: 1 },
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
+    if (method === 'GET' && parsed.pathname.endsWith('/access/apps/correlated-app/policies')) {
+      return new Response(JSON.stringify({
+        success: true,
+        result: [
+          {
+            name: `Bypass public Se’kret apex [run:${correlation}]`,
+            decision: 'bypass',
+            include: [{ everyone: {} }],
+          },
+        ],
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
+    if (method === 'DELETE' && parsed.pathname.endsWith('/access/apps/correlated-app')) {
+      return new Response(JSON.stringify({ success: true, result: {} }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }
+    throw new Error(`Unexpected fetch ${method} ${url}`);
+  };
 
   try {
-    for (const [name, override] of cases) {
-      const evidencePath = join(directory, `${name.replaceAll(' ', '-')}.json`);
-      const evidence = {
-        status: 'apply-failed',
-        mutationState: 'known',
-        mutationPerformed: false,
-        mutationAttribution: 'none',
-        rollbackPerformed: false,
-        targetHostname: DEFAULT_TARGET_HOSTNAME,
-        applicationName: DEFAULT_APPLICATION_NAME,
-        ...override,
-      };
-      await writeFile(evidencePath, `${JSON.stringify(evidence)}\n`, 'utf8');
+    await writeFile(evidencePath, `${JSON.stringify(evidence)}\n`, 'utf8');
+    const result = await rollbackRunCreatedPublicApexAccess({
+      env: {
+        CLOUDFLARE_ACCESS_API_TOKEN: 'test-token',
+        CLOUDFLARE_ACCOUNT_ID: 'test-account',
+        BIP_PUBLIC_ACCESS_EVIDENCE_PATH: evidencePath,
+      },
+    });
+    const persisted = JSON.parse(await readFile(evidencePath, 'utf8'));
 
-      const result = await rollbackRunCreatedPublicApexAccess({
-        env: {
-          CLOUDFLARE_ACCESS_API_TOKEN: 'test-token',
-          CLOUDFLARE_ACCOUNT_ID: 'test-account',
-          BIP_PUBLIC_ACCESS_EVIDENCE_PATH: evidencePath,
-        },
-      });
-      const persisted = JSON.parse(await readFile(evidencePath, 'utf8'));
-
-      assert.equal(result.status, 'rollback-blocked-mutation-state-unproven', name);
-      assert.equal(persisted.status, 'rollback-blocked-mutation-state-unproven', name);
-      assert.equal(persisted.mutationState, 'unknown', name);
-      assert.equal(persisted.rollbackPerformed, false, name);
-      assert.notEqual(persisted.status, 'rollback-not-required', name);
-    }
-    assert.equal(providerRequestCount, 0, 'unknown mutation cleanup must not acquire provider authority');
+    assert.equal(result.status, 'rolled-back-after-proof-failure');
+    assert.equal(persisted.status, 'rolled-back-after-proof-failure');
+    assert.equal(persisted.mutationPerformed, true);
+    assert.equal(persisted.mutationAttribution, 'correlation-readback');
+    assert.equal(persisted.rollbackPerformed, true);
+    assert.equal(persisted.managedApplication.id, 'correlated-app');
+    assert.ok(methods.includes('DELETE'));
   } finally {
     globalThis.fetch = originalFetch;
     await rm(directory, { recursive: true, force: true });
   }
 });
 
-test('a provider-returned create identity is durably recorded before post-create proof calls', () => {
-  const createIndex = reconciler.indexOf('createdApp = await createPublicBypassApplication(config)');
-  const evidenceIndex = reconciler.indexOf("status: 'created-awaiting-proof'", createIndex);
-  const policyIndex = reconciler.indexOf('const policies = await listPolicies(config, createdApp.id)', createIndex);
-  const runtimeIndex = reconciler.indexOf('const runtimeAfter = await waitForPublicRuntime(config)', createIndex);
+test('rollback cleanup preserves every unknown mutation representation instead of claiming no rollback is required', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'sekret-access-rollback-'));
+  const evidencePath = join(directory, 'evidence.json');
+  const evidenceBase = {
+    schemaVersion: 2,
+    mutationPerformed: false,
+    rollbackPerformed: false,
+    targetHostname: 'sekretbip.net',
+    applicationName: 'sekretbip.net - public apex bypass',
+  };
+  const cases = [
+    {
+      name: 'unknown status',
+      evidence: { ...evidenceBase, status: 'mutation-state-unknown' },
+    },
+    {
+      name: 'unknown mutationState',
+      evidence: { ...evidenceBase, status: 'planned-existing-bypass', mutationState: 'unknown' },
+    },
+    {
+      name: 'unproven attribution',
+      evidence: { ...evidenceBase, status: 'planned-existing-bypass', mutationAttribution: 'unproven' },
+    },
+    {
+      name: 'claimed mutation without attribution',
+      evidence: { ...evidenceBase, status: 'created-awaiting-proof', mutationPerformed: true },
+    },
+  ];
 
-  assert.ok(createIndex >= 0, 'create call must exist');
-  assert.ok(evidenceIndex > createIndex, 'rollback-capable evidence must follow a successful create response');
-  assert.ok(policyIndex > evidenceIndex, 'rollback-capable evidence must precede post-create provider readback');
-  assert.ok(runtimeIndex > evidenceIndex, 'rollback-capable evidence must precede runtime proof');
-  assert.match(reconciler, /mutationAttribution:\s*'provider-returned-id'/);
+  try {
+    for (const testCase of cases) {
+      await t.test(testCase.name, async () => {
+        await writeFile(evidencePath, `${JSON.stringify(testCase.evidence)}\n`, 'utf8');
+
+        const result = await rollbackRunCreatedPublicApexAccess({
+          env: {
+            CLOUDFLARE_ACCESS_API_TOKEN: 'test-token',
+            CLOUDFLARE_ACCOUNT_ID: 'test-account',
+            BIP_PUBLIC_ACCESS_EVIDENCE_PATH: evidencePath,
+          },
+        });
+        const persisted = JSON.parse(await readFile(evidencePath, 'utf8'));
+
+        assert.equal(result.status, 'rollback-blocked-mutation-state-unproven');
+        assert.deepEqual(persisted, testCase.evidence);
+        assert.notEqual(persisted.status, 'rollback-not-required');
+      });
+    }
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test('rollback cleanup rewrites only a proven no-mutation receipt as not required', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'sekret-access-no-rollback-'));
+  const evidencePath = join(directory, 'evidence.json');
+  const evidence = {
+    schemaVersion: 2,
+    status: 'blocked-existing-public-app',
+    mutationPerformed: false,
+    rollbackPerformed: false,
+    targetHostname: 'sekretbip.net',
+    applicationName: 'sekretbip.net - public apex bypass',
+  };
+
+  try {
+    await writeFile(evidencePath, `${JSON.stringify(evidence)}\n`, 'utf8');
+    const result = await rollbackRunCreatedPublicApexAccess({
+      env: {
+        CLOUDFLARE_ACCESS_API_TOKEN: 'test-token',
+        CLOUDFLARE_ACCOUNT_ID: 'test-account',
+        BIP_PUBLIC_ACCESS_EVIDENCE_PATH: evidencePath,
+      },
+    });
+    const persisted = JSON.parse(await readFile(evidencePath, 'utf8'));
+
+    assert.equal(result.status, 'rollback-not-required');
+    assert.equal(persisted.status, 'rollback-not-required');
+    assert.equal(persisted.rollbackPerformed, false);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
 });
 
 test('post-mutation provider and runtime requests have explicit abort deadlines', () => {
@@ -121,8 +240,8 @@ test('workflow cleanup covers cancellation as well as ordinary failure', () => {
 
 test('production browser contract follows the public apex destination', () => {
   assert.match(productionFrontDoor, /https:\/\/sekretbip\.net\//);
-  assert.match(productionFrontDoor, /hostname\)\.toBe\('sekretbip\.net'\)/);
-  assert.doesNotMatch(productionFrontDoor, /app\.sekretbip\.net/);
+  assert.match(productionFrontDoor, /assertPublicFrontDoor\(page, PUBLIC_APEX_URL\);\s*expect\(finalUrl\.hostname\)\.toBe\('sekretbip\.net'\)/);
+  assert.match(productionFrontDoor, /assertPublicFrontDoor\(page, PUBLIC_APP_URL\);\s*expect\(finalUrl\.hostname\)\.toBe\('app\.sekretbip\.net'\)/);
   assert.match(browserContract, /sekretbip\\\.net/);
   assert.doesNotMatch(
     browserContract,
