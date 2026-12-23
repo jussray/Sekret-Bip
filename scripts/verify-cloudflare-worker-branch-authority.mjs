@@ -310,7 +310,15 @@ async function get(providerPath) {
       providerCode,
     });
   }
-  return payload?.result;
+  const rows = payload?.result;
+  // An unreadable collection is not evidence of disabled triggers or zero active builds.
+  if (!Array.isArray(rows) || rows.some((row) => !row || typeof row !== 'object' || Array.isArray(row))) {
+    fail('provider-collection-shape-invalid', `GET ${retainedProviderPath} returned an invalid provider collection`, {
+      providerPath: retainedProviderPath,
+      providerStatus: response.status,
+    });
+  }
+  return rows;
 }
 
 writeReceipt();
