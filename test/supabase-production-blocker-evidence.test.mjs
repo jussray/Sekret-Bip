@@ -6,6 +6,7 @@ import test from 'node:test';
 
 import {
   PRODUCTION_HISTORY_AUTHORITY_FLOOR,
+  retainSupabaseTargetIdentityFailureEvidence,
   verifySupabaseProductionSchema,
 } from '../scripts/verify-supabase-production-schema.mjs';
 import { publishProductionReleaseBlocker } from '../scripts/publish-production-release-observation.mjs';
@@ -57,7 +58,8 @@ test('missing Supabase token fails closed and retains redacted schema evidence',
   assert.equal(fs.existsSync(evidencePath), true);
   const evidenceText = fs.readFileSync(evidencePath, 'utf8');
   const evidence = JSON.parse(evidenceText);
-  assert.equal(evidence.schemaVersion, 2);
+  assert.equal(evidence.schemaVersion, 3);
+  assert.equal(evidence.supabaseIdentity, null);
   assert.equal(evidence.verified, false);
   assert.equal(evidence.status, 'configuration-invalid');
   assert.equal(evidence.error, 'missing_supabase_access_token');
@@ -70,6 +72,32 @@ test('missing Supabase token fails closed and retains redacted schema evidence',
   assert.deepEqual(evidence.missingCanonicalVersions, []);
   assert.deepEqual(evidence.unexpectedRecentVersions, []);
   assert.doesNotMatch(evidenceText, /Bearer|secret-token/i);
+});
+
+test('target identity HTTP 401 fails before schema query but still retains bounded redacted evidence', async () => {
+  const { migrationsDir, evidencePath } = migrationFixture('sekret-schema-target-block-');
+  const token = 'secret-token-must-not-be-retained';
+
+  const evidence = await retainSupabaseTargetIdentityFailureEvidence({
+    token,
+    projectRef: 'tbsevonvegdnlyjgplmm',
+    migrationsDir,
+    evidencePath,
+  }, new Error('SUPABASE_TARGET_VERIFY_HTTP_401'));
+
+  assert.equal(evidence.schemaVersion, 3);
+  assert.equal(evidence.supabaseIdentity, null);
+  assert.equal(evidence.verified, false);
+  assert.equal(evidence.status, 'provider-auth-failed');
+  assert.equal(evidence.error, 'supabase_access_token_rejected');
+  assert.equal(evidence.expectedVersion, SCHEMA_HEAD);
+  assert.equal(evidence.liveMaxVersion, null);
+  assert.equal(evidence.schemaComparisonPerformed, false);
+  assert.equal(evidence.detail, 'Supabase target verification failed with HTTP 401 before schema evaluation.');
+
+  const evidenceText = fs.readFileSync(evidencePath, 'utf8');
+  assert.doesNotMatch(evidenceText, new RegExp(token));
+  assert.doesNotMatch(evidenceText, /Bearer/i);
 });
 
 test('response-body transport failure retains provider-query evidence', async () => {
@@ -98,7 +126,8 @@ test('response-body transport failure retains provider-query evidence', async ()
   assert.equal(fs.existsSync(evidencePath), true);
   const evidenceText = fs.readFileSync(evidencePath, 'utf8');
   const evidence = JSON.parse(evidenceText);
-  assert.equal(evidence.schemaVersion, 2);
+  assert.equal(evidence.schemaVersion, 3);
+  assert.equal(evidence.supabaseIdentity, null);
   assert.equal(evidence.verified, false);
   assert.equal(evidence.status, 'provider-query-failed');
   assert.equal(evidence.error, 'management_api_response_read_failed');
@@ -113,13 +142,20 @@ test('blocked release receipt names Supabase preflight failure without inventing
   const schemaEvidencePath = path.join(tmp, 'supabase-production-schema.json');
   const missingCloudflarePath = path.join(tmp, 'cloudflare-native-deploy.json');
   fs.writeFileSync(schemaEvidencePath, JSON.stringify({
-    schemaVersion: 2,
+    schemaVersion: 3,
     verified: false,
     status: 'configuration-invalid',
     projectRef: 'tbsevonvegdnlyjgplmm',
+    supabaseIdentity: null,
     authorityFloorVersion: PRODUCTION_HISTORY_AUTHORITY_FLOOR,
     expectedVersion: SCHEMA_HEAD,
     liveMaxVersion: null,
+    circleAuthObserved: true,
+    circleAuthCount: 3,
+    circleAuthExpected: 4,
+    publicRoleObserved: true,
+    publicRoleCount: 2,
+    publicRoleExpected: 0,
     requiredCanonicalVersions: [],
     representedCanonicalVersions: [],
     acceptedAliasVersions: [],
@@ -173,6 +209,47 @@ test('blocked release receipt names Supabase preflight failure without inventing
   assert.match(published, /Repository migration head: `20260811134000`/);
   assert.match(published, /Live migration head: `not observed`/);
   assert.match(published, /Witness error: `missing_supabase_access_token`/);
+  assert.match(published, /Circle authenticated-only policies: `3\/4`/);
+  assert.match(published, /PUBLIC-role policies: `2\/0`/);
   assert.match(published, /Observer error: `none reported`/);
   assert.doesNotMatch(published, /Evidence file was not found at .*cloudflare-native-deploy/);
+});
+
+
+test('modern blocker never substitutes Management schema evidence for a missing runtime witness', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sekret-modern-schema-receipt-'));
+  const schemaPath = path.join(tmp, 'supabase-management-api-schema.json');
+  const runtimePath = path.join(tmp, 'supabase-runtime-contract-health.json');
+  const originalFetch = globalThis.fetch;
+  const comments = [];
+  try {
+    fs.writeFileSync(schemaPath, JSON.stringify({schemaVersion: 3, verified: true,
+      status: 'verified', expectedVersion: SCHEMA_HEAD}), 'utf8');
+    globalThis.fetch = async (url, options = {}) => {
+      if (String(url).includes('?per_page=100')) return jsonResponse([]);
+      comments.push(JSON.parse(options.body).body);
+      return jsonResponse({id: 1234}, 201);
+    };
+    const env = {
+      GITHUB_TOKEN: 'synthetic-test-token', GITHUB_REPOSITORY: 'jussray/Sekret-Bip',
+      GITHUB_RUN_ID: '123', EXPECTED_RELEASE_SHA: SHA, RELEASE_OBSERVATION_ISSUE: '696',
+      VERIFICATION_JOB_STATUS: 'failure',
+      RELEASE_STEP_OUTCOMES: JSON.stringify({supabase_schema: 'failure', supabase_management_identity: 'success'}),
+      CLOUDFLARE_EVIDENCE_PATH: path.join(tmp, 'missing-cloudflare.json'),
+      SUPABASE_SCHEMA_EVIDENCE_PATH: schemaPath,
+      SUPABASE_RUNTIME_HEALTH_EVIDENCE_PATH: runtimePath,
+    };
+    await publishProductionReleaseBlocker(env);
+    assert.match(comments[0], /Readiness state: `evidence-missing`/);
+    assert.match(comments[0], /Runtime evidence retained: `no`/);
+    assert.match(comments[0], /Witness verified: `yes`/);
+    fs.writeFileSync(runtimePath, JSON.stringify({status: 'drift', verified: false, httpStatus: 503}), 'utf8');
+    await publishProductionReleaseBlocker(env);
+    assert.match(comments[1], /Readiness state: `supabase-drift`/);
+    assert.match(comments[1], /Runtime witness verified: `no`/);
+    assert.doesNotMatch(comments[1], /## VERIFIED:/);
+  } finally {
+    globalThis.fetch = originalFetch;
+    fs.rmSync(tmp, {recursive: true, force: true});
+  }
 });
