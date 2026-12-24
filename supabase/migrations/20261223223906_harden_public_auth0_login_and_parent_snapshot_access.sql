@@ -26,4 +26,12 @@ ALTER POLICY "teen_activity_summary: parent read"
     )
   );
 
-REVOKE ALL PRIVILEGES ON TABLE public.login FROM anon, authenticated;
+-- The legacy login relation exists in production but is absent from clean rebuilds.
+-- Revoke its public-role access when present without making fresh migration replay depend on it.
+DO $
+BEGIN
+  IF to_regclass('public.login') IS NOT NULL THEN
+    EXECUTE 'REVOKE ALL PRIVILEGES ON TABLE public.login FROM anon, authenticated';
+  END IF;
+END
+$;
