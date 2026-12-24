@@ -15,7 +15,7 @@ The companion-purpose split does **not** move email into `sekret`. `sekret` is r
 
 `bip-mail` is the retired legacy email Worker and must not regain production authority.
 
-The historical cutover rule remains explicit for contract compatibility: change the Worker action from `bip-mail` to `sekret-backend` only after exact Email Routing/provider evidence proves the target and rollback. Current provider-absent evidence means `bip-mail` must not be recreated.
+The historical cutover rule remains explicit for contract compatibility: change the Worker action from `bip-mail` to `sekret-backend` only after exact Email Routing/provider evidence proves the target and rollback. Read-only provider metadata observed on 2026-12-23T23:16:42.210Z instead shows the legacy `bip-mail` service present on `mail.sekretbip.net` with a provider-reported active version. This is a discrepancy against the retired/no-new-authority policy, not a new runtime approval. Preserve the existing service and domain pending founder ownership, route, delivery and rollback review; do not recreate, delete, detach, repoint or grant authority from this dated observation. The approved canonical Worker and historical cutover gate above remain unchanged.
 
 ## Supported inbox aliases
 

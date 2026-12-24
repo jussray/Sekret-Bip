@@ -57,8 +57,20 @@
     {
       "name": "bip-mail",
       "kind": "worker",
-      "status": "retired-provider-absent",
-      "action": "do-not-recreate"
+      "status": "retired-provider-present-ownership-review",
+      "action": "do-not-recreate",
+      "providerObservation": {
+        "observedAt": "2026-12-23T23:16:42.210Z",
+        "source": "read-only-worker-domain-and-deployment-metadata",
+        "hostname": "mail.sekretbip.net",
+        "environment": "production",
+        "deploymentId": "5fbf1007-f937-4748-8831-7329c591341a",
+        "activeVersionId": "3bcd3a88-a7fc-4811-a184-668c95d7f903",
+        "trafficPercent": 100,
+        "authority": "not-granted",
+        "mutationAuthority": "none",
+        "preservation": "retain-existing-service-and-domain-pending-founder-ownership-review"
+      }
     }
   ]
 }
