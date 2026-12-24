@@ -6,20 +6,20 @@ import { pathToFileURL } from 'node:url';
 // not a credential. Short hexadecimal segments avoid a generic secret detector
 // misclassifying the 64-digit migration digest as a token.
 // The pinned history covers every production migration at or after the
-// authority floor, including the 2026-12-23 parent snapshot hardening migration.
+// authority floor, including the 2026-12-23 parent snapshot and 2026-12-24 permanent-account social-surface migrations.
 const HISTORY_DIGEST_SEGMENTS = Object.freeze([
-  '9c955265eaf2c970',
-  '76921bbf9a208150',
-  'f882a80b4defa3b1',
-  '918f5d06ad407cd9',
+  'c6781d9d621aeb8d',
+  '5d08cb717528ecec',
+  'bb5965c7362d9371',
+  '357e2e4b1c4a9e91',
 ]);
 
 export const RUNTIME_SCHEMA_WITNESS = Object.freeze({
   contractVersion: '20260927185000',
   authorityFloorVersion: '20260805170500',
   expectedHistorySha256: HISTORY_DIGEST_SEGMENTS.join(''),
-  expectedLiveMaxVersion: '20261223223906',
-  expectedHistoryCount: 40,
+  expectedLiveMaxVersion: '20261224223629',
+  expectedHistoryCount: 41,
   expectedPgjwtInstalled: true,
   expectedPgjwtVersion: '0.2.0',
 });
