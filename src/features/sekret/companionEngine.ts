@@ -15,6 +15,7 @@ import {
 } from '@/utils/api';
 import { buildSekretPresence } from '../../../services/sekretPresence';
 import {
+  isCrisisInput,
   getLocalSafetyFallback,
   recoverSafetyResourcesFromUpstreamFallback,
   shouldBypassReplyGuard,
@@ -150,7 +151,7 @@ const CRISIS_PATTERN =
   /\b(kill myself|killing myself|end my life|want to die|suicid(?:e|al)|self[- ]?harm(?:ing|ed|s)?|hurt myself|hurting myself|cut myself|cutting myself|disappear forever|run away|abuse(?:s|d)?|abusing|assault(?:s|ed|ing)?|unsafe|not safe|danger|emergency)\b/i;
 
 export function isSafetyTrigger(text: string): boolean {
-  return CRISIS_PATTERN.test(text);
+  return CRISIS_PATTERN.test(text) || isCrisisInput(text);
 }
 
 // ── Surface mapping ────────────────────────────────────────────────────────────
