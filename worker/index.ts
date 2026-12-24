@@ -1,5 +1,6 @@
 import worker, { CRISIS_RE, crisisReply } from './sekret-reply';
 import { getFallbackAccountability } from '../services/sekretFallbackAccountability';
+import { isCrisisInput } from '../services/sekretSafety';
 import { synthesizeWithPiper, type PiperTtsEnv, type PiperCharacterId } from './piper-tts';
 import { authenticate, type AuthEnv, type Principal } from './auth';
 import { handleBridgeSummaryGenerate } from './bridge-summary';
@@ -403,7 +404,7 @@ export default {
 
       if (!env.OPENAI_API_KEY) {
         // Degraded path: crisis text must never receive a canned greeting.
-        if (CRISIS_RE.test(userText)) {
+        if (CRISIS_RE.test(userText) || isCrisisInput(userText)) {
           return json(crisisReply(prepared.style.actorId === 'suhana' ? 'raylene' : prepared.style.actorId === 'sy' ? 'rylane' : prepared.style.actorId, false), 200, cors);
         }
         // Direct admissions use the delegated fallback and its identity/safety precedence.
