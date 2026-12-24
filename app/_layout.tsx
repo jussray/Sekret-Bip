@@ -64,7 +64,10 @@ function RouteBoundary() {
     if (isSupabaseConfigured && !isAuthenticated) {
       const isPublicRoot = first === '';
       const isPublicOnboarding = first === '(onboarding)' && PUBLIC_ONBOARDING_SEGMENTS.has(second);
-      if (!isPublicRoot && first !== '(auth)' && !isPublicOnboarding) {
+      // The public, local-only doorway chooser grants no account or data access.
+      // Match the exact leaf; never exempt nested or similarly named routes.
+      const isPublicDoorway = first === 'find-family' && routeSegments.length === 1;
+      if (!isPublicRoot && first !== '(auth)' && !isPublicOnboarding && !isPublicDoorway) {
         router.replace('/(auth)/login');
       }
       return;
