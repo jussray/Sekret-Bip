@@ -10,6 +10,7 @@ import { buildConversationPhaseInstruction, getConversationPhase } from '../serv
 import { buildRuntimeStyleInstruction, normalizeReplyActor, resolveRuntimeStyle } from './runtime-style';
 
 import { getFallbackAccountability } from '../services/sekretFallbackAccountability';
+import { isCrisisInput } from '../services/sekretSafety';
 
 type CharacterId = 'raylene' | 'rylane' | 'cloud' | 'night' | 'sekret' | 'parentCoach';
 type Surface = 'journal' | 'voiceBip' | 'comfort' | 'circle' | 'parentBridge' | 'selfDiscovery' | 'parentCoach';
@@ -1308,6 +1309,7 @@ function detectIntent(text: string, history: ConversationTurn[]): ConversationIn
   const t = text.trim().toLowerCase();
 
   if (CRISIS_RE.test(text)) return 'safety_crisis';
+  if (isCrisisInput(text)) return 'safety_crisis';
 
   if (IDENTITY_RE.test(text)) return 'identity_question';
 
@@ -1588,7 +1590,7 @@ async function handleReply(request: Request, env: Env, principal: PreflightPrinc
   const userName = normalizeUserName(body);
   const intent = detectIntent(userText, history);
 
-  if (intent === 'safety_crisis' || CRISIS_RE.test(userText)) return json(crisisReply(characterId, parentSharingEnabled));
+  if (intent === 'safety_crisis' || CRISIS_RE.test(userText) || isCrisisInput(userText)) return json(crisisReply(characterId, parentSharingEnabled));
 
   if (intent === 'identity_question') return json(identityReply(characterId));
 
