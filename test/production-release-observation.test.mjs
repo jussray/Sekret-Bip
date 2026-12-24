@@ -212,8 +212,8 @@ test('builds a separate blocked receipt without claiming verification', () => {
 test('blocked publication keeps failed runtime evidence separate from successful Management evidence', () => {
   const runtimeEvidence = {
     status: 'drift', verified: false, httpStatus: 503,
-    expected: {expectedLiveMaxVersion: '20261223223906'},
-    witness: {liveMaxVersion: '20261223223906'},
+    expected: {expectedLiveMaxVersion: '20261224223629'},
+    witness: {liveMaxVersion: '20261224223629'},
   };
   const schemaEvidence = {status: 'verified', verified: true};
   const base = {expectedSha: SHA, repository: 'jussray/Sekret-Bip', runId: '123',
