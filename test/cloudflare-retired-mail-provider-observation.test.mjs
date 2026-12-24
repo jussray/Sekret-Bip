@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
+const targets=JSON.parse(read('config/cloudflare-targets.json'));
+const row=targets.legacyDashboardServices.find(x=>x.name==='bip-mail');
+test('dated provider presence is not canonical or redeployment authority',()=>{
+ assert.equal(row.status,'retired-provider-present-ownership-review');
+ assert.equal(row.action,'do-not-recreate');
+ assert.equal(targets.production.worker.name,'sekret-backend');
+ assert.equal(targets.providerInventory.workers.includes('bip-mail'),false);
+ assert.equal(targets.separateWorkerAuthorities.bip.status,'founder-confirmed-renamed-from-sekret');
+ assert.equal(targets.nonProduction.worker.provisioningAuthority,'explicit-founder-approval-required');
+ const o=row.providerObservation;
+ assert.equal(o.observedAt,'2026-12-23T23:16:42.210Z');
+ assert.equal(o.source,'read-only-worker-domain-and-deployment-metadata');
+ assert.equal(o.hostname,'mail.sekretbip.net');assert.equal(o.environment,'production');
+ assert.equal(o.deploymentId,'5fbf1007-f937-4748-8831-7329c591341a');assert.equal(o.activeVersionId,'3bcd3a88-a7fc-4811-a184-668c95d7f903');
+ assert.equal(o.trafficPercent,100);
+ assert.equal(o.authority,'not-granted');assert.equal(o.mutationAuthority,'none');
+ assert.equal(o.preservation,'retain-existing-service-and-domain-pending-founder-ownership-review');
+});
+test('email routing docs preserve retirement and the approval gate while reporting discrepancy',()=>{
+ const doc=read('docs/CLOUDFLARE_EMAIL_ROUTING.md');
+ assert.match(doc,/retired legacy email Worker and must not regain production authority/);
+ assert.match(doc,/change the Worker action from `bip-mail` to `sekret-backend` only after exact Email Routing\/provider evidence/);
+ assert.doesNotMatch(doc,/Current provider-absent evidence/);
+ assert.match(doc,/Preserve the existing service and domain pending founder ownership/);
+ assert.match(doc,/do not recreate, delete, detach, repoint or grant authority/);
+});
