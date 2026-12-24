@@ -16,7 +16,8 @@ const schemaWitnessMigrationPath = 'supabase/migrations/20260927185000_productio
 const migration = read(migrationPath);
 const markerMigration = read(markerMigrationPath);
 const schemaWitnessMigration = read(schemaWitnessMigrationPath);
-const parentSnapshotHardeningMigration = read('supabase/migrations/20261224223629_harden_public_auth0_login_and_parent_snapshot_access.sql');
+const parentSnapshotHardeningMigration = read('supabase/migrations/20261223223906_harden_public_auth0_login_and_parent_snapshot_access.sql');
+const socialSurfacesPermanentAccountsMigration = read('supabase/migrations/20261006040000_social_surfaces_permanent_accounts_only.sql');
 const runtimeSchemaVerifier = read('scripts/verify-supabase-runtime-contract-health.mjs');
 const packageJson = JSON.parse(read('package.json'));
 const qualityGate = read('.github/workflows/quality-gate.yml');
@@ -168,4 +169,39 @@ test('production parent snapshot and public login hardening is source-controlled
   assert.ok(parentSnapshotHardeningMigration.includes("pl.status = 'active'"));
   assert.ok(parentSnapshotHardeningMigration.includes('REVOKE ALL PRIVILEGES ON TABLE public.login FROM anon, authenticated'));
   assert.doesNotMatch(parentSnapshotHardeningMigration, /GRANT .* TO anon/);
+});
+
+
+test('social and parent surfaces are source-controlled as permanent-account-only', () => {
+  const guardedTables = [
+    'friendships',
+    'circles',
+    'circle_members',
+    'circle_posts',
+    'posts',
+    'post_comments',
+    'post_reactions',
+    'crews',
+    'crew_check_ins',
+    'crew_check_in_shares',
+    'crew_encouragements',
+    'scrapbook_entries',
+    'parent_mood_summaries',
+    'parent_notes',
+  ];
+  for (const table of guardedTables) {
+    assert.ok(
+      socialSurfacesPermanentAccountsMigration.includes(`'${table}'`),
+      `missing permanent-account guard for ${table}`,
+    );
+  }
+  assert.match(
+    socialSurfacesPermanentAccountsMigration,
+    /create policy %I on public\.%I as restrictive for all to authenticated/,
+  );
+  assert.match(
+    socialSurfacesPermanentAccountsMigration,
+    /auth\.jwt\(\).*is_anonymous/s,
+  );
+  assert.match(socialSurfacesPermanentAccountsMigration, /with check/);
 });
