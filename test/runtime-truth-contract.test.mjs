@@ -158,13 +158,14 @@ test('observed December 23 witness passes and predecessor or mutated evidence fa
 
 
 test('production parent snapshot and public login hardening is source-controlled', () => {
-  assert.match(parentSnapshotHardeningMigration, /ALTER VIEW public\\.parent_teen_activity_snapshot SET \\(security_invoker = true\\)/);
-  assert.match(parentSnapshotHardeningMigration, /REVOKE ALL PRIVILEGES ON TABLE public\\.parent_teen_activity_snapshot FROM anon/);
-  assert.match(parentSnapshotHardeningMigration, /GRANT SELECT ON TABLE public\\.parent_teen_activity_snapshot TO authenticated/);
-  assert.match(parentSnapshotHardeningMigration, /ALTER POLICY "teen_activity_summary: teen all"/);
-  assert.match(parentSnapshotHardeningMigration, /public\\.is_non_anonymous_user\\(\\)/);
-  assert.match(parentSnapshotHardeningMigration, /ALTER POLICY "teen_activity_summary: parent read"/);
-  assert.match(parentSnapshotHardeningMigration, /pl\\.status = 'active'/);
-  assert.match(parentSnapshotHardeningMigration, /REVOKE ALL PRIVILEGES ON TABLE public\\.login FROM anon, authenticated/);
-  assert.doesNotMatch(parentSnapshotHardeningMigration, /GRANT .* ON TABLE public\\.login TO anon|GRANT .* ON TABLE public\\.parent_teen_activity_snapshot TO anon/);
+  assert.ok(parentSnapshotHardeningMigration.includes('ALTER VIEW public.parent_teen_activity_snapshot SET (security_invoker = true)'));
+  assert.ok(parentSnapshotHardeningMigration.includes('REVOKE ALL PRIVILEGES ON TABLE public.parent_teen_activity_snapshot FROM anon'));
+  assert.ok(parentSnapshotHardeningMigration.includes('REVOKE ALL PRIVILEGES ON TABLE public.parent_teen_activity_snapshot FROM authenticated'));
+  assert.ok(parentSnapshotHardeningMigration.includes('GRANT SELECT ON TABLE public.parent_teen_activity_snapshot TO authenticated'));
+  assert.ok(parentSnapshotHardeningMigration.includes('ALTER POLICY "teen_activity_summary: teen all"'));
+  assert.ok(parentSnapshotHardeningMigration.includes('public.is_non_anonymous_user()'));
+  assert.ok(parentSnapshotHardeningMigration.includes('ALTER POLICY "teen_activity_summary: parent read"'));
+  assert.ok(parentSnapshotHardeningMigration.includes("pl.status = 'active'"));
+  assert.ok(parentSnapshotHardeningMigration.includes('REVOKE ALL PRIVILEGES ON TABLE public.login FROM anon, authenticated'));
+  assert.doesNotMatch(parentSnapshotHardeningMigration, /GRANT .* TO anon/);
 });
