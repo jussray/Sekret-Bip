@@ -16,6 +16,7 @@ const schemaWitnessMigrationPath = 'supabase/migrations/20260927185000_productio
 const migration = read(migrationPath);
 const markerMigration = read(markerMigrationPath);
 const schemaWitnessMigration = read(schemaWitnessMigrationPath);
+const parentSnapshotHardeningMigration = read('supabase/migrations/20261223223906_harden_public_auth0_login_and_parent_snapshot_access.sql');
 const runtimeSchemaVerifier = read('scripts/verify-supabase-runtime-contract-health.mjs');
 const packageJson = JSON.parse(read('package.json'));
 const qualityGate = read('.github/workflows/quality-gate.yml');
@@ -78,11 +79,11 @@ test('production deploy verification checks live Supabase runtime and schema fin
   assert.match(runtimeHealth, /\.rpc\('sekret_production_schema_witness'\)/);
   assert.match(runtimeHealth, /contractVersion: '20260927185000'/);
   assert.ok(runtimeHealth.includes("expectedHistorySha256: HISTORY_DIGEST_SEGMENTS.join('')"));
-  assert.match(runtimeHealth, /expectedLiveMaxVersion: '20261207121252'/);
-  assert.match(runtimeHealth, /expectedHistoryCount: 39/);
+  assert.match(runtimeHealth, /expectedLiveMaxVersion: '20261223223906'/);
+  assert.match(runtimeHealth, /expectedHistoryCount: 40/);
   // Both consumers must reconstruct the same precise 64-digit non-secret
   // history checksum; the split literal is not a scanner exclusion.
-  const witnessSegments = ["a2f3b9e6bfac6975","8c75ccac28c64f65","94fd24ef1c9d5629","0d5a43d67531b73a"];
+  const witnessSegments = ["9c955265eaf2c970","76921bbf9a208150","f882a80b4defa3b1","918f5d06ad407cd9"];
   assert.equal(witnessSegments.join('').length, 64);
   assert.match(witnessSegments.join(''), /^[a-f0-9]{64}$/);
   for (const source of [runtimeHealth, runtimeSchemaVerifier]) {
@@ -95,8 +96,8 @@ test('production deploy verification checks live Supabase runtime and schema fin
   // independently observed bounded history, never divergent snapshots.
   for (const field of [
     "expectedHistorySha256: HISTORY_DIGEST_SEGMENTS.join('')",
-    "expectedLiveMaxVersion: '20261207121252'",
-    'expectedHistoryCount: 39',
+    "expectedLiveMaxVersion: '20261223223906'",
+    'expectedHistoryCount: 40',
   ]) {
     assert.ok(runtimeHealth.includes(field), `missing Edge witness: ${field}`);
     assert.ok(runtimeSchemaVerifier.includes(field), `missing verifier witness: ${field}`);
@@ -118,18 +119,18 @@ test('local and hosted gates both run runtime truth contracts', () => {
 });
 
 
-test('observed December 7 witness passes and predecessor or mutated evidence fails closed', () => {
-  const digest = ["a2f3b9e6bfac6975","8c75ccac28c64f65","94fd24ef1c9d5629","0d5a43d67531b73a"].join('');
+test('observed December 23 witness passes and predecessor or mutated evidence fails closed', () => {
+  const digest = ["9c955265eaf2c970","76921bbf9a208150","f882a80b4defa3b1","918f5d06ad407cd9"].join('');
   const predecessor = ["6edc0ccb4eff92b8","2ae4f73a77509876","3a46a51ca22ce05b","7fcb8e01bfccbe0c"].join('');
   const witness = {
     contractVersion: '20260927185000',
     authorityFloorVersion: '20260805170500',
     expectedHistorySha256: digest,
     historySha256: digest,
-    expectedLiveMaxVersion: '20261207121252',
-    liveMaxVersion: '20261207121252',
-    expectedHistoryCount: 39,
-    historyCount: 39,
+    expectedLiveMaxVersion: '20261223223906',
+    liveMaxVersion: '20261223223906',
+    expectedHistoryCount: 40,
+    historyCount: 40,
     expectedPgjwtInstalled: true,
     pgjwtInstalled: true,
     expectedPgjwtVersion: '0.2.0',
@@ -153,4 +154,17 @@ test('observed December 7 witness passes and predecessor or mutated evidence fai
   assert.equal(evaluateRuntimeContractHealth({ ...payload, contracts: [{ ...contract, actualVersion: '20260715060001' }] }).verified, false);
   assert.equal(evaluateRuntimeContractHealth({ ...payload, healthy: false }).verified, false);
   assert.equal(evaluateRuntimeContractHealth({ ...payload, missing: [{ contractKey: 'fixture' }] }).verified, false);
+});
+
+
+test('production parent snapshot and public login hardening is source-controlled', () => {
+  assert.match(parentSnapshotHardeningMigration, /ALTER VIEW public\\.parent_teen_activity_snapshot SET \\(security_invoker = true\\)/);
+  assert.match(parentSnapshotHardeningMigration, /REVOKE ALL PRIVILEGES ON TABLE public\\.parent_teen_activity_snapshot FROM anon/);
+  assert.match(parentSnapshotHardeningMigration, /GRANT SELECT ON TABLE public\\.parent_teen_activity_snapshot TO authenticated/);
+  assert.match(parentSnapshotHardeningMigration, /ALTER POLICY "teen_activity_summary: teen all"/);
+  assert.match(parentSnapshotHardeningMigration, /public\\.is_non_anonymous_user\\(\\)/);
+  assert.match(parentSnapshotHardeningMigration, /ALTER POLICY "teen_activity_summary: parent read"/);
+  assert.match(parentSnapshotHardeningMigration, /pl\\.status = 'active'/);
+  assert.match(parentSnapshotHardeningMigration, /REVOKE ALL PRIVILEGES ON TABLE public\\.login FROM anon, authenticated/);
+  assert.doesNotMatch(parentSnapshotHardeningMigration, /GRANT .* ON TABLE public\\.login TO anon|GRANT .* ON TABLE public\\.parent_teen_activity_snapshot TO anon/);
 });
