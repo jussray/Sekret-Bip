@@ -16,7 +16,7 @@ const schemaWitnessMigrationPath = 'supabase/migrations/20260927185000_productio
 const migration = read(migrationPath);
 const markerMigration = read(markerMigrationPath);
 const schemaWitnessMigration = read(schemaWitnessMigrationPath);
-const parentSnapshotHardeningMigration = read('supabase/migrations/20261223223906_harden_public_auth0_login_and_parent_snapshot_access.sql');
+const parentSnapshotHardeningMigration = read('supabase/migrations/20261224223629_harden_public_auth0_login_and_parent_snapshot_access.sql');
 const runtimeSchemaVerifier = read('scripts/verify-supabase-runtime-contract-health.mjs');
 const packageJson = JSON.parse(read('package.json'));
 const qualityGate = read('.github/workflows/quality-gate.yml');
@@ -79,11 +79,11 @@ test('production deploy verification checks live Supabase runtime and schema fin
   assert.match(runtimeHealth, /\.rpc\('sekret_production_schema_witness'\)/);
   assert.match(runtimeHealth, /contractVersion: '20260927185000'/);
   assert.ok(runtimeHealth.includes("expectedHistorySha256: HISTORY_DIGEST_SEGMENTS.join('')"));
-  assert.match(runtimeHealth, /expectedLiveMaxVersion: '20261223223906'/);
-  assert.match(runtimeHealth, /expectedHistoryCount: 40/);
+  assert.match(runtimeHealth, /expectedLiveMaxVersion: '20261224223629'/);
+  assert.match(runtimeHealth, /expectedHistoryCount: 41/);
   // Both consumers must reconstruct the same precise 64-digit non-secret
   // history checksum; the split literal is not a scanner exclusion.
-  const witnessSegments = ["9c955265eaf2c970","76921bbf9a208150","f882a80b4defa3b1","918f5d06ad407cd9"];
+  const witnessSegments = ["c6781d9d621aeb8d","5d08cb717528ecec","bb5965c7362d9371","357e2e4b1c4a9e91"];
   assert.equal(witnessSegments.join('').length, 64);
   assert.match(witnessSegments.join(''), /^[a-f0-9]{64}$/);
   for (const source of [runtimeHealth, runtimeSchemaVerifier]) {
@@ -96,8 +96,8 @@ test('production deploy verification checks live Supabase runtime and schema fin
   // independently observed bounded history, never divergent snapshots.
   for (const field of [
     "expectedHistorySha256: HISTORY_DIGEST_SEGMENTS.join('')",
-    "expectedLiveMaxVersion: '20261223223906'",
-    'expectedHistoryCount: 40',
+    "expectedLiveMaxVersion: '20261224223629'",
+    'expectedHistoryCount: 41',
   ]) {
     assert.ok(runtimeHealth.includes(field), `missing Edge witness: ${field}`);
     assert.ok(runtimeSchemaVerifier.includes(field), `missing verifier witness: ${field}`);
@@ -119,18 +119,18 @@ test('local and hosted gates both run runtime truth contracts', () => {
 });
 
 
-test('observed December 23 witness passes and predecessor or mutated evidence fails closed', () => {
-  const digest = ["9c955265eaf2c970","76921bbf9a208150","f882a80b4defa3b1","918f5d06ad407cd9"].join('');
+test('observed December 24 witness passes and predecessor or mutated evidence fails closed', () => {
+  const digest = ["c6781d9d621aeb8d","5d08cb717528ecec","bb5965c7362d9371","357e2e4b1c4a9e91"].join('');
   const predecessor = ["6edc0ccb4eff92b8","2ae4f73a77509876","3a46a51ca22ce05b","7fcb8e01bfccbe0c"].join('');
   const witness = {
     contractVersion: '20260927185000',
     authorityFloorVersion: '20260805170500',
     expectedHistorySha256: digest,
     historySha256: digest,
-    expectedLiveMaxVersion: '20261223223906',
-    liveMaxVersion: '20261223223906',
-    expectedHistoryCount: 40,
-    historyCount: 40,
+    expectedLiveMaxVersion: '20261224223629',
+    liveMaxVersion: '20261224223629',
+    expectedHistoryCount: 41,
+    historyCount: 41,
     expectedPgjwtInstalled: true,
     pgjwtInstalled: true,
     expectedPgjwtVersion: '0.2.0',
