@@ -167,7 +167,10 @@ test('production parent snapshot and public login hardening is source-controlled
   assert.ok(parentSnapshotHardeningMigration.includes('public.is_non_anonymous_user()'));
   assert.ok(parentSnapshotHardeningMigration.includes('ALTER POLICY "teen_activity_summary: parent read"'));
   assert.ok(parentSnapshotHardeningMigration.includes("pl.status = 'active'"));
-  assert.ok(parentSnapshotHardeningMigration.includes('DO $login_revoke
+  assert.ok(parentSnapshotHardeningMigration.includes("DO $login_revoke$"));
+  assert.ok(parentSnapshotHardeningMigration.includes("IF to_regclass('public.login') IS NOT NULL THEN"));
+  assert.ok(parentSnapshotHardeningMigration.includes("EXECUTE 'REVOKE ALL PRIVILEGES ON TABLE public.login FROM anon, authenticated'"));
+  assert.ok(parentSnapshotHardeningMigration.includes("END $login_revoke$;"));
   assert.ok(parentSnapshotHardeningMigration.includes("EXECUTE 'REVOKE ALL PRIVILEGES ON TABLE public.login FROM anon, authenticated'"));
   assert.doesNotMatch(parentSnapshotHardeningMigration, /GRANT .* TO anon/);
 });
