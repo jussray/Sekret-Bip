@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseEnv } from 'node:util';
 
 const PUBLIC_CONFIG_NAMES = [
@@ -25,15 +25,14 @@ function canonicalBuildRoot(cwd) {
 
 function readProductionEnvLayer(root, name) {
   if (!PRODUCTION_ENV_LAYERS.includes(name)) throw new Error('PUBLIC_WEB_LOCAL_AGENT_ENV_UNREADABLE');
-  const filenameByLayer = new Map([
-    ['.env', path.join(root, '.env')],
-    ['.env.local', path.join(root, '.env.local')],
-    ['.env.production', path.join(root, '.env.production')],
-    ['.env.production.local', path.join(root, '.env.production.local')],
+  const layerUrlByName = new Map([
+    ['.env', new URL('.env', pathToFileURL(root + path.sep))],
+    ['.env.local', new URL('.env.local', pathToFileURL(root + path.sep))],
+    ['.env.production', new URL('.env.production', pathToFileURL(root + path.sep))],
+    ['.env.production.local', new URL('.env.production.local', pathToFileURL(root + path.sep))],
   ]);
-  const filename = filenameByLayer.get(name);
-  if (typeof filename !== 'string') throw new Error('PUBLIC_WEB_LOCAL_AGENT_ENV_UNREADABLE');
-  if (path.dirname(filename) !== root || path.basename(filename) !== name || !filename.startsWith(root.endsWith(path.sep) ? root : root + path.sep)) {
+  const filename = layerUrlByName.get(name);
+  if (!(filename instanceof URL) || fileURLToPath(filename) !== root + path.sep + name) {
     throw new Error('PUBLIC_WEB_LOCAL_AGENT_ENV_UNREADABLE');
   }
   let observed;
