@@ -1,5 +1,15 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { createSyncReceiptTracker, type CloudSyncStatus, type CloudSyncWork } from '@/utils/syncReceipt';
+import { createSyncReceiptTracker, type CloudSyncReceipt, type CloudSyncStatus, type CloudSyncWork, type CurrentSyncSession } from '@/utils/syncReceipt';
+
+type WorkResult = { ok: true; receipt: CloudSyncReceipt | void } | { ok: false };
+
+async function observeCloudWork(work: CloudSyncWork, subject: string | null, current: CurrentSyncSession): Promise<WorkResult> {
+  try {
+    return { ok: true, receipt: await work(subject, current) };
+  } catch {
+    return { ok: false };
+  }
+}
 
 /**
  * Observes only explicit cloud acknowledgement. Legacy void operations remain
@@ -21,14 +31,9 @@ export function useSyncStatus(subject: string | null, sessionIdentity: object | 
     const attempt = tracker.begin(scope);
     if (!attempt) return; // A stale callback has no authority to start a write.
     setRecord({ scope, status: attempt.subject ? 'syncing' : 'local' });
-    try {
-      const receipt = await work(attempt.subject, () => tracker.isSessionCurrent(attempt));
-      const status = tracker.settle(attempt, receipt);
-      if (status !== null) setRecord({ scope, status });
-    } catch {
-      const status = tracker.settle(attempt, { outcome: 'failed' });
-      if (status !== null) setRecord({ scope, status });
-    }
+    const result = await observeCloudWork(work, attempt.subject, () => tracker.isSessionCurrent(attempt));
+    const status = tracker.settle(attempt, result.ok ? result.receipt : { outcome: 'failed' });
+    if (status !== null) setRecord({ scope, status });
   }, [scope, tracker]);
 
   return { syncStatus: record.scope === scope ? record.status : 'idle', withSyncWrap };

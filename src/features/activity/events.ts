@@ -68,8 +68,8 @@ function notifySubscribers(event: ActivityEvent): void {
   }
 }
 
-async function persistEvent(userId: string, event: ActivityEvent, sb = getSupabase()): Promise<void> {
-  if (!sb) return;
+async function persistEvent(userId: string, event: ActivityEvent, sb = getSupabase()): Promise<boolean> {
+  if (!sb) return false;
   try {
     const { error } = await sb.from('bip_events').insert({
       user_id: userId,
@@ -78,8 +78,10 @@ async function persistEvent(userId: string, event: ActivityEvent, sb = getSupaba
       meta: event.meta ?? {},
     });
     if (error && __DEV__) console.warn('ACTIVITY_EVENT_PERSIST_FAILED');
+    return !error;
   } catch {
     if (__DEV__) console.warn('ACTIVITY_EVENT_PERSIST_EXCEPTION');
+    return false;
   }
 }
 
@@ -89,21 +91,22 @@ async function persistEvent(userId: string, event: ActivityEvent, sb = getSupaba
  * streak paths: they can outlive an account transition. No event is replayed.
  * The event is best-effort and is not a second confirmation of the mood save.
  */
-export async function emitMoodEventForSubject(expectedSubject: string, mood: string, isSessionCurrent: () => boolean): Promise<void> {
-  if (!expectedSubject || !isSessionCurrent()) return;
-  const sb = getSupabase();
-  if (!sb) return;
+export async function emitMoodEventForSubject(expectedSubject: string, mood: string, isSessionCurrent: () => boolean): Promise<boolean> {
   try {
+    if (!expectedSubject || !isSessionCurrent()) return false;
+    const sb = getSupabase();
+    if (!sb) return false;
     const { data, error } = await sb.auth.getUser();
     const user = data?.user;
-    if (error || !user || user.is_anonymous || user.id !== expectedSubject || !isSessionCurrent()) return;
+    if (error || !user || user.is_anonymous || user.id !== expectedSubject || !isSessionCurrent()) return false;
     // The explicit row owner is enforced by the existing provider RLS even
     // if the auth session changes between this check and the insert.
-    await persistEvent(expectedSubject, {
+    return await persistEvent(expectedSubject, {
       type: 'mood_logged', occurredAt: new Date().toISOString(), meta: { mood },
     }, sb);
   } catch {
     // The primary mood operation remains usable without the derived event.
+    return false;
   }
 }
 

@@ -238,10 +238,12 @@ function activityFixture() {
   let anonymous = false;
   let switchAfterMood = false;
   let waitUser = null;
+  let failure = null;
   const client = {
     auth: {
       async getUser() {
         if (waitUser) await waitUser;
+        if (failure === 'auth-throw') throw new Error('synthetic auth failure');
         return { data: { user: subject ? { id: subject, is_anonymous: anonymous } : null }, error: null };
       },
     },
@@ -254,6 +256,8 @@ function activityFixture() {
         },
         async insert(row) {
           eventAttempts.push({ table, row });
+          if (failure === 'insert-throw') throw new Error('synthetic event failure');
+          if (failure === 'insert-denial') return { error: { message: 'synthetic provider denial' } };
           // Existing provider authorization: only the current permanent subject
           // may persist its own row, even if the session switches during a call.
           if (!subject || anonymous || row.user_id !== subject) return { error: { message: 'synthetic RLS denial' } };
@@ -282,6 +286,7 @@ function activityFixture() {
     setSubject(value) { subject = value; },
     setAnonymous(value) { anonymous = value; },
     switchOnMoodAcknowledgement() { switchAfterMood = true; },
+    setFailure(value) { failure = value; },
     delayUserCheck(promise) { waitUser = promise; },
   };
 }
@@ -483,3 +488,38 @@ for (const [name, operation] of receiptOperations) {
     assert.equal(f.calls.length, 1); // no retry or replay
   });
 }
+
+
+test('throwing cloud work settles only the current attempt as failed, never a stale session', async () => {
+  const f = hooksFixture();
+  const h = f.render('synthetic-a', {});
+  await h.withSyncWrap(async () => { throw new Error('synthetic cloud failure'); });
+  assert.equal(f.status(), 'failed');
+  let rejectOld;
+  const old = h.withSyncWrap(() => new Promise((resolve, reject) => { rejectOld = reject; }));
+  const next = f.render('synthetic-b', {});
+  await next.withSyncWrap(async subject => ({ outcome: 'acknowledged', subject }));
+  rejectOld(new Error('synthetic stale failure'));
+  await old;
+  assert.equal(f.status(), 'synced');
+});
+
+test('derived mood event reports provider refusal and throws truthfully, without falsifying primary acknowledgement', async () => {
+  for (const failure of ['auth-throw', 'insert-throw', 'insert-denial']) {
+    const f = activityFixture();
+    f.setFailure(failure);
+    assert.equal(await f.events.emitMoodEventForSubject('synthetic-a', 'synthetic-category', () => true), false);
+    assert.equal(f.eventRows.length, 0);
+    assert.deepEqual(f.effects, []);
+    assert.equal((await f.sync.syncMoodReceipt(moodFixture, 'synthetic-a', () => true)).outcome, 'acknowledged');
+    assert.equal(f.moodWrites.length, 1);
+    assert.equal(f.eventRows.length, 0);
+    assert.deepEqual(f.effects, []);
+  }
+  const f = activityFixture();
+  assert.equal(await f.events.emitMoodEventForSubject('synthetic-a', 'synthetic-category', () => true), true);
+  assert.equal(f.eventRows.length, 1);
+  assert.equal(await f.events.emitMoodEventForSubject('synthetic-b', 'synthetic-category', () => true), false);
+  assert.equal(await f.events.emitMoodEventForSubject('synthetic-a', 'synthetic-category', () => false), false);
+  assert.equal(f.eventRows.length, 1);
+});
