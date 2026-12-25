@@ -12,7 +12,7 @@ const PRODUCTION_ENV_LAYERS = ['.env', '.env.local', '.env.production', '.env.pr
 
 function canonicalBuildRoot(cwd) {
   try {
-    if (typeof cwd !== 'string' || !path.isAbsolute(cwd) || path.resolve(cwd) !== cwd) {
+    if (typeof cwd !== 'string' || !path.isAbsolute(cwd) || path.normalize(cwd) !== cwd) {
       throw new Error('PUBLIC_WEB_LOCAL_AGENT_ENV_UNREADABLE');
     }
     const root = fs.realpathSync(cwd);
@@ -25,7 +25,7 @@ function canonicalBuildRoot(cwd) {
 
 function readProductionEnvLayer(root, name) {
   if (!PRODUCTION_ENV_LAYERS.includes(name)) throw new Error('PUBLIC_WEB_LOCAL_AGENT_ENV_UNREADABLE');
-  const filename = path.resolve(root, name);
+  const filename = path.join(root, name);
   if (path.dirname(filename) !== root || path.basename(filename) !== name || !filename.startsWith(root.endsWith(path.sep) ? root : root + path.sep)) {
     throw new Error('PUBLIC_WEB_LOCAL_AGENT_ENV_UNREADABLE');
   }
