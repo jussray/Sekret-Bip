@@ -25,7 +25,14 @@ function canonicalBuildRoot(cwd) {
 
 function readProductionEnvLayer(root, name) {
   if (!PRODUCTION_ENV_LAYERS.includes(name)) throw new Error('PUBLIC_WEB_LOCAL_AGENT_ENV_UNREADABLE');
-  const filename = path.join(root, name);
+  const filenameByLayer = new Map([
+    ['.env', path.join(root, '.env')],
+    ['.env.local', path.join(root, '.env.local')],
+    ['.env.production', path.join(root, '.env.production')],
+    ['.env.production.local', path.join(root, '.env.production.local')],
+  ]);
+  const filename = filenameByLayer.get(name);
+  if (typeof filename !== 'string') throw new Error('PUBLIC_WEB_LOCAL_AGENT_ENV_UNREADABLE');
   if (path.dirname(filename) !== root || path.basename(filename) !== name || !filename.startsWith(root.endsWith(path.sep) ? root : root + path.sep)) {
     throw new Error('PUBLIC_WEB_LOCAL_AGENT_ENV_UNREADABLE');
   }
