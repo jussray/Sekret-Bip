@@ -1,50 +1,35 @@
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createSyncReceiptTracker, type CloudSyncStatus, type CloudSyncWork } from '@/utils/syncReceipt';
+
 /**
- * hooks/useSyncStatus.ts
- *
- * Guardrail 2 — Sync status product feature.
- *
- * Returns a `syncStatus` value that drives <SyncBadge>.
- * Also exports `withSyncWrap` — a helper that wraps any async save call,
- * sets the status to 'syncing' before and 'synced'/'failed' after,
- * and guarantees the local save always happens first.
- *
- * The hook never talks to Supabase directly — it observes the result of
- * calling sync.ts helpers from within the screen.
- *
- * Usage:
- *
- *   const { syncStatus, withSyncWrap } = useSyncStatus();
- *
- *   const handleSave = () => withSyncWrap(async () => {
- *     // 1. Local save (always happens — sync.ts won't throw)
- *     await saveState({ entries: updatedEntries });
- *     // 2. Cloud sync attempt (silent no-op if Supabase down)
- *     syncJournal(newEntry);
- *   });
- *
- *   return <SyncBadge status={syncStatus} />;
+ * Observes only explicit cloud acknowledgement. Legacy void operations remain
+ * unconfirmed; changing account/session invalidates all earlier attempts.
+ * No data is queued or replayed, and the session object is never read or stored.
  */
+export function useSyncStatus(subject: string | null, sessionIdentity: object | null) {
+  // An ephemeral identity epoch; never a token or persisted identifier.
+  const scope = useMemo(() => Symbol('sync-attempt-scope'), [subject, sessionIdentity]);
+  const tracker = useRef(createSyncReceiptTracker()).current;
+  const [record, setRecord] = useState<{ scope: symbol; status: CloudSyncStatus }>({ scope, status: 'idle' });
 
-import { useCallback, useState } from 'react';
-import { getSupabase } from '@/utils/supabase';
-import type { SyncStatus } from '../components/SyncBadge';
+  useLayoutEffect(() => {
+    tracker.bind(scope, subject);
+    return () => tracker.release(scope);
+  }, [scope, subject, tracker]);
 
-export function useSyncStatus() {
-  const [syncStatus, setSyncStatus] = useState<SyncStatus>('idle');
-
-  const withSyncWrap = useCallback(async (fn: () => Promise<void>) => {
-    // Determine connectivity: if Supabase isn't configured, we're local-only.
-    const isOnline = !!getSupabase();
-
-    setSyncStatus(isOnline ? 'syncing' : 'local');
+  const withSyncWrap = useCallback(async (work: CloudSyncWork) => {
+    const attempt = tracker.begin(scope);
+    if (!attempt) return; // A stale callback has no authority to start a write.
+    setRecord({ scope, status: attempt.subject ? 'syncing' : 'local' });
     try {
-      await fn();
-      setSyncStatus(isOnline ? 'synced' : 'local');
+      const receipt = await work(attempt.subject, () => tracker.isSessionCurrent(attempt));
+      const status = tracker.settle(attempt, receipt);
+      if (status !== null) setRecord({ scope, status });
     } catch {
-      // Local save still happened inside fn() — only cloud failed.
-      setSyncStatus('failed');
+      const status = tracker.settle(attempt, { outcome: 'failed' });
+      if (status !== null) setRecord({ scope, status });
     }
-  }, []);
+  }, [scope, tracker]);
 
-  return { syncStatus, withSyncWrap, setSyncStatus };
+  return { syncStatus: record.scope === scope ? record.status : 'idle', withSyncWrap };
 }

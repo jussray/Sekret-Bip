@@ -68,8 +68,7 @@ function notifySubscribers(event: ActivityEvent): void {
   }
 }
 
-async function persistEvent(userId: string, event: ActivityEvent): Promise<void> {
-  const sb = getSupabase();
+async function persistEvent(userId: string, event: ActivityEvent, sb = getSupabase()): Promise<void> {
   if (!sb) return;
   try {
     const { error } = await sb.from('bip_events').insert({
@@ -84,7 +83,32 @@ async function persistEvent(userId: string, event: ActivityEvent): Promise<void>
   }
 }
 
+/**
+ * Mood events require an acknowledged mood write and its explicit permanent
+ * account subject. Do not feed the unscoped local subscriber, receipt or
+ * streak paths: they can outlive an account transition. No event is replayed.
+ * The event is best-effort and is not a second confirmation of the mood save.
+ */
+export async function emitMoodEventForSubject(expectedSubject: string, mood: string, isSessionCurrent: () => boolean): Promise<void> {
+  if (!expectedSubject || !isSessionCurrent()) return;
+  const sb = getSupabase();
+  if (!sb) return;
+  try {
+    const { data, error } = await sb.auth.getUser();
+    const user = data?.user;
+    if (error || !user || user.is_anonymous || user.id !== expectedSubject || !isSessionCurrent()) return;
+    // The explicit row owner is enforced by the existing provider RLS even
+    // if the auth session changes between this check and the insert.
+    await persistEvent(expectedSubject, {
+      type: 'mood_logged', occurredAt: new Date().toISOString(), meta: { mood },
+    }, sb);
+  } catch {
+    // The primary mood operation remains usable without the derived event.
+  }
+}
+
 export function emitEvent(type: ActivityEventType, meta?: ActivityEventMeta): void {
+  if (type === 'mood_logged') return; // Unbound mood emission cannot own an account event.
   const event: ActivityEvent = { type, occurredAt: new Date().toISOString(), meta };
   notifySubscribers(event);
   void recordMeaningfulReturnReceipt(event);
