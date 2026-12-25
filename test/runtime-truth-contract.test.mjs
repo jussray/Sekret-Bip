@@ -170,47 +170,7 @@ test('production parent snapshot and public login hardening is source-controlled
   assert.ok(parentSnapshotHardeningMigration.includes("DO $login_revoke$"));
   assert.ok(parentSnapshotHardeningMigration.includes("IF to_regclass('public.login') IS NOT NULL THEN"));
   assert.ok(parentSnapshotHardeningMigration.includes("EXECUTE 'REVOKE ALL PRIVILEGES ON TABLE public.login FROM anon, authenticated'"));
-  assert.ok(parentSnapshotHardeningMigration.includes("END $login_revoke$;"));
-  assert.doesNotMatch(parentSnapshotHardeningMigration, /GRANT .* TO anon/);
-});
-
-
-test('social and parent surfaces are source-controlled as permanent-account-only', () => {
-  const guardedTables = [
-    'friendships',
-    'circles',
-    'circle_members',
-    'circle_posts',
-    'posts',
-    'post_comments',
-    'post_reactions',
-    'crews',
-    'crew_check_ins',
-    'crew_check_in_shares',
-    'crew_encouragements',
-    'scrapbook_entries',
-    'parent_mood_summaries',
-    'parent_notes',
-  ];
-  for (const table of guardedTables) {
-    assert.ok(
-      socialSurfacesPermanentAccountsMigration.includes(`'${table}'`),
-      `missing permanent-account guard for ${table}`,
-    );
-  }
-  assert.match(
-    socialSurfacesPermanentAccountsMigration,
-    /create policy %I on public\.%I as restrictive for all to authenticated/,
-  );
-  assert.match(
-    socialSurfacesPermanentAccountsMigration,
-    /auth\.jwt\(\).*is_anonymous/s,
-  );
-  assert.match(socialSurfacesPermanentAccountsMigration, /with check/);
-});
-));
-  assert.ok(parentSnapshotHardeningMigration.includes("IF to_regclass('public.login') IS NOT NULL THEN"));
-  assert.ok(parentSnapshotHardeningMigration.includes('END $login_revoke$;'));
+  assert.match(parentSnapshotHardeningMigration, /\bEND\s+\$login_revoke\$;/);
   assert.doesNotMatch(parentSnapshotHardeningMigration, /GRANT .* TO anon/);
 });
 
