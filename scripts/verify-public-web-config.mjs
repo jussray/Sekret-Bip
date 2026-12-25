@@ -39,7 +39,7 @@ function readProductionEnvLayer(root, name) {
   let fd;
   try {
     observed = fs.lstatSync(filename);
-    if (!observed.isFile() || observed.isSymbolicLink() || fs.realpathSync(filename) !== filename) {
+    if (!observed.isFile() || observed.isSymbolicLink() || fs.realpathSync(filename) !== fileURLToPath(filename)) {
       throw new Error('PUBLIC_WEB_LOCAL_AGENT_ENV_UNREADABLE');
     }
     fd = fs.openSync(filename, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0) | (fs.constants.O_NONBLOCK ?? 0));
