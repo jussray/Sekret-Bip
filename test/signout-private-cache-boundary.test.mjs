@@ -15,14 +15,15 @@ const storageSource = load('../src/utils/storage.ts');
 
 function fixture(failure) {
   const calls = [];
+  const errorCodes = [];
   const step = name => async () => {
     calls.push(name);
     if (failure === name) throw new Error('synthetic private fixture');
   };
-  const {clearPrivateAccountCache} = compile(storageSource, ['clearPrivateAccountCache'], {
-    AsyncStorage: {multiRemove: step('private-cache')},
+  const {clearPrivateAccountCache, saveState} = compile(storageSource, ['clearPrivateAccountCache', 'saveState'], {
+    AsyncStorage: {multiRemove: step('private-cache'), multiSet: step('save-state')},
     clearAllStudyProgress: step('study-cache'),
-    console: {error: code => assert.equal(code, 'SEKRET_STORAGE_CLEAR_PRIVATE_ACCOUNT_CACHE_FAILED')},
+    console: {error: code => { errorCodes.push(code); assert.ok(['SEKRET_STORAGE_CLEAR_PRIVATE_ACCOUNT_CACHE_FAILED', 'SEKRET_STORAGE_SAVE_STATE_FAILED'].includes(code)); }},
   });
   const {endAuthenticatedSession} = compile(sessionSource, ['endAuthenticatedSession'], {
     clearProfileIdentityCache: step('identity-cache'),
@@ -33,7 +34,7 @@ function fixture(failure) {
       return {error: failure === 'sign-out' ? new Error('synthetic sign-out failure') : null};
     }}}),
   });
-  return {endAuthenticatedSession, clearPrivateAccountCache, calls};
+  return {endAuthenticatedSession, clearPrivateAccountCache, saveState, calls, errorCodes};
 }
 
 test('normal explicit logout completes existing cache cleanup before ending authentication', async () => {
@@ -57,4 +58,11 @@ test('external sign-out cleanup retains its best-effort contract; strict callers
   const f = fixture('private-cache');
   await f.clearPrivateAccountCache();
   await assert.rejects(f.clearPrivateAccountCache({strict:true}), /^Error: SEKRET_STORAGE_CLEAR_PRIVATE_ACCOUNT_CACHE_FAILED$/);
+});
+
+test('saveState remains best effort when local persistence fails', async () => {
+  const f = fixture('save-state');
+  await f.saveState({fixture: 'synthetic'});
+  assert.deepEqual(f.calls, ['save-state']);
+  assert.deepEqual(f.errorCodes, ['SEKRET_STORAGE_SAVE_STATE_FAILED']);
 });

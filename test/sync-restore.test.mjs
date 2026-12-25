@@ -95,9 +95,11 @@ test('loadState catches errors and returns empty object (never throws)', () => {
 });
 
 test('saveState catches errors silently (never throws)', () => {
-  const saveFn = storageSrc.slice(storageSrc.indexOf('export const saveState'));
+  const saveMatch = storageSrc.match(/^export const saveState = async\b[\s\S]*?^\};/m);
+  assert.ok(saveMatch, 'saveState must have a complete exported function body');
+  const saveFn = saveMatch[0];
   assert.match(saveFn, /catch.*\{[\s\S]*?console\.error/s);
-  assert.doesNotMatch(saveFn.slice(0, saveFn.indexOf('export const', 10)), /throw /);
+  assert.doesNotMatch(saveFn, /throw /);
 });
 
 test('loadState loads via multiGet (single round-trip for all keys)', () => {
