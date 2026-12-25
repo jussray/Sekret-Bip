@@ -3,28 +3,53 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseEnv } from 'node:util';
 
-function parseEnvFile(filePath) {
-  if (!fs.existsSync(filePath)) return {};
+const PUBLIC_CONFIG_NAMES = [
+  'EXPO_PUBLIC_SUPABASE_URL',
+  'EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY',
+  'EXPO_PUBLIC_BACKEND_URL',
+];
+const PRODUCTION_ENV_LAYERS = ['.env', '.env.local', '.env.production', '.env.production.local'];
 
-  const parsed = {};
-  for (const rawLine of fs.readFileSync(filePath, 'utf8').split(/\r?\n/)) {
-    const line = rawLine.trim();
-    if (!line || line.startsWith('#')) continue;
-
-    const separator = line.indexOf('=');
-    if (separator <= 0) continue;
-
-    const name = line.slice(0, separator).trim();
-    let value = line.slice(separator + 1).trim();
-    if (
-      (value.startsWith('"') && value.endsWith('"'))
-      || (value.startsWith("'") && value.endsWith("'"))
-    ) {
-      value = value.slice(1, -1);
+function canonicalBuildRoot(cwd) {
+  try {
+    if (typeof cwd !== 'string' || !path.isAbsolute(cwd) || path.resolve(cwd) !== cwd) {
+      throw new Error('PUBLIC_WEB_LOCAL_AGENT_ENV_UNREADABLE');
     }
-    parsed[name] = value;
+    const root = fs.realpathSync(cwd);
+    if (!fs.statSync(root).isDirectory()) throw new Error('PUBLIC_WEB_LOCAL_AGENT_ENV_UNREADABLE');
+    return root;
+  } catch {
+    throw new Error('PUBLIC_WEB_LOCAL_AGENT_ENV_UNREADABLE');
   }
-  return parsed;
+}
+
+function readProductionEnvLayer(root, name) {
+  if (!PRODUCTION_ENV_LAYERS.includes(name)) throw new Error('PUBLIC_WEB_LOCAL_AGENT_ENV_UNREADABLE');
+  const filename = path.resolve(root, name);
+  if (path.dirname(filename) !== root || path.basename(filename) !== name || !filename.startsWith(root.endsWith(path.sep) ? root : root + path.sep)) {
+    throw new Error('PUBLIC_WEB_LOCAL_AGENT_ENV_UNREADABLE');
+  }
+  let observed;
+  let fd;
+  try {
+    observed = fs.lstatSync(filename);
+    if (!observed.isFile() || observed.isSymbolicLink() || fs.realpathSync(filename) !== filename) {
+      throw new Error('PUBLIC_WEB_LOCAL_AGENT_ENV_UNREADABLE');
+    }
+    fd = fs.openSync(filename, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0) | (fs.constants.O_NONBLOCK ?? 0));
+    const opened = fs.fstatSync(fd);
+    if (!opened.isFile() || opened.dev !== observed.dev || opened.ino !== observed.ino) {
+      throw new Error('PUBLIC_WEB_LOCAL_AGENT_ENV_UNREADABLE');
+    }
+    return parseEnv(fs.readFileSync(fd, 'utf8'));
+  } catch (error) {
+    if (observed === undefined && fd === undefined && error?.code === 'ENOENT') return {};
+    throw new Error('PUBLIC_WEB_LOCAL_AGENT_ENV_UNREADABLE');
+  } finally {
+    if (fd !== undefined) {
+      try { fs.closeSync(fd); } catch { throw new Error('PUBLIC_WEB_LOCAL_AGENT_ENV_UNREADABLE'); }
+    }
+  }
 }
 
 function collectTextFiles(directory) {
@@ -59,26 +84,23 @@ export function verifyNoLocalAgentPublicConfig(options = {}) {
     }
   }
   rejectConfigured(env);
-  for (const file of ['.env', '.env.local', '.env.production', '.env.production.local']) {
-    const envPath = path.join(cwd, file);
-    if (!fs.existsSync(envPath)) continue;
-    let parsed;
-    try {
-      parsed = parseEnv(fs.readFileSync(envPath, 'utf8'));
-    } catch {
-      throw new Error('PUBLIC_WEB_LOCAL_AGENT_ENV_UNREADABLE');
-    }
+  const root = canonicalBuildRoot(cwd);
+  let productionPublicConfig = {};
+  for (const name of PRODUCTION_ENV_LAYERS) {
+    const parsed = readProductionEnvLayer(root, name);
     rejectConfigured(parsed);
+    if (name === '.env.production') {
+      productionPublicConfig = Object.fromEntries(PUBLIC_CONFIG_NAMES.map(key => [key, parsed[key] ?? '']));
+    }
   }
+  return productionPublicConfig;
 }
 
 export function verifyPublicWebConfig(outputDirectory = 'dist', options = {}) {
   const cwd = options.cwd ?? process.cwd();
   const env = options.env ?? process.env;
   const distPath = path.resolve(cwd, outputDirectory);
-  const productionEnvPath = path.join(cwd, '.env.production');
-
-  verifyNoLocalAgentPublicConfig({ cwd, env });
+  const productionEnv = verifyNoLocalAgentPublicConfig({ cwd, env });
 
   if (env.EXPO_NO_CLIENT_ENV_VARS === '1') {
     throw new Error(
@@ -90,12 +112,7 @@ export function verifyPublicWebConfig(outputDirectory = 'dist', options = {}) {
     throw new Error(`Web export directory does not exist: ${distPath}`);
   }
 
-  const productionEnv = parseEnvFile(productionEnvPath);
-  const requiredNames = [
-    'EXPO_PUBLIC_SUPABASE_URL',
-    'EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY',
-    'EXPO_PUBLIC_BACKEND_URL',
-  ];
+  const requiredNames = PUBLIC_CONFIG_NAMES;
 
   const expected = Object.fromEntries(
     requiredNames.map((name) => [name, env[name]?.trim() || productionEnv[name]?.trim() || '']),
@@ -135,14 +152,22 @@ export function verifyPublicWebConfig(outputDirectory = 'dist', options = {}) {
 
 const isDirectExecution = process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1]);
 if (isDirectExecution) {
-  if (process.argv[2] === '--preflight') {
-    verifyNoLocalAgentPublicConfig();
-    console.log('PUBLIC_WEB_LOCAL_AGENT_PREFLIGHT_PASSED');
-  } else {
-    const outputDirectory = process.argv[2] || 'dist';
-    const result = verifyPublicWebConfig(outputDirectory);
-    console.log(
-      `Verified ${result.verifiedNames.length} required public configuration values in ${result.distPath}.`,
-    );
+  try {
+    if (process.argv[2] === '--preflight') {
+      verifyNoLocalAgentPublicConfig();
+      console.log('PUBLIC_WEB_LOCAL_AGENT_PREFLIGHT_PASSED');
+    } else {
+      verifyPublicWebConfig(process.argv[2] || 'dist');
+      console.log('PUBLIC_WEB_CONFIG_VERIFIED');
+    }
+  } catch (error) {
+    if (error?.message === 'PUBLIC_WEB_LOCAL_AGENT_CONFIG_FORBIDDEN') {
+      console.error('PUBLIC_WEB_LOCAL_AGENT_CONFIG_FORBIDDEN');
+    } else if (error?.message === 'PUBLIC_WEB_LOCAL_AGENT_ENV_UNREADABLE') {
+      console.error('PUBLIC_WEB_LOCAL_AGENT_ENV_UNREADABLE');
+    } else {
+      console.error('PUBLIC_WEB_CONFIG_VERIFICATION_FAILED');
+    }
+    process.exitCode = 1;
   }
 }

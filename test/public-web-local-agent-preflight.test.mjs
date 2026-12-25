@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -58,4 +60,49 @@ test('production bundle commands execute the local-agent config preflight before
     assert.match(command, /^node scripts\/verify-public-web-config\.mjs --preflight && (?:npx )?expo export /);
   }
   assert.doesNotMatch(pkg.scripts['control-room:dev'], /--preflight|verify-public-web-config/);
+});
+
+test('production dotenv preflight rejects symlinks, nonregular layers and ambiguous roots', () => {
+  const externalFixture = fixture();
+  const target = path.join(externalFixture, 'synthetic-unrelated.env');
+  fs.writeFileSync(target, '# unrelated synthetic fixture\n');
+  const cwd = fixture();
+  fs.symlinkSync(target, path.join(cwd, '.env.production'));
+  assert.throws(() => verifier.verifyNoLocalAgentPublicConfig({ cwd, env: {} }), /PUBLIC_WEB_LOCAL_AGENT_ENV_UNREADABLE/);
+
+  const dangling = fixture();
+  fs.symlinkSync(path.join(externalFixture, 'missing.env'), path.join(dangling, '.env.local'));
+  assert.throws(() => verifier.verifyNoLocalAgentPublicConfig({ cwd: dangling, env: {} }), /PUBLIC_WEB_LOCAL_AGENT_ENV_UNREADABLE/);
+
+  const directory = fixture();
+  fs.mkdirSync(path.join(directory, '.env.production.local'));
+  assert.throws(() => verifier.verifyNoLocalAgentPublicConfig({ cwd: directory, env: {} }), /PUBLIC_WEB_LOCAL_AGENT_ENV_UNREADABLE/);
+
+  assert.throws(() => verifier.verifyNoLocalAgentPublicConfig({ cwd: '.', env: {} }), /PUBLIC_WEB_LOCAL_AGENT_ENV_UNREADABLE/);
+  assert.throws(() => verifier.verifyNoLocalAgentPublicConfig({ cwd: cwd + '/../' + path.basename(cwd), env: {} }), /PUBLIC_WEB_LOCAL_AGENT_ENV_UNREADABLE/);
+});
+
+test('public verifier command emits only fixed diagnostics without directory names or configuration values', () => {
+  const cwd = fixture();
+  const script = fileURLToPath(new URL('../scripts/verify-public-web-config.mjs', import.meta.url));
+  const preflight = spawnSync(process.execPath, [script, '--preflight'], { cwd, env: publicConfig, encoding: 'utf8' });
+  assert.equal(preflight.status, 0);
+  assert.equal(preflight.stdout.trim(), 'PUBLIC_WEB_LOCAL_AGENT_PREFLIGHT_PASSED');
+  const verified = spawnSync(process.execPath, [script, 'dist'], { cwd, env: publicConfig, encoding: 'utf8' });
+  assert.equal(verified.status, 0);
+  assert.equal(verified.stdout.trim(), 'PUBLIC_WEB_CONFIG_VERIFIED');
+  const rejected = spawnSync(process.execPath, [script, '--preflight'], { cwd, env: { ...publicConfig, [tokenName]: marker }, encoding: 'utf8' });
+  assert.notEqual(rejected.status, 0);
+  assert.doesNotMatch(rejected.stdout + rejected.stderr, new RegExp(marker));
+  assert.match(rejected.stderr, /PUBLIC_WEB_LOCAL_AGENT_CONFIG_FORBIDDEN/);
+});
+
+test('required public config still resolves from the production dotenv layer without returning unrelated values', () => {
+  const cwd = fixture();
+  fs.writeFileSync(path.join(cwd, '.env.production'), [
+    ...Object.entries(publicConfig).map(([name, value]) => `${name}="${value}"`),
+    'UNRELATED_SYNTHETIC_VALUE=synthetic-not-public',
+  ].join('\n'));
+  assert.deepEqual(verifier.verifyNoLocalAgentPublicConfig({ cwd, env: {} }), publicConfig);
+  assert.deepEqual(verifier.verifyPublicWebConfig('dist', { cwd, env: {} }).verifiedNames, Object.keys(publicConfig));
 });
