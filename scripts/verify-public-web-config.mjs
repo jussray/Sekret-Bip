@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseEnv } from 'node:util';
 
 function parseEnvFile(filePath) {
   if (!fs.existsSync(filePath)) return {};
@@ -42,11 +43,42 @@ function collectTextFiles(directory) {
   return files;
 }
 
+// Expo's public web export must never receive development-only local-agent
+// configuration. Values from every possible production dotenv layer are
+// rejected conservatively, even if another layer would override them.
+export function verifyNoLocalAgentPublicConfig(options = {}) {
+  const cwd = options.cwd ?? process.cwd();
+  const env = options.env ?? process.env;
+  const forbiddenNames = [
+    'EXPO_PUBLIC_CONTROL_ROOM_LOCAL_TOKEN',
+    'EXPO_PUBLIC_CONTROL_ROOM_LOCAL_AGENT_URL',
+  ];
+  function rejectConfigured(values) {
+    if (forbiddenNames.some(name => typeof values[name] === 'string' && values[name].trim() !== '')) {
+      throw new Error('PUBLIC_WEB_LOCAL_AGENT_CONFIG_FORBIDDEN');
+    }
+  }
+  rejectConfigured(env);
+  for (const file of ['.env', '.env.local', '.env.production', '.env.production.local']) {
+    const envPath = path.join(cwd, file);
+    if (!fs.existsSync(envPath)) continue;
+    let parsed;
+    try {
+      parsed = parseEnv(fs.readFileSync(envPath, 'utf8'));
+    } catch {
+      throw new Error('PUBLIC_WEB_LOCAL_AGENT_ENV_UNREADABLE');
+    }
+    rejectConfigured(parsed);
+  }
+}
+
 export function verifyPublicWebConfig(outputDirectory = 'dist', options = {}) {
   const cwd = options.cwd ?? process.cwd();
   const env = options.env ?? process.env;
   const distPath = path.resolve(cwd, outputDirectory);
   const productionEnvPath = path.join(cwd, '.env.production');
+
+  verifyNoLocalAgentPublicConfig({ cwd, env });
 
   if (env.EXPO_NO_CLIENT_ENV_VARS === '1') {
     throw new Error(
@@ -103,9 +135,14 @@ export function verifyPublicWebConfig(outputDirectory = 'dist', options = {}) {
 
 const isDirectExecution = process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1]);
 if (isDirectExecution) {
-  const outputDirectory = process.argv[2] || 'dist';
-  const result = verifyPublicWebConfig(outputDirectory);
-  console.log(
-    `Verified ${result.verifiedNames.length} required public configuration values in ${result.distPath}.`,
-  );
+  if (process.argv[2] === '--preflight') {
+    verifyNoLocalAgentPublicConfig();
+    console.log('PUBLIC_WEB_LOCAL_AGENT_PREFLIGHT_PASSED');
+  } else {
+    const outputDirectory = process.argv[2] || 'dist';
+    const result = verifyPublicWebConfig(outputDirectory);
+    console.log(
+      `Verified ${result.verifiedNames.length} required public configuration values in ${result.distPath}.`,
+    );
+  }
 }
