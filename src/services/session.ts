@@ -1,3 +1,5 @@
+import { clearProfileIdentityCache } from '@/features/identity/clearProfileIdentityCache';
+import { clearPrivateAccountCache } from '@/utils/storage';
 import { disableCurrentPushToken } from '@/services/pushTokenSync';
 import { getSupabase } from '@/utils/supabase';
 
@@ -25,6 +27,11 @@ export async function endAuthenticatedSession(): Promise<void> {
   if (!supabase) throw new Error('Supabase is not configured.');
 
   await disableCurrentPushToken();
+  // The explicit sign-out path must finish the same existing private-cache
+  // cleanup before ending authenticated authority. A failed cleanup must not
+  // allow another account to inherit the prior account's device-local state.
+  await clearProfileIdentityCache();
+  await clearPrivateAccountCache({ strict: true });
 
   const { error } = await supabase.auth.signOut();
   if (error) throw error;
