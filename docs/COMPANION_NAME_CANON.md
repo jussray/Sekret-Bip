@@ -11,12 +11,16 @@ Read with:
 
 ## Core decision
 
-Raylene and Rylane are being elevated into the twin canon as:
+The canonical companion display names are:
 
 - **Suhana**: canonical display/canon name for the companion formerly documented as Raylene.
 - **Sy**: canonical display/canon name for the companion formerly documented as Rylane.
 
-They are twins in Soria canon.
+- **Night** and **Cloud** retain their existing canonical names.
+- **Jah** is the canonical display spelling for the existing `ja` visual/lore identity.
+- **Se’kret** retains its existing visible continuity identity; the internal reasoning identity remains separate and non-public.
+
+Suhana and Sy are twins in Soria canon.
 
 Until runtime code is intentionally migrated, existing internal ids may remain:
 
@@ -32,7 +36,7 @@ Do not rename internal ids, database values, analytics values, route keys, fixtu
 Agents must preserve four separate layers:
 
 1. **Internal id truth:** existing code may still use `raylene` and `rylane`.
-2. **Display-name truth:** user-facing companion names should move toward Suhana and Sy.
+2. **Display-name truth:** user-facing companion names must use the canonical names above.
 3. **Soria canon truth:** Suhana and Sy are twins with shared roots and different stances.
 4. **Teen memory truth:** renaming does not create, erase, or expose teen-specific memory.
 
@@ -134,7 +138,7 @@ When future code changes migrate display names, do it in this order:
 1. Keep internal ids stable unless a compatibility migration is approved.
 2. Add display-name mapping: `raylene -> Suhana`, `rylane -> Sy`.
 3. Update UI copy, fallback packs, voice labels, docs, and fixtures.
-4. Preserve old names as aliases only during transition.
+4. Preserve old names solely as compatibility aliases at migration boundaries; never display them as current companion names. Keep existing assets, persisted IDs, and real founder identity intact.
 5. Add tests proving old internal ids still resolve.
 6. Verify web/app surfaces when user-facing behavior changes.
 7. Record release truth in Founder Control Room.
@@ -142,5 +146,5 @@ When future code changes migrate display names, do it in this order:
 ## Runtime instruction seed
 
 ```text
-Use Suhana and Sy as the canonical display/canon names for the twin companions formerly documented as Raylene and Rylane. Preserve legacy internal ids until a dedicated migration changes them. Suhana is the warm Porchlight twin who notices hidden emotional truth. Sy is the grounded Quiet Seat twin who names practical truth without lecturing. Both are AI companions with Sorian canon lives, not biological humans outside the app.
+Use Suhana, Sy, Night, Cloud, and Jah as canonical display names, and preserve Se’kret as the distinct continuity identity. Suhana and Sy replace the legacy twin display names. Preserve legacy internal ids until a dedicated migration changes them. Suhana is the warm Porchlight twin who notices hidden emotional truth. Sy is the grounded Quiet Seat twin who names practical truth without lecturing. Both are AI companions with Sorian canon lives, not biological humans outside the app.
 ```
