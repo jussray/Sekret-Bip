@@ -7,9 +7,9 @@ const read = (path) => fs.readFileSync(new URL(`../${path}`, import.meta.url), '
 test('the mounted AppContext owns durable Teen and Parent journal writes', () => {
   const context = read('src/context/AppContext.tsx');
   assert.equal(context.includes("from '@/features/journal/journalRepository'"), true);
-  assert.equal(context.includes("upsertJournalEntry(entry, 'teen')"), true);
-  assert.equal(context.includes("upsertJournalEntry(entry, 'parent')"), true);
-  assert.equal(context.includes("upsertJournalEntry(patched, 'teen')"), true);
+  assert.equal(context.includes("upsertJournalEntry(entry, 'teen', subject, isSessionCurrent)"), true);
+  assert.equal(context.includes("upsertJournalEntry(entry, 'parent', subject, isSessionCurrent)"), true);
+  assert.equal(context.includes("upsertJournalEntry(patched, 'teen', subject, isSessionCurrent)"), true);
   assert.equal(context.includes('useState<CirclePost[]>'), false);
   assert.equal(context.includes('useState<VoiceNote[]>'), false);
 });
