@@ -16,6 +16,8 @@ const schemaWitnessMigrationPath = 'supabase/migrations/20260927185000_productio
 const migration = read(migrationPath);
 const markerMigration = read(markerMigrationPath);
 const schemaWitnessMigration = read(schemaWitnessMigrationPath);
+const parentSnapshotHardeningMigration = read('supabase/migrations/20261223223906_harden_public_auth0_login_and_parent_snapshot_access.sql');
+const socialSurfacesPermanentAccountsMigration = read('supabase/migrations/20261006040000_social_surfaces_permanent_accounts_only.sql');
 const runtimeSchemaVerifier = read('scripts/verify-supabase-runtime-contract-health.mjs');
 const packageJson = JSON.parse(read('package.json'));
 const qualityGate = read('.github/workflows/quality-gate.yml');
@@ -78,11 +80,11 @@ test('production deploy verification checks live Supabase runtime and schema fin
   assert.match(runtimeHealth, /\.rpc\('sekret_production_schema_witness'\)/);
   assert.match(runtimeHealth, /contractVersion: '20260927185000'/);
   assert.ok(runtimeHealth.includes("expectedHistorySha256: HISTORY_DIGEST_SEGMENTS.join('')"));
-  assert.match(runtimeHealth, /expectedLiveMaxVersion: '20261207121252'/);
-  assert.match(runtimeHealth, /expectedHistoryCount: 39/);
+  assert.match(runtimeHealth, /expectedLiveMaxVersion: '20261224223629'/);
+  assert.match(runtimeHealth, /expectedHistoryCount: 41/);
   // Both consumers must reconstruct the same precise 64-digit non-secret
   // history checksum; the split literal is not a scanner exclusion.
-  const witnessSegments = ["a2f3b9e6bfac6975","8c75ccac28c64f65","94fd24ef1c9d5629","0d5a43d67531b73a"];
+  const witnessSegments = ["c6781d9d621aeb8d","5d08cb717528ecec","bb5965c7362d9371","357e2e4b1c4a9e91"];
   assert.equal(witnessSegments.join('').length, 64);
   assert.match(witnessSegments.join(''), /^[a-f0-9]{64}$/);
   for (const source of [runtimeHealth, runtimeSchemaVerifier]) {
@@ -95,8 +97,8 @@ test('production deploy verification checks live Supabase runtime and schema fin
   // independently observed bounded history, never divergent snapshots.
   for (const field of [
     "expectedHistorySha256: HISTORY_DIGEST_SEGMENTS.join('')",
-    "expectedLiveMaxVersion: '20261207121252'",
-    'expectedHistoryCount: 39',
+    "expectedLiveMaxVersion: '20261224223629'",
+    'expectedHistoryCount: 41',
   ]) {
     assert.ok(runtimeHealth.includes(field), `missing Edge witness: ${field}`);
     assert.ok(runtimeSchemaVerifier.includes(field), `missing verifier witness: ${field}`);
@@ -118,18 +120,18 @@ test('local and hosted gates both run runtime truth contracts', () => {
 });
 
 
-test('observed December 7 witness passes and predecessor or mutated evidence fails closed', () => {
-  const digest = ["a2f3b9e6bfac6975","8c75ccac28c64f65","94fd24ef1c9d5629","0d5a43d67531b73a"].join('');
+test('observed December 24 witness passes and predecessor or mutated evidence fails closed', () => {
+  const digest = ["c6781d9d621aeb8d","5d08cb717528ecec","bb5965c7362d9371","357e2e4b1c4a9e91"].join('');
   const predecessor = ["6edc0ccb4eff92b8","2ae4f73a77509876","3a46a51ca22ce05b","7fcb8e01bfccbe0c"].join('');
   const witness = {
     contractVersion: '20260927185000',
     authorityFloorVersion: '20260805170500',
     expectedHistorySha256: digest,
     historySha256: digest,
-    expectedLiveMaxVersion: '20261207121252',
-    liveMaxVersion: '20261207121252',
-    expectedHistoryCount: 39,
-    historyCount: 39,
+    expectedLiveMaxVersion: '20261224223629',
+    liveMaxVersion: '20261224223629',
+    expectedHistoryCount: 41,
+    historyCount: 41,
     expectedPgjwtInstalled: true,
     pgjwtInstalled: true,
     expectedPgjwtVersion: '0.2.0',
@@ -153,4 +155,56 @@ test('observed December 7 witness passes and predecessor or mutated evidence fai
   assert.equal(evaluateRuntimeContractHealth({ ...payload, contracts: [{ ...contract, actualVersion: '20260715060001' }] }).verified, false);
   assert.equal(evaluateRuntimeContractHealth({ ...payload, healthy: false }).verified, false);
   assert.equal(evaluateRuntimeContractHealth({ ...payload, missing: [{ contractKey: 'fixture' }] }).verified, false);
+});
+
+
+test('production parent snapshot and public login hardening is source-controlled', () => {
+  assert.ok(parentSnapshotHardeningMigration.includes('ALTER VIEW public.parent_teen_activity_snapshot SET (security_invoker = true)'));
+  assert.ok(parentSnapshotHardeningMigration.includes('REVOKE ALL PRIVILEGES ON TABLE public.parent_teen_activity_snapshot FROM anon'));
+  assert.ok(parentSnapshotHardeningMigration.includes('REVOKE ALL PRIVILEGES ON TABLE public.parent_teen_activity_snapshot FROM authenticated'));
+  assert.ok(parentSnapshotHardeningMigration.includes('GRANT SELECT ON TABLE public.parent_teen_activity_snapshot TO authenticated'));
+  assert.ok(parentSnapshotHardeningMigration.includes('ALTER POLICY "teen_activity_summary: teen all"'));
+  assert.ok(parentSnapshotHardeningMigration.includes('public.is_non_anonymous_user()'));
+  assert.ok(parentSnapshotHardeningMigration.includes('ALTER POLICY "teen_activity_summary: parent read"'));
+  assert.ok(parentSnapshotHardeningMigration.includes("pl.status = 'active'"));
+  assert.ok(parentSnapshotHardeningMigration.includes("DO $login_revoke$"));
+  assert.ok(parentSnapshotHardeningMigration.includes("IF to_regclass('public.login') IS NOT NULL THEN"));
+  assert.ok(parentSnapshotHardeningMigration.includes("EXECUTE 'REVOKE ALL PRIVILEGES ON TABLE public.login FROM anon, authenticated'"));
+  assert.match(parentSnapshotHardeningMigration, /\bEND\s+\$login_revoke\$;/);
+  assert.doesNotMatch(parentSnapshotHardeningMigration, /GRANT .* TO anon/);
+});
+
+
+test('social and parent surfaces are source-controlled as permanent-account-only', () => {
+  const guardedTables = [
+    'friendships',
+    'circles',
+    'circle_members',
+    'circle_posts',
+    'posts',
+    'post_comments',
+    'post_reactions',
+    'crews',
+    'crew_check_ins',
+    'crew_check_in_shares',
+    'crew_encouragements',
+    'scrapbook_entries',
+    'parent_mood_summaries',
+    'parent_notes',
+  ];
+  for (const table of guardedTables) {
+    assert.ok(
+      socialSurfacesPermanentAccountsMigration.includes(`'${table}'`),
+      `missing permanent-account guard for ${table}`,
+    );
+  }
+  assert.match(
+    socialSurfacesPermanentAccountsMigration,
+    /create policy %I on public\.%I as restrictive for all to authenticated/,
+  );
+  assert.match(
+    socialSurfacesPermanentAccountsMigration,
+    /auth\.jwt\(\).*is_anonymous/s,
+  );
+  assert.match(socialSurfacesPermanentAccountsMigration, /with check/);
 });
