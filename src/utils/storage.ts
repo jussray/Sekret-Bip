@@ -145,11 +145,12 @@ export const saveState = async (stateUpdates: Record<string, any>): Promise<void
   }
 };
 
-export async function clearPrivateAccountCache(): Promise<void> {
+export async function clearPrivateAccountCache({ strict = false }: { strict?: boolean } = {}): Promise<void> {
   try {
     await AsyncStorage.multiRemove([...PRIVATE_ACCOUNT_KEYS]);
     await clearAllStudyProgress();
   } catch {
     console.error('SEKRET_STORAGE_CLEAR_PRIVATE_ACCOUNT_CACHE_FAILED');
+    if (strict) throw new Error('SEKRET_STORAGE_CLEAR_PRIVATE_ACCOUNT_CACHE_FAILED');
   }
 }

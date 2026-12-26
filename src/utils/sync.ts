@@ -15,10 +15,11 @@
 // because the cloud is down. Errors are logged and swallowed.
 
 import { getSupabase, TABLES } from './supabase';
+import type { CloudSyncReceipt, CurrentSyncSession } from './syncReceipt';
 import { normalizeCircleReactionCounts } from './circleReactions';
 import { getCurrentSessionUserId } from '@/services/session';
 import { loadState } from './storage';
-import { emitEvent } from '@/features/activity/events';
+import { emitEvent, emitMoodEventForSubject } from '@/features/activity/events';
 import type {
   JournalEntry, MoodEntry, CirclePost, ParentCirclePost, VoiceNote,
   ComfortSession, CrewMember, CrewCheckIn,
@@ -83,20 +84,35 @@ async function currentUserId(): Promise<string | null> {
   }
 }
 
-async function safeUpsert(table: string, payload: SyncRow | SyncRow[]): Promise<void> {
+function receiptPreflight(expectedSubject: string | null, isSessionCurrent: CurrentSyncSession): CloudSyncReceipt | null {
+  if (expectedSubject === null) return { outcome: 'local' };
+  if (typeof expectedSubject !== 'string' || !expectedSubject ||
+    typeof isSessionCurrent !== 'function' || !isSessionCurrent()) return { outcome: 'failed' };
+  return null;
+}
+
+async function safeUpsert(table: string, payload: SyncRow | SyncRow[], expectedSubject?: string | null, isSessionCurrent?: CurrentSyncSession): Promise<CloudSyncReceipt> {
+  if (expectedSubject !== undefined && expectedSubject !== null &&
+    (typeof isSessionCurrent !== 'function' || !isSessionCurrent())) return { outcome: 'failed' };
   const sb = getSupabase();
-  if (!sb) return;
+  if (!sb || expectedSubject === null) return { outcome: 'local' };
   const uid = await currentUserId();
-  if (!uid) return;
+  if (!uid) return { outcome: expectedSubject ? 'failed' : 'local' };
+  if (expectedSubject !== undefined && expectedSubject !== uid) return { outcome: 'failed' };
+  if (isSessionCurrent && !isSessionCurrent()) return { outcome: 'failed' };
   try {
     const rows = Array.isArray(payload) ? payload : [payload];
     const withUser = rows.map(r => ({ ...r, user_id: uid }));
+    if (isSessionCurrent && !isSessionCurrent()) return { outcome: 'failed' };
     const { error } = await sb.from(table).upsert(withUser, { onConflict: 'id,user_id' });
     if (error) {
       console.warn('SEKRET_SYNC_SAFEUPSERT_FAILED');
+      return { outcome: 'failed' };
     }
+    return { outcome: 'acknowledged', subject: uid };
   } catch {
     if (__DEV__) console.warn('SEKRET_SYNC_UPSERT_FAILED');
+    return { outcome: 'failed' };
   }
 }
 
@@ -117,13 +133,24 @@ async function safeDelete(table: string, id: number | string): Promise<void> {
 
 // ── Mood ───────────────────────────────────────────────────────────
 export function syncMood(entry: MoodEntry): void {
-  emitEvent('mood_logged', { mood: entry.mood });
-  void safeUpsert(TABLES.moodHistory, {
+  // Compatibility callers have no verified action subject. Preserve their
+  // local UI but never infer a cloud mood/event owner from a later session.
+  void syncMoodReceipt(entry, null, () => false);
+}
+
+export async function syncMoodReceipt(entry: MoodEntry, expectedSubject: string | null, isSessionCurrent: CurrentSyncSession): Promise<CloudSyncReceipt> {
+  const blocked = receiptPreflight(expectedSubject, isSessionCurrent);
+  if (blocked) return blocked;
+  const receipt = await safeUpsert(TABLES.moodHistory, {
     id:   entry.id,
     mood: entry.mood,
     date: entry.date,
     time: entry.time,
-  });
+  }, expectedSubject, isSessionCurrent);
+  if (receipt.outcome === 'acknowledged' && expectedSubject !== null && receipt.subject === expectedSubject && isSessionCurrent()) {
+    await emitMoodEventForSubject(expectedSubject, entry.mood, isSessionCurrent);
+  }
+  return receipt;
 }
 
 // ── Journal ─────────────────────────────────────────────────────────
@@ -156,15 +183,25 @@ export function syncCirclePost(post: CirclePost): void {
   });
 }
 
-export function syncParentCirclePost(post: ParentCirclePost): void {
-  void safeUpsert(TABLES.parentCirclePosts, {
+function parentCirclePayload(post: ParentCirclePost): SyncRow {
+  return {
     id:         post.id,
     text:       post.text,
     date:       post.date,
     time:       post.time,
     reactions:  compactReactions(post.reactions),
     circle_tag: post.circleTag ?? null,
-  });
+  };
+}
+
+export function syncParentCirclePost(post: ParentCirclePost): void {
+  void safeUpsert(TABLES.parentCirclePosts, parentCirclePayload(post));
+}
+
+export function syncParentCirclePostReceipt(post: ParentCirclePost, expectedSubject: string | null, isSessionCurrent: CurrentSyncSession): Promise<CloudSyncReceipt> {
+  const blocked = receiptPreflight(expectedSubject, isSessionCurrent);
+  if (blocked) return Promise.resolve(blocked);
+  return safeUpsert(TABLES.parentCirclePosts, parentCirclePayload(post), expectedSubject, isSessionCurrent);
 }
 
 // ── Parent Circle: personal post history ────────────────────────────────────
@@ -534,12 +571,22 @@ export function syncComfortSession(session: ComfortSession): void {
 }
 
 // ── Crew ─────────────────────────────────────────────────────────────
-export function syncCrewMember(m: CrewMember): void {
-  void safeUpsert(TABLES.crewMembers, {
+function crewMemberPayload(m: CrewMember): SyncRow {
+  return {
     id: m.id, name: m.name, emoji: m.emoji,
     commitment: m.commitment, cadence: m.cadence,
     invite_code: m.inviteCode, added_at: m.addedAt ? new Date(m.addedAt).toISOString() : null,
-  });
+  };
+}
+
+export function syncCrewMember(m: CrewMember): void {
+  void safeUpsert(TABLES.crewMembers, crewMemberPayload(m));
+}
+
+export function syncCrewMemberReceipt(m: CrewMember, expectedSubject: string | null, isSessionCurrent: CurrentSyncSession): Promise<CloudSyncReceipt> {
+  const blocked = receiptPreflight(expectedSubject, isSessionCurrent);
+  if (blocked) return Promise.resolve(blocked);
+  return safeUpsert(TABLES.crewMembers, crewMemberPayload(m), expectedSubject, isSessionCurrent);
 }
 
 export function deleteCrewMember(id: number | string): void {
@@ -555,33 +602,51 @@ export function syncCrewCheckIn(c: CrewCheckIn): void {
 }
 
 // ── Room memory ───────────────────────────────────────────────────────────────
-export async function syncRoomMemory(rm: {
+type RoomMemoryInput = {
   character: string; lastVisit: string; lastHotspot: string;
   lastSummon: string; visitCount: number;
-}): Promise<void> {
+};
+
+async function writeRoomMemory(rm: RoomMemoryInput, expectedSubject?: string | null, isSessionCurrent?: CurrentSyncSession): Promise<CloudSyncReceipt> {
+  if (expectedSubject !== undefined && expectedSubject !== null &&
+    (typeof isSessionCurrent !== 'function' || !isSessionCurrent())) return { outcome: 'failed' };
   const sb = getSupabase();
-  if (!sb) return;
+  if (!sb || expectedSubject === null) return { outcome: 'local' };
   const uid = await currentUserId();
-  if (!uid) return;
+  if (!uid) return { outcome: expectedSubject ? 'failed' : 'local' };
+  if (expectedSubject !== undefined && expectedSubject !== uid) return { outcome: 'failed' };
+  if (isSessionCurrent && !isSessionCurrent()) return { outcome: 'failed' };
   try {
-    const { error } = await sb.from(TABLES.roomMemory).upsert(
-      {
-        user_id:      uid,
-        character:    rm.character,
-        last_visit:   rm.lastVisit    || null,
-        last_hotspot: rm.lastHotspot  || null,
-        last_summon:  rm.lastSummon   || null,
-        visit_count:  rm.visitCount,
-        updated_at:   new Date().toISOString(),
-      },
-      { onConflict: 'user_id' },
-    );
+    const row = {
+      user_id:      uid,
+      character:    rm.character,
+      last_visit:   rm.lastVisit    || null,
+      last_hotspot: rm.lastHotspot  || null,
+      last_summon:  rm.lastSummon   || null,
+      visit_count:  rm.visitCount,
+      updated_at:   new Date().toISOString(),
+    };
+    if (isSessionCurrent && !isSessionCurrent()) return { outcome: 'failed' };
+    const { error } = await sb.from(TABLES.roomMemory).upsert(row, { onConflict: 'user_id' });
     if (error) {
       console.warn('SEKRET_SYNC_SYNCROOMMEMORY_FAILED');
+      return { outcome: 'failed' };
     }
+    return { outcome: 'acknowledged', subject: uid };
   } catch {
     if (__DEV__) console.warn('SEKRET_SYNC_SYNCROOMMEMORY_FAILED');
+    return { outcome: 'failed' };
   }
+}
+
+export function syncRoomMemoryReceipt(rm: RoomMemoryInput, expectedSubject: string | null, isSessionCurrent: CurrentSyncSession): Promise<CloudSyncReceipt> {
+  const blocked = receiptPreflight(expectedSubject, isSessionCurrent);
+  if (blocked) return Promise.resolve(blocked);
+  return writeRoomMemory(rm, expectedSubject, isSessionCurrent);
+}
+
+export async function syncRoomMemory(rm: RoomMemoryInput): Promise<void> {
+  await writeRoomMemory(rm);
 }
 
 // ── Points snapshot ───────────────────────────────────────────────────────────
