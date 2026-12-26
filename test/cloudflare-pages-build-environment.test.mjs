@@ -16,10 +16,10 @@ test('Cloudflare Pages uses the repository-supported Node runtime', () => {
   assert.match(packageJson.dependencies.expo, /^\^56\.0\.\d+$|^\^57\.0\.9$/);
 });
 
-test('frontend build exports Expo and writes the release marker', () => {
+test('frontend build preflights public config before Expo and writes the release marker', () => {
   assert.equal(
     packageJson.scripts['build:web'],
-    'expo export -p web && node scripts/write-release-metadata.mjs dist',
+    'node scripts/verify-public-web-config.mjs --preflight && expo export -p web && node scripts/write-release-metadata.mjs dist',
   );
   assert.match(releaseWriter, /path\.join\(absoluteOutput, 'release\.json'\)/);
   assert.match(releaseWriter, /CF_PAGES_COMMIT_SHA/);
