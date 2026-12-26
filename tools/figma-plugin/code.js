@@ -12,8 +12,8 @@
 // Dark night-first chrome shared by every vibe (BIP_COLORS). Each vibe differs
 // only by accent so the six read as one system in the night room.
 const VIBES = {
-  raylene: { key:"raylene", label:"Raylene's Room",    bg:"#120D1F", card:"#24112F", cardAlt:"#2B2E59", accentA:"#D5B56B", accentB:"#9E4D64", accentC:"#E7D8C4", textHigh:"#F7F2F8", textMid:"#B8AEC0", textLow:"#7D7288", glowColor:"#D5B56B", glowR:48, isDark:true },
-  rylane:  { key:"rylane",  label:"Rylane After Dark", bg:"#120D1F", card:"#24112F", cardAlt:"#2B2E59", accentA:"#98B7D3", accentB:"#E7D8C4", accentC:"#D5B56B", textHigh:"#F7F2F8", textMid:"#B8AEC0", textLow:"#7D7288", glowColor:"#98B7D3", glowR:52, isDark:true },
+  raylene: { key:"raylene", label:"Suhana's Room",    bg:"#120D1F", card:"#24112F", cardAlt:"#2B2E59", accentA:"#D5B56B", accentB:"#9E4D64", accentC:"#E7D8C4", textHigh:"#F7F2F8", textMid:"#B8AEC0", textLow:"#7D7288", glowColor:"#D5B56B", glowR:48, isDark:true },
+  rylane:  { key:"rylane",  label:"Sy After Dark", bg:"#120D1F", card:"#24112F", cardAlt:"#2B2E59", accentA:"#98B7D3", accentB:"#E7D8C4", accentC:"#D5B56B", textHigh:"#F7F2F8", textMid:"#B8AEC0", textLow:"#7D7288", glowColor:"#98B7D3", glowR:52, isDark:true },
   cloud:   { key:"cloud",   label:"Cloud Drift",       bg:"#120D1F", card:"#24112F", cardAlt:"#2B2E59", accentA:"#E7D8C4", accentB:"#98B7D3", accentC:"#F7F2F8", textHigh:"#F7F2F8", textMid:"#B8AEC0", textLow:"#7D7288", glowColor:"#98B7D3", glowR:44, isDark:true },
   night:   { key:"night",   label:"Night Comfort",     bg:"#120D1F", card:"#24112F", cardAlt:"#2B2E59", accentA:"#D5B56B", accentB:"#98B7D3", accentC:"#6A3D63", textHigh:"#F7F2F8", textMid:"#B8AEC0", textLow:"#7D7288", glowColor:"#D5B56B", glowR:56, isDark:true },
   rain:    { key:"rain",    label:"Window Rain",       bg:"#120D1F", card:"#24112F", cardAlt:"#2B2E59", accentA:"#98B7D3", accentB:"#2B2E59", accentC:"#E7D8C4", textHigh:"#F7F2F8", textMid:"#B8AEC0", textLow:"#7D7288", glowColor:"#98B7D3", glowR:40, isDark:true },
