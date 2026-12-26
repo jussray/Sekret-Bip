@@ -4,10 +4,10 @@
  * Guardrails 1 + 2 — Offline-first guardrail + Sync status product feature.
  *
  * Shows one of four states as a small pill the user can see:
- *   'local'   → "Saved on this device"
+ *   'local'   → "Cloud sync not confirmed"
  *   'syncing' → "Syncing…"
- *   'synced'  → "Synced ✓"  (auto-hides after 3 s)
- *   'failed'  → "Sync failed — saved locally"
+ *   'synced'  → "Cloud save acknowledged"  (auto-hides after 3 s)
+ *   'failed'  → "Cloud sync failed"
  *
  * Usage:
  *   import { SyncBadge } from '../components/SyncBadge';
@@ -27,10 +27,10 @@ interface Props {
 
 const LABELS: Record<SyncStatus, string> = {
   idle:    '',
-  local:   '📱 Saved on this device',
+  local:   '📱 Cloud sync not confirmed',
   syncing: '☁️ Syncing…',
-  synced:  '✓ Synced',
-  failed:  '⚠️ Sync failed — saved locally',
+  synced:  '✓ Cloud save acknowledged',
+  failed:  '⚠️ Cloud sync failed',
 };
 
 const BG: Record<SyncStatus, string> = {
@@ -62,14 +62,19 @@ export function SyncBadge({ status, color }: Props) {
     opacity.setValue(1);
 
     if (status === 'synced') {
+      let active = true;
       const timer = setTimeout(() => {
         Animated.timing(opacity, {
           toValue: 0,
           duration: 600,
           useNativeDriver: true,
-        }).start(() => setVisible(false));
+        }).start(({ finished }) => { if (active && finished) setVisible(false); });
       }, 3000);
-      return () => clearTimeout(timer);
+      return () => {
+        active = false;
+        clearTimeout(timer);
+        opacity.stopAnimation();
+      };
     }
   }, [status]);
 

@@ -68,9 +68,8 @@ function notifySubscribers(event: ActivityEvent): void {
   }
 }
 
-async function persistEvent(userId: string, event: ActivityEvent): Promise<void> {
-  const sb = getSupabase();
-  if (!sb) return;
+async function persistEvent(userId: string, event: ActivityEvent, sb = getSupabase()): Promise<boolean> {
+  if (!sb) return false;
   try {
     const { error } = await sb.from('bip_events').insert({
       user_id: userId,
@@ -79,12 +78,40 @@ async function persistEvent(userId: string, event: ActivityEvent): Promise<void>
       meta: event.meta ?? {},
     });
     if (error && __DEV__) console.warn('ACTIVITY_EVENT_PERSIST_FAILED');
+    return !error;
   } catch {
     if (__DEV__) console.warn('ACTIVITY_EVENT_PERSIST_EXCEPTION');
+    return false;
+  }
+}
+
+/**
+ * Mood events require an acknowledged mood write and its explicit permanent
+ * account subject. Do not feed the unscoped local subscriber, receipt or
+ * streak paths: they can outlive an account transition. No event is replayed.
+ * The event is best-effort and is not a second confirmation of the mood save.
+ */
+export async function emitMoodEventForSubject(expectedSubject: string, mood: string, isSessionCurrent: () => boolean): Promise<boolean> {
+  try {
+    if (!expectedSubject || !isSessionCurrent()) return false;
+    const sb = getSupabase();
+    if (!sb) return false;
+    const { data, error } = await sb.auth.getUser();
+    const user = data?.user;
+    if (error || !user || user.is_anonymous || user.id !== expectedSubject || !isSessionCurrent()) return false;
+    // The explicit row owner is enforced by the existing provider RLS even
+    // if the auth session changes between this check and the insert.
+    return await persistEvent(expectedSubject, {
+      type: 'mood_logged', occurredAt: new Date().toISOString(), meta: { mood },
+    }, sb);
+  } catch {
+    // The primary mood operation remains usable without the derived event.
+    return false;
   }
 }
 
 export function emitEvent(type: ActivityEventType, meta?: ActivityEventMeta): void {
+  if (type === 'mood_logged') return; // Unbound mood emission cannot own an account event.
   const event: ActivityEvent = { type, occurredAt: new Date().toISOString(), meta };
   notifySubscribers(event);
   void recordMeaningfulReturnReceipt(event);

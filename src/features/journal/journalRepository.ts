@@ -1,5 +1,6 @@
 import { getSupabase } from '@/utils/supabase';
 import type { JournalEntry } from '@/types';
+import type { CloudSyncReceipt, CurrentSyncSession } from '@/utils/syncReceipt';
 
 export type JournalOwnerSide = 'teen' | 'parent';
 
@@ -55,14 +56,19 @@ function mapRow(row: JournalRow): JournalEntry {
 export async function upsertJournalEntry(
   entry: JournalEntry,
   ownerSide: JournalOwnerSide,
-): Promise<void> {
+  expectedSubject: string | null,
+  isSessionCurrent: CurrentSyncSession,
+): Promise<CloudSyncReceipt> {
+  if (expectedSubject === null) return { outcome: 'local' };
+  if (typeof expectedSubject !== 'string' || !expectedSubject ||
+    typeof isSessionCurrent !== 'function' || !isSessionCurrent()) return { outcome: 'failed' };
   const supabase = getSupabase();
-  if (!supabase) return;
+  if (!supabase) return { outcome: 'local' };
 
   const userId = await permanentUserId();
-  if (!userId) return;
+  if (!userId || userId !== expectedSubject || !isSessionCurrent()) return { outcome: 'failed' };
 
-  const { error } = await supabase.from('journal_entries').upsert({
+  const row = {
     user_id: userId,
     id: entry.id,
     text: entry.text,
@@ -77,9 +83,12 @@ export async function upsertJournalEntry(
     locked: entry.locked === true,
     media_type: entry.mediaType ?? null,
     sekret_avatar_state: entry.sekretAvatarState ?? null,
-  }, { onConflict: 'user_id,id' });
+  };
+  if (!isSessionCurrent()) return { outcome: 'failed' };
+  const { error } = await supabase.from('journal_entries').upsert(row, { onConflict: 'user_id,id' });
 
   if (error) throw error;
+  return { outcome: 'acknowledged', subject: userId };
 }
 
 export async function loadJournalEntries(

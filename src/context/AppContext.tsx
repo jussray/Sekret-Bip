@@ -12,14 +12,15 @@ import { HOME_MESSAGES } from '@constants/theme';
 import { useSekretState } from '@/hooks/useSekretState';
 import { useStreak } from '@/hooks/useStreak';
 import { useSyncStatus } from '../../hooks/useSyncStatus';
+import type { CloudSyncWrap } from '@/utils/syncReceipt';
 import { initPointLedger } from '@/features/activity/ledger';
 import { upsertJournalEntry } from '@/features/journal/journalRepository';
 import { useVerificationContext } from '@/context/VerificationContext';
 import { consentService } from '@/services/consentService';
 import {
-  syncMood,
-  syncParentCirclePost,
-  syncRoomMemory,
+  syncMoodReceipt,
+  syncParentCirclePostReceipt,
+  syncRoomMemoryReceipt,
 } from '@/utils/sync';
 import { syncOracleDiscovery } from '@/services/oracleDiscovery';
 import type {
@@ -85,7 +86,7 @@ interface AppContextValue {
   breatheAnim: Animated.Value;
   isLoading: boolean;
   syncStatus: 'idle' | 'syncing' | 'synced' | 'failed' | 'local';
-  withSyncWrap: (fn: () => Promise<void>) => Promise<void>;
+  withSyncWrap: CloudSyncWrap;
   notificationsEnabled: boolean;
   setNotificationsEnabled: (enabled: boolean) => void;
 
@@ -166,7 +167,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setNightRoomRecord({ scope: nightScope, anchor: selectNightActivity(anchor).anchor });
   }
   const { streakDays } = useStreak();
-  const { syncStatus, withSyncWrap } = useSyncStatus();
+  const { syncStatus, withSyncWrap } = useSyncStatus(authenticatedUserId, session);
 
   useEffect(() => {
     const previousUserId = previousAuthenticatedUserId.current;
@@ -243,7 +244,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const entry: MoodEntry = { id: Date.now(), mood, ...timestamp };
     state.setMood(mood);
     state.setMoodHistory(current => [entry, ...current]);
-    void withSyncWrap(async () => syncMood(entry));
+    void withSyncWrap((subject, isSessionCurrent) => syncMoodReceipt(entry, subject, isSessionCurrent));
   }
 
   function saveEntry() {
@@ -262,14 +263,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
     state.setEntries(current => [entry, ...current]);
     setJournalText('');
-    void withSyncWrap(() => upsertJournalEntry(entry, 'teen'));
+    void withSyncWrap((subject, isSessionCurrent) => upsertJournalEntry(entry, 'teen', subject, isSessionCurrent));
   }
 
   function patchJournalEntry(id: number, patch: Partial<JournalEntry>) {
     state.setEntries(current => {
       const next = current.map(entry => entry.id === id ? { ...entry, ...patch } : entry);
       const patched = next.find(entry => entry.id === id);
-      if (patched) void withSyncWrap(() => upsertJournalEntry(patched, 'teen'));
+      if (patched) void withSyncWrap((subject, isSessionCurrent) => upsertJournalEntry(patched, 'teen', subject, isSessionCurrent));
       return next;
     });
   }
@@ -292,7 +293,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
     state.setParentPagesEntries(current => [entry, ...current]);
     state.setParentPagesDraft('');
-    void withSyncWrap(() => upsertJournalEntry(entry, 'parent'));
+    void withSyncWrap((subject, isSessionCurrent) => upsertJournalEntry(entry, 'parent', subject, isSessionCurrent));
   }
 
   function saveParentCirclePost() {
@@ -314,7 +315,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
     state.setParentCirclePosts(current => [post, ...current]);
     state.setParentCirclePostText('');
-    void withSyncWrap(async () => syncParentCirclePost(post));
+    void withSyncWrap((subject, isSessionCurrent) => syncParentCirclePostReceipt(post, subject, isSessionCurrent));
   }
 
   function reactToParentPost(postId: number | string, reaction: string) {
@@ -329,7 +330,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           }
         : post);
       const patched = next.find(post => post.id === postId);
-      if (patched) void withSyncWrap(async () => syncParentCirclePost(patched));
+      if (patched) void withSyncWrap((subject, isSessionCurrent) => syncParentCirclePostReceipt(patched, subject, isSessionCurrent));
       return next;
     });
   }
@@ -354,7 +355,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         ...patch,
         visitCount: isVisit ? current.visitCount + 1 : current.visitCount,
       };
-      void withSyncWrap(() => syncRoomMemory(next));
+      void withSyncWrap((subject, isSessionCurrent) => syncRoomMemoryReceipt(next, subject, isSessionCurrent));
       return next;
     });
   }
