@@ -32,11 +32,24 @@ export type FounderOperatorPersistence = {
   localMissionEvidence: Pick<LocalMissionRun, 'missionId' | 'status' | 'startedAt' | 'finishedAt' | 'durationMs' | 'exitCode'> | null;
 };
 
-const baseUrl = (process.env.EXPO_PUBLIC_CONTROL_ROOM_LOCAL_AGENT_URL || 'http://127.0.0.1:4317').replace(/\/$/, '');
+// The supported launcher starts Expo web and a server bound to IPv4 loopback.
+// Validate the original string, not a normalized URL that can hide userinfo,
+// encoded hosts, dot segments or alternate IPv4 representations.
+function canonicalLoopbackOrigin(value: string): string | null {
+  const match = /^http:\/\/(?:127\.0\.0\.1|localhost):([1-9][0-9]{3,4})\/?$/.exec(value);
+  if (!match || match[0] !== value || Number(match[1]) < 1024 || Number(match[1]) > 65535) return null;
+  return value.replace(/\/$/, '');
+}
+
+const baseUrl = canonicalLoopbackOrigin(process.env.EXPO_PUBLIC_CONTROL_ROOM_LOCAL_AGENT_URL || 'http://127.0.0.1:4317');
 const token = process.env.EXPO_PUBLIC_CONTROL_ROOM_LOCAL_TOKEN || '';
 
 function canUseLocalAgent(): boolean {
-  return typeof __DEV__ !== 'undefined' && __DEV__ && token.length >= 32;
+  // React Native transports need not enforce Fetch redirect mode. Only the
+  // documented localhost browser launcher is supported for this bearer token.
+  return typeof __DEV__ !== 'undefined' && __DEV__ && token.length >= 32 &&
+    baseUrl !== null && typeof document !== 'undefined' && typeof window !== 'undefined' &&
+    typeof window.fetch === 'function' && canonicalLoopbackOrigin(window.location.origin) !== null;
 }
 
 async function request<T>(path: string, init?: RequestInit, timeoutMs = 12_000, acceptMissionFailure = false): Promise<T> {
@@ -44,25 +57,45 @@ async function request<T>(path: string, init?: RequestInit, timeoutMs = 12_000, 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const response = await fetch(`${baseUrl}${path}`, {
-      ...init,
-      headers: {
-        ...init?.headers,
-        Authorization: `Bearer ${token}`,
-        'Content-Type': 'application/json',
-      },
-      signal: controller.signal,
-    });
-    const body = await response.json() as T & { error?: string };
-    if (!response.ok && !acceptMissionFailure) throw new Error(body.error || `local_agent_http_${response.status}`);
+    let response: Response;
+    try {
+      response = await window.fetch(`${baseUrl}${path}`, {
+        ...init,
+        headers: {
+          ...init?.headers,
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        redirect: 'error',
+        credentials: 'omit',
+        referrerPolicy: 'no-referrer',
+        signal: controller.signal,
+      });
+    } catch {
+      throw new Error('local_agent_unavailable');
+    }
+    if (!response.ok && !acceptMissionFailure) throw new Error(`local_agent_http_${response.status}`);
+    let body: T;
+    try {
+      body = await response.json() as T;
+    } catch {
+      throw new Error('invalid_local_agent_response');
+    }
+    if (body === null || typeof body !== 'object' || Array.isArray(body)) throw new Error('invalid_local_agent_response');
     return body;
   } finally {
     clearTimeout(timer);
   }
 }
 
+function fixedMissionError(run: LocalMissionRun): LocalMissionRun {
+  if (!run.error) return run;
+  return { ...run, error: run.error === 'mission_timeout' ? 'mission_timeout' : 'local_agent_mission_failed' };
+}
+
 export async function getLocalControlRoomAgentHealth(): Promise<LocalAgentHealth> {
-  return request<LocalAgentHealth>('/health');
+  const health = await request<LocalAgentHealth>('/health');
+  return { ...health, latestRun: health.latestRun ? fixedMissionError(health.latestRun) : null };
 }
 
 export async function runLocalControlRoomMission(missionId: string): Promise<LocalMissionRun> {
@@ -73,8 +106,8 @@ export async function runLocalControlRoomMission(missionId: string): Promise<Loc
     11 * 60 * 1000,
     true,
   );
-  if (!run.missionId || !['passed', 'failed', 'timed_out'].includes(run.status)) throw new Error(run.error || 'invalid_local_agent_response');
-  return run;
+  if (!run.missionId || !['passed', 'failed', 'timed_out'].includes(run.status)) throw new Error('invalid_local_agent_response');
+  return fixedMissionError(run);
 }
 
 export async function persistFounderOperatorPlan(plan: FounderOperatorPlan): Promise<FounderOperatorPersistence> {
