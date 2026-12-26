@@ -13,7 +13,8 @@ import {
   setOwnedCrewRelationshipStatus,
   type CrewRelationship,
 } from '@/services/crewRelationshipRepository';
-import { syncCrewMember, deleteCrewMember } from '@/utils/sync';
+import { syncCrewMember, syncCrewMemberReceipt, deleteCrewMember } from '@/utils/sync';
+import type { CloudSyncWrap } from '@/utils/syncReceipt';
 import { scheduleCrewReminder, cancelCrewReminder } from '@/utils/notifications';
 import type { SyncStatus } from '../components/SyncBadge';
 
@@ -28,7 +29,7 @@ interface Props {
   setScreen: (screen: string) => void;
   BottomNav: React.ReactNode;
   syncStatus?: SyncStatus;
-  withSyncWrap?: (fn: () => Promise<void>) => Promise<void>;
+  withSyncWrap?: CloudSyncWrap;
 }
 
 const EMOJIS = ['💜', '🌙', '☁️', '⭐', '🍜', '💫'];
@@ -92,9 +93,8 @@ export function BipCrewScreen({
 
     setCrewMembers(current => [...current, member]);
     void scheduleCrewReminder(member);
-    const write = async () => { syncCrewMember(member); };
-    if (withSyncWrap) void withSyncWrap(write);
-    else void write();
+    if (withSyncWrap) void withSyncWrap((subject, isSessionCurrent) => syncCrewMemberReceipt(member, subject, isSessionCurrent));
+    else syncCrewMember(member);
 
     setPrivateLabel('');
     setCommitment('');

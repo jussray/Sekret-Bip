@@ -124,12 +124,13 @@ test('saveState serializes non-string values to JSON', () => {
 
 test('safeUpsert is a no-op when Supabase is not configured', () => {
   const fn = syncSrc.slice(syncSrc.indexOf('async function safeUpsert'));
-  assert.match(fn, /if \(!sb\) return/);
+  assert.match(fn, /if \(!sb \|\| expectedSubject === null\) return \{ outcome: 'local' \}/);
 });
 
 test('safeUpsert is a no-op when no user session exists', () => {
-  const fn = syncSrc.slice(syncSrc.indexOf('async function safeUpsert'));
-  assert.match(fn, /if \(!uid\) return/);
+  const fn = syncSrc.slice(syncSrc.indexOf('async function safeUpsert'), syncSrc.indexOf('async function safeDelete'));
+  assert.match(fn, /if \(!uid\) return \{ outcome: expectedSubject \? 'failed' : 'local' \}/);
+  assert.match(fn, /if \(expectedSubject !== undefined && expectedSubject !== uid\) return \{ outcome: 'failed' \}/);
 });
 
 test('safeUpsert always attaches user_id to every row before upsert', () => {
@@ -163,8 +164,11 @@ test('safeDelete catches all exceptions (never throws to caller)', () => {
 });
 
 // ─── Public sync functions are fire-and-forget ────────────────────────────────
-test('syncMood calls void safeUpsert (non-blocking)', () => {
-  assert.match(syncSrc, /export function syncMood[\s\S]*?void safeUpsert/);
+test('syncMood legacy call stays local without a bound subject and explicit receipt uses the same write', () => {
+  const legacy = syncSrc.slice(syncSrc.indexOf('export function syncMood('), syncSrc.indexOf('export async function syncMoodReceipt('));
+  assert.match(legacy, /void syncMoodReceipt\(entry, null, \(\) => false\);/);
+  assert.doesNotMatch(legacy, /emitEvent\(|safeUpsert\(/);
+  assert.match(syncSrc, /export async function syncMoodReceipt[\s\S]*?await safeUpsert/);
 });
 
 test('syncJournal calls void safeUpsert (non-blocking)', () => {
