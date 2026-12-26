@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, Image, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type ImageSourcePropType } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { FRONT_DOOR_FAMILY, type FamilyMemberId, type FrontDoorFamilyMember } from '../../constants/frontDoorFamilyCanon';
@@ -41,9 +41,21 @@ export function CanonCompanionShowcase({ motionEnabled, onContinue }: Props) {
   const [selected, setSelected] = useState<FrontDoorFamilyMember | null>(null);
   const [focused, setFocused] = useState<FamilyMemberId | null>(null);
   const [failed, setFailed] = useState<FamilyMemberId[]>([]);
-  const { width } = useWindowDimensions();
+  // React Native Web Image includes load callbacks in its image-loading effect.
+  // Preserve one handler per actor, and retain state identity when a successful
+  // load does not clear a recorded error. Otherwise each of the ten onLoad
+  // callbacks schedules another render and restarts every image request.
+  const imageLoadHandlers = useMemo(() => Object.fromEntries(LAYER_ORDER.map(id => [id, {
+    onError: () => setFailed(current => current.includes(id) ? current : [...current, id]),
+    onLoad: () => setFailed(current => current.includes(id) ? current.filter(value => value !== id) : current),
+  }])) as Record<FamilyMemberId, { onError: () => void; onLoad: () => void }>, [setFailed]);
+  const { width, height } = useWindowDimensions();
   const compact = width < 520;
-  const stageWidth = Math.min(Math.max(width - (compact ? 2 : 48), 1), 880);
+  // Keep the full, undistorted approved family scene within the welcome shell.
+  // The separate action rail reserves room for Enter and existing-account access.
+  // Short devices retain a scrollable scene rather than losing either action.
+  const availableSceneHeight = Math.max(270, Math.min(height, 900) - 252);
+  const stageWidth = Math.min(Math.max(width - (compact ? 2 : 48), 1), 880, Math.floor(availableSceneHeight / ART_RATIO));
   const stageHeight = Math.round(stageWidth * ART_RATIO);
   const drift = useRef(new Animated.Value(0)).current;
   useEffect(() => {
@@ -89,8 +101,8 @@ export function CanonCompanionShowcase({ motionEnabled, onContinue }: Props) {
               style={[styles.actor,dimensions]}>
               <Animated.View testID={`family-actor-motion-${id}`} pointerEvents="none" style={[styles.actorLayer,artDimensions,{transform:[{translateY:id==='cloud'?float:0}]}]}>
                 <Image testID={`family-actor-${id}`} source={ACTORS[id]} resizeMode="stretch" fadeDuration={0} accessible={false} style={{width:artDimensions.width,height:artDimensions.height}}
-                  onError={()=>setFailed(current=>current.includes(id)?current:[...current,id])}
-                  onLoad={()=>setFailed(current=>current.filter(value=>value!==id))}/>
+                  onError={imageLoadHandlers[id].onError}
+                  onLoad={imageLoadHandlers[id].onLoad}/>
                 {failed.includes(id)&&<Text testID={`family-actor-error-${id}`} style={styles.actorError}>{displayName(member)}</Text>}
               </Animated.View>
               {focused===id&&<View pointerEvents="none" style={styles.focused}/>}
