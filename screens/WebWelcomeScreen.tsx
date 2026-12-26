@@ -480,7 +480,8 @@ export function WebWelcomeScreen({
 
         <ScrollView
           contentContainerStyle={styles.scrollContent}
-          showsVerticalScrollIndicator={false}
+          style={styles.welcomeScroll}
+          showsVerticalScrollIndicator
           bounces={false}
         >
           {isBipJr && secondaryContent}
@@ -546,37 +547,6 @@ export function WebWelcomeScreen({
 
           <Text style={[styles.handNote, !isBipJr && styles.handNoteTeen]}>{copy.note}</Text>
 
-          <Pressable
-            testID="web-welcome-enter"
-            accessibilityRole="button"
-            accessibilityLabel={copy.enterLabel}
-            onPress={() => onEnter(entrySide)}
-          >
-            {({ pressed }) => (
-              <LinearGradient
-                colors={isBipJr ? FRONT_DOOR_THEME.gradient.action : ['#FFE49B', '#F0A62B', '#FFD778']}
-                start={{ x: 0, y: 0.5 }}
-                end={{ x: 1, y: 0.5 }}
-                style={[styles.enterButton, pressed && styles.enterPressed]}
-              >
-                <Text style={[styles.enterText, !isBipJr && styles.teenEnterText]}>{copy.enterText}{!isBipJr && '  →'}</Text>
-              </LinearGradient>
-            )}
-          </Pressable>
-
-          {showSignIn && (
-            <Pressable
-              testID="web-welcome-sign-in"
-              accessibilityRole="button"
-              accessibilityLabel="Sign in to your existing Se'kret Bip account"
-              onPress={() => router.push(`/(auth)/login?side=${entrySide}` as never)}
-              style={({ pressed }) => [styles.signInButton, pressed && styles.signInPressed]}
-            >
-              <Text style={styles.signInPrompt}>Already have an account?</Text>
-              <Text style={[styles.signInText, !isBipJr && { color: '#FFD16B' }]}>Sign in</Text>
-            </Pressable>
-          )}
-
           {!isBipJr && secondaryContent}
 
           <Pressable
@@ -623,6 +593,40 @@ export function WebWelcomeScreen({
             <Text style={styles.publicSiteMapLinkText}>Public site map</Text>
           </Pressable>
         </ScrollView>
+        {/* Outside the scrolling artwork so every audience can enter or sign in
+            without hunting below the fold. This does not grant account access. */}
+        <View testID="web-welcome-action-rail" style={styles.actionRail}>
+          <Pressable
+            testID="web-welcome-enter"
+            accessibilityRole="button"
+            accessibilityLabel={copy.enterLabel}
+            onPress={() => onEnter(entrySide)}
+          >
+            {({ pressed }) => (
+              <LinearGradient
+                colors={isBipJr ? FRONT_DOOR_THEME.gradient.action : ['#FFE49B', '#F0A62B', '#FFD778']}
+                start={{ x: 0, y: 0.5 }}
+                end={{ x: 1, y: 0.5 }}
+                style={[styles.enterButton, pressed && styles.enterPressed]}
+              >
+                <Text style={[styles.enterText, !isBipJr && styles.teenEnterText]}>{copy.enterText}{!isBipJr && '  →'}</Text>
+              </LinearGradient>
+            )}
+          </Pressable>
+
+          {showSignIn && (
+            <Pressable
+              testID="web-welcome-sign-in"
+              accessibilityRole="button"
+              accessibilityLabel="Sign in to your existing Se'kret Bip account"
+              onPress={() => router.push(`/(auth)/login?side=${entrySide}` as never)}
+              style={({ pressed }) => [styles.signInButton, pressed && styles.signInPressed]}
+            >
+              <Text style={styles.signInPrompt}>Already have an account?</Text>
+              <Text style={[styles.signInText, !isBipJr && { color: '#FFD16B' }]}>Sign in</Text>
+            </Pressable>
+          )}
+        </View>
       </View>
     </View>
   );
@@ -748,9 +752,24 @@ const styles = StyleSheet.create({
     height: 1,
     backgroundColor: 'rgba(226,210,255,0.08)',
   },
+  welcomeScroll: {
+    flex: 1,
+    minHeight: 0,
+  },
   scrollContent: {
     flexGrow: 1,
-    paddingBottom: SPACE[5],
+    paddingBottom: SPACE[3],
+  },
+  actionRail: {
+    flexShrink: 0,
+    width: '100%',
+    maxWidth: 760,
+    alignSelf: 'center',
+    paddingTop: SPACE[2],
+    paddingBottom: SPACE[2],
+    backgroundColor: '#100D24',
+    borderTopWidth: 1,
+    borderTopColor: color.border,
   },
   topBar: {
     minHeight: 78,

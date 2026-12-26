@@ -44,6 +44,8 @@ import {
   revokeBridgeShareRequest,
 } from '@/services/bridgeSummaryService';
 import type { BridgeSummaryListItem } from '@/types/bridgeSummary';
+import { isRelationshipFeatureAvailable } from '@/constants/relationshipFeatureFlags';
+import { readBridgeHistorySections } from '@/features/bridge/readBridgeHistorySections';
 
 interface BridgeScreenProps {
   t:             Record<string, any>;
@@ -106,6 +108,7 @@ export function BridgeScreen({
   const [historyError, setHistoryError] = useState(false);
   const [bridgeSummaryHistory, setBridgeSummaryHistory] = useState<BridgeSummaryListItem[]>([]);
   const [bridgeStatus, setBridgeStatus] = useState<string | null>(null);
+  const bridgeSummariesEnabled = isRelationshipFeatureAvailable('bridgeSummaries');
 
   const selectedType = SHARE_TYPES.find(s => s.id === shareType);
   const isRylane = selectedSekret === 'rylane';
@@ -204,8 +207,7 @@ export function BridgeScreen({
       }
 
       const { data, error: authError } = await sb.auth.getUser();
-      const myId = data.user?.id;
-      if (authError || !myId) {
+      if (authError || !data.user?.id || data.user.is_anonymous) {
         if (active) {
           setHistoryError(true);
           setHistoryLoaded(true);
@@ -213,14 +215,14 @@ export function BridgeScreen({
         return;
       }
 
-      const [signalResult, shareResult, summaryHistory] = await Promise.all([
-        fetchBridgeSignalsResult(myId),
-        fetchBridgeSharesResult(myId),
-        fetchTeenBridgeShareHistory(),
-      ]);
+      const history = await readBridgeHistorySections(data.user, bridgeSummariesEnabled, {
+        signals: myId => fetchBridgeSignalsResult(myId),
+        shares: myId => fetchBridgeSharesResult(myId),
+        summaries: fetchTeenBridgeShareHistory,
+      });
       if (!active) return;
 
-      if (!signalResult.ok || !shareResult.ok || !summaryHistory.ok) {
+      if (!history.ok) {
         setMySignals([]);
         setMyShares([]);
         setBridgeSummaryHistory([]);
@@ -229,9 +231,9 @@ export function BridgeScreen({
         return;
       }
 
-      setMySignals(signalResult.signals);
-      setMyShares(shareResult.shares);
-      setBridgeSummaryHistory(summaryHistory.value);
+      setMySignals(history.signals);
+      setMyShares(history.shares);
+      setBridgeSummaryHistory(history.summaries);
       setHistoryLoaded(true);
     })().catch(() => {
       if (!active) return;
@@ -243,7 +245,7 @@ export function BridgeScreen({
     });
 
     return () => { active = false; };
-  }, [view, historyLoaded]);
+  }, [view, historyLoaded, bridgeSummariesEnabled]);
 
   type HistoryItem = { id: string; emoji: string; label: string; detail?: string; timestamp: string };
   const historyItems: HistoryItem[] = [
@@ -285,6 +287,7 @@ export function BridgeScreen({
   });
 
   const refreshBridgeSummaryHistory = async () => {
+    if (!bridgeSummariesEnabled) return;
     const result = await fetchTeenBridgeShareHistory();
     if (result.ok) {
       setBridgeSummaryHistory(result.value);
@@ -294,11 +297,13 @@ export function BridgeScreen({
   };
 
   const handleCreateBridgeSummary = () => {
+    if (!bridgeSummariesEnabled) return;
     setBridgeStatus('Opening Pages so you can choose what to share. Nothing is sent until you preview and confirm it there.');
     setScreen('pages');
   };
 
   const handleRevokeBridgeSummary = async (requestId: string) => {
+    if (!bridgeSummariesEnabled) return;
     setBridgeStatus('Revoking Bridge Summary access…');
     const result = await revokeBridgeShareRequest(requestId);
     if (!result.ok) {
@@ -451,8 +456,12 @@ export function BridgeScreen({
               <Text style={styles.historyEmptyText}>Loading…</Text>
             ) : null}
 
+            {!historyHasError && !historyLoading && !bridgeSummariesEnabled ? (
+              <Text style={styles.historyEmptyText}>Bridge Summary history isn't available yet. Your signals, S2Tell shares, and parent notes are separate.</Text>
+            ) : null}
+
             {!historyHasError && !historyLoading && historyItems.length === 0 ? (
-              <Text style={styles.historyEmptyText}>Nothing's passed through Bridge yet.</Text>
+              <Text style={styles.historyEmptyText}>{bridgeSummariesEnabled ? "Nothing's passed through Bridge yet." : 'No signals, S2Tell shares, or parent notes yet.'}</Text>
             ) : null}
 
             {!historyHasError && !historyLoading ? historyItems.map(item => (
@@ -628,15 +637,18 @@ export function BridgeScreen({
           <View style={[styles.card, { backgroundColor: 'rgba(30,18,55,0.72)', borderColor: glow + '66' }]}>
             <Text style={[styles.cardLabel, { color: glow }]}>Parent-safe Bridge Summary</Text>
             <Text style={styles.noteText}>
-              Choose an existing journal, check-in, or reflection in Pages. You preview exactly what will be shared before anything can leave your private space.
+              {bridgeSummariesEnabled
+                ? 'Choose an existing journal, check-in, or reflection in Pages. You preview exactly what will be shared before anything can leave your private space.'
+                : 'Bridge Summaries are not available yet. You can still send a Bridge signal or share intentionally through S2Tell.'}
             </Text>
             {!!bridgeStatus && <Text style={[styles.noteText, { color: '#cbb6f7' }]}>{bridgeStatus}</Text>}
             <TouchableOpacity
               style={[styles.seenBtn, { borderColor: glow + '88', marginTop: 8 }]}
               onPress={handleCreateBridgeSummary}
-              disabled={sending}
+              disabled={sending || !bridgeSummariesEnabled}
+              accessibilityState={{ disabled: sending || !bridgeSummariesEnabled }}
             >
-              <Text style={[styles.seenBtnText, { color: glow }]}>choose something in Pages →</Text>
+              <Text style={[styles.seenBtnText, { color: glow }]}>{bridgeSummariesEnabled ? 'choose something in Pages →' : 'Summaries unavailable'}</Text>
             </TouchableOpacity>
           </View>
 
