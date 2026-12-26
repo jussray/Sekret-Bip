@@ -142,6 +142,33 @@ test('Founder Operator persistence is fixed-path, versioned, and server-attested
   assert.equal(certified.body.localMissionEvidence.missionId, 'verify-local');
   assert.equal(certified.body.localMissionEvidence.status, 'passed');
 
+  // A signed localhost plan is evidence input, not delegated founder authority.
+  // Invalid roles or missing/rewritten human gates must never persist.
+  const invalidPlans = [
+    ['non-founder decision authority', plan => { plan.lanes.find(l => l.id === 'chatgpt').authority = 'decision'; }, 'invalid_plan_lane_authority'],
+    ['founder authority demoted', plan => { plan.lanes.find(l => l.id === 'founder').authority = 'execution'; }, 'invalid_plan_lane_authority'],
+    ['evidence lane promoted', plan => { plan.lanes.find(l => l.id === 'playwright').authority = 'execution'; }, 'invalid_plan_lane_authority'],
+    ['founder omitted', plan => { plan.lanes = plan.lanes.filter(l => l.id !== 'founder'); }, 'founder_decision_lane_required'],
+    ['decision phase removed', plan => { plan.phases.find(p => p.id === 'decide').id = 'other'; }, 'founder_decision_gate_required'],
+    ['decision phase delegated', plan => { plan.phases.find(p => p.id === 'decide').ownerLane = 'chatgpt'; }, 'founder_decision_gate_required'],
+    ['decision phase falsely verified', plan => { plan.phases.find(p => p.id === 'decide').status = 'verified'; }, 'founder_decision_gate_required'],
+    ['decision phase invokes mission', plan => { plan.phases.find(p => p.id === 'decide').safeMissionId = 'verify-local'; }, 'founder_decision_gate_required'],
+    ['founder decision artifact omitted', plan => { plan.phases.find(p => p.id === 'decide').artifactIds = ['mission-brief']; }, 'founder_decision_gate_required'],
+    ['founder decision artifact reassigned', plan => { plan.artifacts.find(a => a.id === 'founder-decision').ownerLane = 'chatgpt'; }, 'founder_decision_gate_required'],
+  ];
+  const reportsDir = path.join(temp, 'reports', 'control-room', 'founder-operator');
+  const beforeInvalid = fs.readdirSync(reportsDir).sort();
+  const beforeLatest = fs.readFileSync(path.join(reportsDir, 'latest.json'));
+  for (const [label, mutate, expected] of invalidPlans) {
+    const candidate = buildPlan();
+    mutate(candidate);
+    const rejected = await post(port, '/founder-operator/plans', candidate);
+    assert.equal(rejected.response.status, 400, label);
+    assert.equal(rejected.body.error, expected, label);
+  }
+  assert.deepEqual(fs.readdirSync(reportsDir).sort(), beforeInvalid);
+  assert.deepEqual(fs.readFileSync(path.join(reportsDir, 'latest.json')), beforeLatest);
+
   const approvalLie = await post(port, '/founder-operator/plans', buildPlan({ approvalVerified: true }));
   assert.equal(approvalLie.response.status, 400);
   assert.equal(approvalLie.body.error, 'approval_gated_artifact_cannot_be_verified');
@@ -157,4 +184,15 @@ test('Founder Operator persistence is fixed-path, versioned, and server-attested
   const escaped = await post(port, '/founder-operator/plans', { ...planOnly, id: '../escape' });
   assert.equal(escaped.response.status, 400);
   assert.equal(escaped.body.error, 'invalid_plan_id');
+});
+
+test('server lane role map exactly matches the canonical Founder Operator planner', () => {
+  const source = fs.readFileSync('scripts/control-room-server.mjs', 'utf8');
+  const planner = fs.readFileSync('src/services/controlRoomFounderOperator.ts', 'utf8');
+  const serverBlock = source.match(/const founderOperatorLaneAuthority = new Map\(\[([\s\S]*?)\]\);/);
+  assert.ok(serverBlock);
+  const actual = Object.fromEntries([...serverBlock[1].matchAll(/\['([a-z-]+)', '(decision|execution|advisory|evidence)'\]/g)].map(m => [m[1], m[2]]));
+  const expected = Object.fromEntries([...planner.matchAll(/\{ id: '([a-z-]+)', label: '[^']+', purpose: '[^']+', authority: '(decision|execution|advisory|evidence)' \}/g)].map(m => [m[1], m[2]]));
+  assert.equal(Object.keys(expected).length, 13);
+  assert.deepEqual(actual, expected);
 });

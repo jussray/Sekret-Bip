@@ -16,7 +16,24 @@ const terminationGraceMs = Number(process.env.CONTROL_ROOM_TERMINATION_GRACE_MS 
 const allowedMissions = new Set(['continue-yesterday', 'verify-local', 'verify-frontend', 'recover-system']);
 const founderOperatorReportDir = path.join(root, 'reports', 'control-room', 'founder-operator');
 const founderOperatorModes = ['ultrathink', 'billgates-artifacts', 'elonmusk-execution'];
-const founderOperatorLaneIds = new Set(['founder', 'codex', 'chatgpt', 'claude', 'deepseek', 'figma', 'canva', 'supabase', 'cloudflare', 'github', 'playwright', 'gmail', 'local-agent']);
+// Keep persisted plan roles bound to the canonical Founder Operator planner.
+// A role is descriptive provenance, never permission to perform a mutation.
+const founderOperatorLaneAuthority = new Map([
+  ['founder', 'decision'],
+  ['codex', 'execution'],
+  ['chatgpt', 'execution'],
+  ['claude', 'advisory'],
+  ['deepseek', 'advisory'],
+  ['figma', 'execution'],
+  ['canva', 'execution'],
+  ['supabase', 'execution'],
+  ['cloudflare', 'execution'],
+  ['github', 'evidence'],
+  ['playwright', 'evidence'],
+  ['gmail', 'execution'],
+  ['local-agent', 'execution'],
+]);
+const founderOperatorLaneIds = new Set(founderOperatorLaneAuthority.keys());
 const founderOperatorArtifactKinds = new Set(['mission-brief', 'decision', 'architecture', 'code', 'design', 'data', 'verification', 'release', 'communication', 'ledger']);
 const founderOperatorArtifactStatuses = new Set(['planned', 'building', 'verification-required', 'human-required', 'verified']);
 const founderOperatorPhaseStatuses = new Set(['planned', 'active', 'blocked', 'human-required', 'verified']);
@@ -323,9 +340,11 @@ function validateFounderOperatorPlan(plan) {
     if (!founderOperatorLaneIds.has(lane.id) || declaredLanes.has(lane.id)) throw new Error('invalid_plan_lane');
     requireString(lane.label, 1, 80, 'invalid_plan_lane');
     requireString(lane.purpose, 8, 500, 'invalid_plan_lane');
-    if (!['decision', 'execution', 'advisory', 'evidence'].includes(lane.authority)) throw new Error('invalid_plan_lane');
+    if (lane.authority !== founderOperatorLaneAuthority.get(lane.id)) throw new Error('invalid_plan_lane_authority');
     declaredLanes.add(lane.id);
   }
+
+  if (!declaredLanes.has('founder')) throw new Error('founder_decision_lane_required');
 
   if (!Array.isArray(plan.artifacts) || plan.artifacts.length < 4 || plan.artifacts.length > 40) throw new Error('invalid_plan_artifacts');
   const artifactIds = new Set();
@@ -374,6 +393,16 @@ function validateFounderOperatorPlan(plan) {
     if (phase.safeMissionId !== undefined && !allowedMissions.has(phase.safeMissionId)) throw new Error('unsafe_plan_mission');
     requireString(phase.exitGate, 8, 700, 'invalid_plan_phase');
     if (!founderOperatorPhaseStatuses.has(phase.status)) throw new Error('invalid_plan_phase_status');
+  }
+  // Local plan persistence may record a proposed decision, but it must not
+  // transfer or mark the human-only decision phase complete.
+  const decisionPhase = plan.phases.find(phase => phase.id === 'decide');
+  if (!decisionPhase || decisionPhase.ownerLane !== 'founder' ||
+      decisionPhase.status !== 'human-required' || decisionPhase.safeMissionId !== undefined ||
+      !plan.artifacts.some(artifact => decisionPhase.artifactIds.includes(artifact.id) &&
+        artifact.ownerLane === 'founder' && artifact.kind === 'release' && artifact.approvalGate &&
+        ['planned', 'human-required'].includes(artifact.status))) {
+    throw new Error('founder_decision_gate_required');
   }
   requireStringArray(plan.approvalGates, 1, 20, 500, 'invalid_plan_approval_gates');
   requireStringArray(plan.nonClaims, 1, 20, 500, 'invalid_plan_non_claims');
