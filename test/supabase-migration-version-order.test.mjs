@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, readdir, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
+import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import {
   indexLocalMigrations,
@@ -113,4 +114,35 @@ for (const [name, payload] of Object.entries({
 test('accepts successful envelope and legacy array', () => {
   assert.deepEqual(extractRemoteVersions({ success: true, errors: [], error: null, result: [providerAggregate] }), providerRows);
   assert.deepEqual(extractRemoteVersions(providerRows), providerRows);
+});
+
+test('identifies the exact immutable historical creator-after-consumer replay blocker without authorizing repair', async () => {
+  const report = await auditFromFiles({ migrationsDir: fileURLToPath(new URL('../supabase/migrations', import.meta.url)) });
+  assert.equal(report.cleanReplayStatus, 'KNOWN_ORDER_BLOCKER');
+  assert.deepEqual(report.knownReplayOrderBlockers, [{
+    code: 'HISTORICAL_DEPENDENCY_CREATOR_SORTS_AFTER_CONSUMER',
+    relation: 'public.control_room_releases',
+    consumer: '20260702_control_room_ux.sql',
+    creator: '20260702090000_control_room_release_health.sql',
+    consumerBlob: '3cad99466b630d2c413256e1fbea89a63bab5b52',
+    creatorBlob: 'bd5ebfc23e82551db7fc94af5496ce6ccaa08bc1',
+  }]);
+  assert.equal(report.providerPreviewCheckReplaced, false);
+  assert.equal(report.authorizesHistoryRepair, false);
+  assert.equal(report.authorizesMigrationMutation, false);
+});
+
+test('unreviewed or absent replay dependency bytes cannot establish the old blocker or a replay pass', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'supabase-order-diagnostic-'));
+  try {
+    await writeFile(join(dir, '20260702_control_room_ux.sql'), '-- changed synthetic history\n');
+    await writeFile(join(dir, '20260702090000_control_room_release_health.sql'), '-- changed synthetic creator\n');
+    const report = await auditFromFiles({ migrationsDir: dir });
+    assert.equal(report.cleanReplayStatus, 'UNVERIFIED');
+    assert.deepEqual(report.knownReplayOrderBlockers, []);
+    assert.equal(report.providerPreviewCheckReplaced, false);
+    assert.equal(analyzeMigrationVersions(indexLocalMigrations(collision)).cleanReplayStatus, 'UNVERIFIED');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });

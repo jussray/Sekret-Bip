@@ -6,10 +6,45 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { createHash } from 'node:crypto';
 
 const MIGRATION_FILE = /^(\d{4}|\d{8}|\d{14})_([a-z0-9][a-z0-9_]*)\.sql$/;
 const VERSION = /^(?:\d{4}|\d{8}|\d{14})$/;
 const byVersion = (a, b) => a < b ? -1 : a > b ? 1 : 0;
+
+// Exact immutable source pair observed failing an empty native Supabase replay.
+// This is a diagnostic only, never a reason to edit, reorder or mark history applied.
+const REVIEWED_REPLAY_DEPENDENCY = Object.freeze({
+  consumer: '20260702_control_room_ux.sql',
+  consumerBlob: '3cad99466b630d2c413256e1fbea89a63bab5b52',
+  creator: '20260702090000_control_room_release_health.sql',
+  creatorBlob: 'bd5ebfc23e82551db7fc94af5496ce6ccaa08bc1',
+  relation: 'public.control_room_releases',
+});
+function gitBlob(bytes) {
+  return createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex');
+}
+
+async function knownReplayOrderBlockers(migrationsDir, localMigrations) {
+  const dependency = REVIEWED_REPLAY_DEPENDENCY;
+  const consumer = localMigrations.find(item => item.filename === dependency.consumer);
+  const creator = localMigrations.find(item => item.filename === dependency.creator);
+  if (!consumer || !creator || byVersion(consumer.version, creator.version) >= 0) return [];
+  const [consumerBytes, creatorBytes] = await Promise.all([
+    fs.readFile(path.join(migrationsDir, consumer.filename)),
+    fs.readFile(path.join(migrationsDir, creator.filename)),
+  ]);
+  // Never report the historic diagnosis against changed or unreviewed SQL.
+  if (gitBlob(consumerBytes) !== dependency.consumerBlob || gitBlob(creatorBytes) !== dependency.creatorBlob) return [];
+  return [{
+    code: 'HISTORICAL_DEPENDENCY_CREATOR_SORTS_AFTER_CONSUMER',
+    relation: dependency.relation,
+    consumer: consumer.filename,
+    creator: creator.filename,
+    consumerBlob: dependency.consumerBlob,
+    creatorBlob: dependency.creatorBlob,
+  }];
+}
 
 export function indexLocalMigrations(filenames) {
   if (!Array.isArray(filenames)) throw new Error('Migration filenames must be an array.');
@@ -52,6 +87,9 @@ export function analyzeMigrationVersions(localMigrations, remoteVersions = null)
     missingLocal: [],
     pendingRemote: [],
     prefixCollisions,
+    // Filename/history parity never proves a clean database replay.
+    cleanReplayStatus: 'UNVERIFIED',
+    knownReplayOrderBlockers: [],
     outcome: 'LOCAL_ONLY_REMOTE_UNVERIFIED',
     authorizesMigrationMutation: false,
     authorizesHistoryRepair: false,
@@ -128,7 +166,10 @@ export async function auditFromFiles({ migrationsDir, remoteFile = null }) {
     const parsed = JSON.parse(await fs.readFile(remoteFile, 'utf8'));
     remote = extractRemoteVersions(parsed);
   }
-  return analyzeMigrationVersions(local, remote);
+  const report = analyzeMigrationVersions(local, remote);
+  report.knownReplayOrderBlockers = await knownReplayOrderBlockers(migrationsDir, local);
+  if (report.knownReplayOrderBlockers.length) report.cleanReplayStatus = 'KNOWN_ORDER_BLOCKER';
+  return report;
 }
 
 async function main() {
@@ -138,6 +179,11 @@ async function main() {
   if (options.output) {
     await fs.mkdir(path.dirname(options.output), { recursive: true });
     await fs.writeFile(options.output, serialized, 'utf8');
+  }
+  // Preserve the independent native replay failure instead of conflating a
+  // version audit with a database replay or changing the release gate.
+  if (report.cleanReplayStatus === 'KNOWN_ORDER_BLOCKER') {
+    console.warn('SUPABASE_CLEAN_REPLAY_KNOWN_HISTORICAL_DEPENDENCY_BLOCKER');
   }
   if (report.outcome === 'REMOTE_VERSION_MISSING_LOCALLY') {
     console.error('SUPABASE_REMOTE_MIGRATION_NOT_IN_REPO');
