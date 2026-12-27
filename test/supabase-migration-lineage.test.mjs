@@ -109,6 +109,53 @@ test('backdated additions are rejected', () => {
   assert.ok(codes(result).includes('non-monotonic-migration-version'));
 });
 
+test('exact clean-replay compatibility rule may admit one blob-bound backdated prerequisite', () => {
+  const { root, base } = fixture();
+  const migrationPath = 'supabase/migrations/20260815095000_backdated.sql';
+  const dependencyPath = 'supabase/migrations/20260815090000_historical_remote.sql';
+  write(root, migrationPath, 'select 2;\n');
+  const head = commit(root);
+
+  const result = verifyMigrationLineage({
+    rootDir: root,
+    baseRef: base,
+    headRef: head,
+    cleanReplayCompatibility: [{
+      path: migrationPath,
+      version: '20260815095000',
+      blob: git(root, 'rev-parse', `${head}:${migrationPath}`),
+      requires: [{
+        path: dependencyPath,
+        blob: git(root, 'rev-parse', `${base}:${dependencyPath}`),
+      }],
+      reason: 'synthetic-clean-replay-prerequisite',
+    }],
+  });
+
+  assert.equal(result.verified, true);
+  assert.equal(result.cleanReplayCompatibilityCount, 1);
+  assert.deepEqual(result.cleanReplayCompatibility[0], {
+    path: migrationPath,
+    version: '20260815095000',
+    reason: 'synthetic-clean-replay-prerequisite',
+  });
+
+  const wrongBlob = verifyMigrationLineage({
+    rootDir: root,
+    baseRef: base,
+    headRef: head,
+    cleanReplayCompatibility: [{
+      path: migrationPath,
+      version: '20260815095000',
+      blob: '0'.repeat(40),
+      requires: [],
+      reason: 'must-not-match',
+    }],
+  });
+  assert.equal(wrongBlob.verified, false);
+  assert.ok(codes(wrongBlob).includes('non-monotonic-migration-version'));
+});
+
 test('exact production receipt marker may represent an older live history version without becoming executable schema', () => {
   const { root, base } = fixture();
   write(
