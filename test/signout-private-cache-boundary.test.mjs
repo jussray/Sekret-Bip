@@ -27,6 +27,7 @@ function fixture(failure) {
   });
   const {endAuthenticatedSession} = compile(sessionSource, ['endAuthenticatedSession'], {
     clearProfileIdentityCache: step('identity-cache'),
+    consentService: { reset: step('consent-reset') },
     clearPrivateAccountCache,
     disableCurrentPushToken: step('push'),
     getSupabase: () => ({auth: {signOut: async () => {
@@ -40,11 +41,11 @@ function fixture(failure) {
 test('normal explicit logout completes existing cache cleanup before ending authentication', async () => {
   const f = fixture();
   await f.endAuthenticatedSession();
-  assert.deepEqual(f.calls, ['push', 'identity-cache', 'private-cache', 'study-cache', 'sign-out']);
+  assert.deepEqual(f.calls, ['push', 'identity-cache', 'private-cache', 'study-cache', 'consent-reset', 'sign-out']);
 });
 
 test('explicit logout refuses to end authentication if any required cleanup fails', async () => {
-  for (const failure of ['push', 'identity-cache', 'private-cache', 'study-cache']) {
+  for (const failure of ['push', 'identity-cache', 'private-cache', 'study-cache', 'consent-reset']) {
     const f = fixture(failure);
     await assert.rejects(f.endAuthenticatedSession());
     assert.ok(!f.calls.includes('sign-out'));

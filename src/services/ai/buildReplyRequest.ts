@@ -76,6 +76,7 @@ async function resolveOracleContext(explicit?: string[]): Promise<string[]> {
     const profile = normalizeOracleProfile(JSON.parse(raw), 'teen');
     return buildOracleContext(profile, 'teen').slice(0, 8);
   } catch {
+    console.warn('ORACLE_CONTEXT_UNAVAILABLE');
     return [];
   }
 }

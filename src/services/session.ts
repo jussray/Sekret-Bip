@@ -1,4 +1,5 @@
 import { clearProfileIdentityCache } from '@/features/identity/clearProfileIdentityCache';
+import { consentService } from '@/services/consentService';
 import { clearPrivateAccountCache } from '@/utils/storage';
 import { disableCurrentPushToken } from '@/services/pushTokenSync';
 import { getSupabase } from '@/utils/supabase';
@@ -32,6 +33,7 @@ export async function endAuthenticatedSession(): Promise<void> {
   // allow another account to inherit the prior account's device-local state.
   await clearProfileIdentityCache();
   await clearPrivateAccountCache({ strict: true });
+  consentService.reset();
 
   const { error } = await supabase.auth.signOut();
   if (error) throw error;
