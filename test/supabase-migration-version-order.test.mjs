@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readdir, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, writeFile, rm, copyFile, mkdir, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { join } from 'node:path';
 import {
   indexLocalMigrations,
@@ -145,4 +145,38 @@ test('unreviewed or absent replay dependency bytes cannot establish the old bloc
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+
+test('alternate migration directory can be version-audited but exact copied bytes do not establish checkout replay evidence', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'supabase-order-external-'));
+  const files = ['20260702_control_room_ux.sql', '20260702090000_control_room_release_health.sql'];
+  try {
+    for (const name of files) await copyFile(new URL('../supabase/migrations/' + name, import.meta.url), join(dir, name));
+    const report = await auditFromFiles({ migrationsDir: dir });
+    assert.equal(report.localCount, 2);
+    assert.equal(report.cleanReplayStatus, 'UNVERIFIED');
+    assert.deepEqual(report.knownReplayOrderBlockers, []);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('canonical fixture refuses symlinked historical SQL even when target bytes exactly match', async () => {
+  const fixture = await mkdtemp(join(tmpdir(), 'supabase-order-symlink-'));
+  const scriptDir = join(fixture, 'scripts');
+  const migrationDir = join(fixture, 'supabase', 'migrations');
+  const consumer = '20260702_control_room_ux.sql';
+  const creator = '20260702090000_control_room_release_health.sql';
+  try {
+    await mkdir(scriptDir, { recursive: true });
+    await mkdir(migrationDir, { recursive: true });
+    await copyFile(new URL('../scripts/audit-supabase-migration-versions.mjs', import.meta.url), join(scriptDir, 'audit.mjs'));
+    await copyFile(new URL('../supabase/migrations/' + consumer, import.meta.url), join(fixture, 'external-synthetic.sql'));
+    await copyFile(new URL('../supabase/migrations/' + creator, import.meta.url), join(migrationDir, creator));
+    await symlink(join(fixture, 'external-synthetic.sql'), join(migrationDir, consumer));
+    const localAudit = await import(pathToFileURL(join(scriptDir, 'audit.mjs')).href);
+    const report = await localAudit.auditFromFiles({ migrationsDir: migrationDir });
+    assert.equal(report.localCount, 2);
+    assert.equal(report.cleanReplayStatus, 'UNVERIFIED');
+    assert.deepEqual(report.knownReplayOrderBlockers, []);
+  } finally { await rm(fixture, { recursive: true, force: true }); }
 });

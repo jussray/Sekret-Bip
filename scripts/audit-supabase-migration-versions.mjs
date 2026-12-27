@@ -4,8 +4,9 @@
  * never entire filenames (Supabase CLI #6036), and never repair history.
  */
 import fs from 'node:fs/promises';
+import { constants } from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
 
 const MIGRATION_FILE = /^(\d{4}|\d{8}|\d{14})_([a-z0-9][a-z0-9_]*)\.sql$/;
@@ -25,17 +26,40 @@ function gitBlob(bytes) {
   return createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex');
 }
 
+// The reviewed dependency belongs to this checkout only. Never expand a
+// caller-selected migration directory into file reads for this diagnostic.
+const CANONICAL_MIGRATIONS_DIR = path.resolve(fileURLToPath(new URL('../supabase/migrations/', import.meta.url)));
+const MAX_REVIEWED_SQL_BYTES = 1024 * 1024;
+async function readReviewedSql(url) {
+  try {
+    if (!Number.isInteger(constants.O_NOFOLLOW)) return null;
+    const before = await fs.lstat(url);
+    if (!before.isFile() || before.size > MAX_REVIEWED_SQL_BYTES) return null;
+    const handle = await fs.open(url, constants.O_RDONLY | constants.O_NOFOLLOW);
+    try {
+      const opened = await handle.stat();
+      if (!opened.isFile() || opened.dev !== before.dev || opened.ino !== before.ino ||
+          opened.size > MAX_REVIEWED_SQL_BYTES) return null;
+      return await handle.readFile();
+    } finally { await handle.close(); }
+  } catch { return null; }
+}
+
 async function knownReplayOrderBlockers(migrationsDir, localMigrations) {
   const dependency = REVIEWED_REPLAY_DEPENDENCY;
   const consumer = localMigrations.find(item => item.filename === dependency.consumer);
   const creator = localMigrations.find(item => item.filename === dependency.creator);
   if (!consumer || !creator || byVersion(consumer.version, creator.version) >= 0) return [];
+  try {
+    if (path.resolve(migrationsDir) !== CANONICAL_MIGRATIONS_DIR ||
+        await fs.realpath(CANONICAL_MIGRATIONS_DIR) !== CANONICAL_MIGRATIONS_DIR) return [];
+  } catch { return []; }
   const [consumerBytes, creatorBytes] = await Promise.all([
-    fs.readFile(path.join(migrationsDir, consumer.filename)),
-    fs.readFile(path.join(migrationsDir, creator.filename)),
+    readReviewedSql(new URL('../supabase/migrations/20260702_control_room_ux.sql', import.meta.url)),
+    readReviewedSql(new URL('../supabase/migrations/20260702090000_control_room_release_health.sql', import.meta.url)),
   ]);
-  // Never report the historic diagnosis against changed or unreviewed SQL.
-  if (gitBlob(consumerBytes) !== dependency.consumerBlob || gitBlob(creatorBytes) !== dependency.creatorBlob) return [];
+  // Never report the historic diagnosis against changed, unavailable or unreviewed SQL.
+  if (!consumerBytes || !creatorBytes || gitBlob(consumerBytes) !== dependency.consumerBlob || gitBlob(creatorBytes) !== dependency.creatorBlob) return [];
   return [{
     code: 'HISTORICAL_DEPENDENCY_CREATOR_SORTS_AFTER_CONSUMER',
     relation: dependency.relation,
