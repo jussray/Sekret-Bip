@@ -143,3 +143,39 @@ test('hosted guardian proof uses the current schema and fails on absent or faile
   assert.match(forward, /has_verified_guardian_link\(user_id, auth\.uid\(\)\)/);
   assert.doesNotMatch(forward, /grant|drop policy|alter table/i);
 });
+
+test('forward canonical guardian reconciliation retains the reviewed helper and policy without legacy branches', () => {
+  const forward = fs.readFileSync(path.join(root, 'supabase', 'migrations',
+    '20261226063000_reconcile_canonical_safety_guardian_boundary.sql'), 'utf8');
+  const canonical = fs.readFileSync(path.join(root, 'supabase', 'migrations',
+    '20261219040600_require_verified_guardian_on_canonical_safety_alerts.sql'), 'utf8');
+  const reviewedHelper = migration.slice(migration.indexOf('create or replace function'),
+    migration.indexOf('-- Fresh databases')).trim();
+  const reviewedPolicy = canonical.slice(canonical.indexOf('alter policy'),
+    canonical.indexOf('commit;')).trim();
+  assert.ok(forward.includes(reviewedHelper));
+  assert.ok(forward.includes(reviewedPolicy));
+  assert.match(forward, /^begin;[\s\S]*commit;\s*$/i);
+  assert.doesNotMatch(forward, /alter policy "safety alerts (insert|select|update)|drop trigger|schema_migrations/i);
+});
+
+test('journal and guardian changes remain separate and the journal migration preserves other triggers', () => {
+  const journal = fs.readFileSync(path.join(root, 'supabase', 'migrations',
+    '20261213053120_disable_private_journal_passive_safety_scan.sql'), 'utf8')
+    .replace(/^--.*$/gm, '').trim();
+  assert.equal(journal, 'DROP TRIGGER IF EXISTS safety_scan_journal ON public.journal_entries;');
+});
+
+test('privacy-effect witness reads only metadata and separates journal and social trigger scope', () => {
+  const witness = fs.readFileSync(path.join(root, 'supabase', 'probes',
+    'private_journal_guardian_effect_witness.sql'), 'utf8').replace(/^--.*$/gm, '');
+  assert.match(witness, /pg_proc/);
+  assert.match(witness, /pg_policies/);
+  assert.match(witness, /pg_trigger/);
+  assert.match(witness, /journal_trigger_count/);
+  assert.match(witness, /journal_scan_function_trigger_count/);
+  assert.match(witness, /social_scan_triggers/);
+  assert.match(witness, /migration_receipts/);
+  assert.doesNotMatch(witness, /\b(?:insert|update|delete|alter|drop|truncate|grant|revoke|execute)\s/i);
+  assert.doesNotMatch(witness, /\b(?:from|join)\s+public\./i);
+});
