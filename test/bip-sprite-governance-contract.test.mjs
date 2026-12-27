@@ -33,8 +33,10 @@ test('PR template includes required evidence sections while retaining safety che
   }
   assert.match(template, /Safety — teen-facing flows/);
   assert.match(template, /No hardcoded credentials/);
-  assert.match(workflow, /from scripts\.pr_evidence_preflight import missing_sections/);
-  assert.match(workflow, /missing = missing_sections\(body\)/);
+  assert.match(workflow, /pull-requests: read/);
+  assert.match(workflow, /gh api .*pulls\/\$\{PR_NUMBER\}/);
   assert.match(workflow, /python3 -m unittest scripts\.test_pr_evidence_preflight/);
+  assert.match(workflow, /python3 -m scripts\.pr_evidence_preflight/);
   assert.match(workflow, /python3 -m scripts\.repo_reality_receipt/);
+  assert.doesNotMatch(workflow, /GITHUB_EVENT_PATH/);
 });
