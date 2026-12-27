@@ -20,6 +20,10 @@ function fixture(failure) {
     calls.push(name);
     if (failure === name) throw new Error('synthetic private fixture');
   };
+  const syncStep = name => () => {
+    calls.push(name);
+    if (failure === name) throw new Error('synthetic private fixture');
+  };
   const {clearPrivateAccountCache, saveState} = compile(storageSource, ['clearPrivateAccountCache', 'saveState'], {
     AsyncStorage: {multiRemove: step('private-cache'), multiSet: step('save-state')},
     clearAllStudyProgress: step('study-cache'),
@@ -27,7 +31,7 @@ function fixture(failure) {
   });
   const {endAuthenticatedSession} = compile(sessionSource, ['endAuthenticatedSession'], {
     clearProfileIdentityCache: step('identity-cache'),
-    consentService: { reset: step('consent-reset') },
+    consentService: { reset: syncStep('consent-reset') },
     clearPrivateAccountCache,
     disableCurrentPushToken: step('push'),
     getSupabase: () => ({auth: {signOut: async () => {
