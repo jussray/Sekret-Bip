@@ -34,13 +34,12 @@ const MAX_REVIEWED_SQL_BYTES = 1024 * 1024;
 async function readReviewedSql(url) {
   try {
     if (!Number.isInteger(constants.O_NOFOLLOW)) return null;
-    const before = await fs.lstat(url);
-    if (!before.isFile() || before.size > MAX_REVIEWED_SQL_BYTES) return null;
+    // Open once with O_NOFOLLOW, then validate and read that same descriptor.
+    // A separate lstat followed by open creates a check/use race.
     const handle = await fs.open(url, constants.O_RDONLY | constants.O_NOFOLLOW);
     try {
       const opened = await handle.stat();
-      if (!opened.isFile() || opened.dev !== before.dev || opened.ino !== before.ino ||
-          opened.size > MAX_REVIEWED_SQL_BYTES) return null;
+      if (!opened.isFile() || opened.size > MAX_REVIEWED_SQL_BYTES) return null;
       return await handle.readFile();
     } finally { await handle.close(); }
   } catch { return null; }
