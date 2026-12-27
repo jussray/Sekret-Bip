@@ -162,6 +162,9 @@ permissions:
 
 jobs:
   neuralegion_scan:
+    # DAST runs only after an owner explicitly approves an isolated preview.
+    # Unconfigured provider credentials are reported as skipped, never as a scan pass.
+    if: ${{ vars.NEURALEGION_ISOLATED_TARGET_APPROVED == 'true' }}
     runs-on: ubuntu-22.04
     timeout-minutes: 15
     name: A job to run a Nexploit scan
