@@ -9,6 +9,27 @@ const MIGRATION_ROOT = 'supabase/migrations';
 const TIMESTAMPED_MIGRATION = /^(\d{14})_([a-z0-9][a-z0-9_]*)\.sql$/;
 const PRODUCTION_RECEIPT_MARKER = /^-- Production receipt marker for canonical migration (\d{14})\.\n-- Already applied to the linked Supabase project; no schema changes\.$/;
 
+// One repository-specific clean-replay prerequisite. This does not authorize
+// production mutation: provider/runtime gates remain separate. The exception
+// is valid only while the added SQL and both immutable historical dependency
+// blobs are byte-for-byte the reviewed objects below.
+export const CLEAN_REPLAY_COMPATIBILITY = Object.freeze([Object.freeze({
+  path: 'supabase/migrations/20260701020000_control_room_releases_foundation.sql',
+  version: '20260701020000',
+  blob: 'e1c49f802aa3f2824a94e4b16218e03e63b8979d',
+  requires: Object.freeze([
+    Object.freeze({
+      path: 'supabase/migrations/20260702_control_room_ux.sql',
+      blob: '3cad99466b630d2c413256e1fbea89a63bab5b52',
+    }),
+    Object.freeze({
+      path: 'supabase/migrations/20260702090000_control_room_release_health.sql',
+      blob: 'bd5ebfc23e82551db7fc94af5496ce6ccaa08bc1',
+    }),
+  ]),
+  reason: 'clean-replay-prerequisite-for-immutable-control-room-release-dependency',
+})]);
+
 function git(rootDir, ...args) {
   return execFileSync('git', args, {
     cwd: rootDir,
@@ -29,6 +50,45 @@ function migrationVersion(relativePath) {
 
 function blobSha(rootDir, ref, relativePath) {
   return git(rootDir, 'rev-parse', `${ref}:${relativePath}`);
+}
+
+function classifyCleanReplayCompatibility({
+  rootDir,
+  baseRef,
+  headRef,
+  relativePath,
+  version,
+  rules,
+}) {
+  if (!Array.isArray(rules)) return null;
+  for (const rule of rules) {
+    if (rule?.path !== relativePath || rule?.version !== version ||
+        !/^[0-9a-f]{40}$/.test(rule?.blob || '') ||
+        typeof rule?.reason !== 'string' || !rule.reason ||
+        !Array.isArray(rule?.requires) || rule.requires.length < 1) continue;
+    if (blobSha(rootDir, headRef, relativePath) !== rule.blob) continue;
+    let dependenciesMatch = true;
+    for (const dependency of rule.requires) {
+      if (typeof dependency?.path !== 'string' ||
+          !/^[0-9a-f]{40}$/.test(dependency?.blob || '')) {
+        dependenciesMatch = false;
+        break;
+      }
+      try {
+        if (blobSha(rootDir, baseRef, dependency.path) !== dependency.blob) {
+          dependenciesMatch = false;
+          break;
+        }
+      } catch {
+        dependenciesMatch = false;
+        break;
+      }
+    }
+    if (dependenciesMatch) {
+      return { path: relativePath, version, reason: rule.reason };
+    }
+  }
+  return null;
 }
 
 function parseDiff(rootDir, baseRef, headRef) {
@@ -88,6 +148,7 @@ export function verifyMigrationLineage({
   baseRef,
   headRef = 'HEAD',
   productionReceiptAliases = PRODUCTION_HISTORY_RUNTIME_ALIASES,
+  cleanReplayCompatibility = CLEAN_REPLAY_COMPATIBILITY,
 }) {
   if (!baseRef) throw new Error('baseRef is required');
 
@@ -120,6 +181,7 @@ export function verifyMigrationLineage({
   const violations = [];
   const additions = [];
   const productionReceiptMarkers = [];
+  const cleanReplayCompatibilityMatches = [];
   const diff = parseDiff(rootDir, baseRef, headRef);
 
   for (const change of diff) {
@@ -198,6 +260,16 @@ export function verifyMigrationLineage({
       continue;
     }
 
+    const compatibility = classifyCleanReplayCompatibility({
+      rootDir,
+      baseRef,
+      headRef,
+      relativePath: change.path,
+      version,
+      rules: cleanReplayCompatibility,
+    });
+    if (compatibility) cleanReplayCompatibilityMatches.push(compatibility);
+
     additions.push({ path: change.path, version, name });
 
     if (/^\d{14}_/.test(name)) {
@@ -208,7 +280,7 @@ export function verifyMigrationLineage({
       });
     }
 
-    if (baseMaxVersion && version <= baseMaxVersion) {
+    if (baseMaxVersion && version <= baseMaxVersion && !compatibility) {
       violations.push({
         code: 'non-monotonic-migration-version',
         path: change.path,
@@ -258,6 +330,7 @@ export function verifyMigrationLineage({
 
   additions.sort((a, b) => a.version.localeCompare(b.version));
   productionReceiptMarkers.sort((a, b) => a.liveVersion.localeCompare(b.liveVersion));
+  cleanReplayCompatibilityMatches.sort((a, b) => a.version.localeCompare(b.version));
   violations.sort((a, b) => `${a.path ?? ''}:${a.code}`.localeCompare(`${b.path ?? ''}:${b.code}`));
 
   return {
@@ -273,6 +346,8 @@ export function verifyMigrationLineage({
     addedMigrations: additions,
     productionReceiptMarkerCount: productionReceiptMarkers.length,
     productionReceiptMarkers,
+    cleanReplayCompatibilityCount: cleanReplayCompatibilityMatches.length,
+    cleanReplayCompatibility: cleanReplayCompatibilityMatches,
     violationCount: violations.length,
     violations,
     verified: violations.length === 0,
