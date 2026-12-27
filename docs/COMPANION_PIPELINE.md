@@ -19,8 +19,8 @@ Cloud and the Se'kret/Oracle layer are out of scope (legacy system).
 
 | Companion | Poses |
 | --- | --- |
-| Raylene | neutral, happy, listening, thinking, writing, encouraging, sleepy |
-| Rylane | neutral, happy, listening, thinking, writing, encouraging, calm |
+| Suhana | neutral, happy, listening, thinking, writing, encouraging, sleepy |
+| Sy | neutral, happy, listening, thinking, writing, encouraging, calm |
 | Night | neutral, happy, headphones, thinking, listening, writing, comfort, window, rain |
 
 > **Night is a hybrid set:** keeps the signature `headphones` pose *and* adds the shared
@@ -35,7 +35,7 @@ Cloud and the Se'kret/Oracle layer are out of scope (legacy system).
 | 2 — Thinking | thinking (all) | pending |
 | 3 — Listening | listening (all) | pending |
 | 4 — Writing | writing (all) | pending |
-| 5 — Signature | Raylene: encouraging, sleepy · Rylane: encouraging, calm · Night: headphones, comfort, window, rain | pending |
+| 5 — Signature | Suhana: encouraging, sleepy · Sy: encouraging, calm · Night: headphones, comfort, window, rain | pending |
 
 ## Canonical source = Canva
 
@@ -43,9 +43,9 @@ The locked neutral references live in Canva as `[CANONICAL]`-tagged designs:
 
 | Companion | Canva design ID |
 | --- | --- |
-| Raylene | `DAHN8KWabgQ` |
+| Suhana | `DAHN8KWabgQ` |
 | Night | `DAHN8gbBtpg` |
-| Rylane | `DAHN8hIqr8Y` |
+| Sy | `DAHN8hIqr8Y` |
 
 Export from Canva as PNG (default size; free-plan accounts cannot export transparent
 backgrounds, so use clean-white-background exports — both satisfy the Export Contract).
@@ -56,7 +56,7 @@ backgrounds, so use clean-white-background exports — both satisfy the Export C
 | --- | --- | --- |
 | `…/{raylene,night,rylane}/neutral.png` | 512×1024, below the 2048×2048 floor | **Waived** — phone-optimized (iOS screen). Re-export larger from Canva later if needed; the validator passes these via `RESOLUTION_WAIVERS`. |
 | Canva export resolution | Free plan caps PNG upscaling; transparent export blocked | Use default-size white-background exports. |
-| Aspect ratio | Raylene ≈2:3 vs Night/Rylane ≈1:2 | Open: re-frame in Canva to a common ratio for true "consistent scale" before later batches. |
+| Aspect ratio | Suhana ≈2:3 vs Night/Sy ≈1:2 | Open: re-frame in Canva to a common ratio for true "consistent scale" before later batches. |
 
 ## Adding a finished pose (drop-in steps)
 

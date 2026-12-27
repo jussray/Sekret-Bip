@@ -70,8 +70,8 @@ Layer stack from bottom to top:
 
 | VibeKey | Frame name in Figma | Frame background |
 |---------|--------------------|--------------------|
-| raylene | `📱 raylene — Raylene's Room` | `#FFF8EE` |
-| rylane  | `📱 rylane — Rylane After Dark` | `#EFF6FA` |
+| raylene | `📱 raylene — Suhana's Room` | `#FFF8EE` |
+| rylane  | `📱 rylane — Sy After Dark` | `#EFF6FA` |
 | cloud   | `📱 cloud — Cloud Drift` | `#F3FEFA` |
 | night   | `📱 night — Night Comfort` | `#1E1A2E` |
 | rain    | `📱 rain — Window Rain` | `#EEF4F9` |

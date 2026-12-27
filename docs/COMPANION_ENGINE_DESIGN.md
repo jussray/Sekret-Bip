@@ -2,7 +2,7 @@
 
 Status: **Design-first per issue #137. No broad implementation changes here.**
 
-This is the shared design for Raylene, Rylane, Cloud, Night, and
+This is the shared design for Suhana, Sy, Cloud, Night, and
 Oracle/Se'kret. It documents the engine as it exists today
 (`src/features/sekret/companionEngine.ts`) and defines the contract future
 work must hold to. For durable memory specifically, this document defers to
@@ -48,8 +48,8 @@ duplicate a companion's tone or greeting text locally.
 
 | Companion | Role | Vibe |
 |---|---|---|
-| Raylene | Soft Big Sis | Warm, expressive, protective, real |
-| Rylane | Loyal Bro | Quiet loyalty, keeps it real, never talks down |
+| Suhana | Soft Big Sis | Warm, expressive, protective, real |
+| Sy | Loyal Bro | Quiet loyalty, keeps it real, never talks down |
 | Cloud | Quiet Observer | Notices, waits, rarely pushes |
 | Night | The Light Left On | Late-night builder, future-focused, honest |
 | Oracle (Se'kret) | Inner Oracle | Reflects patterns back, not a peer voice |
@@ -101,7 +101,7 @@ layers and both must stay defensive.
 
 ## Voice response flow
 
-Per `docs/MVP_PRIVACY_CONTRACT.md` §6, only Raylene, Rylane, Cloud, and
+Per `docs/MVP_PRIVACY_CONTRACT.md` §6, only Suhana, Sy, Cloud, and
 Night are AI **voice** companions. Oracle/Se'kret (and `me`/unknown/fallback
 entry types) must never:
 

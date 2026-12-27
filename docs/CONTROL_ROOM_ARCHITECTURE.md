@@ -21,7 +21,7 @@ Oracle
 Se'kret
 └── visible continuity, relationship and permitted memory presence
 
-Raylene · Rylane · Cloud · Night
+Suhana · Sy · Cloud · Night
 └── named companions with distinct faces, voices and response styles
 ```
 
@@ -30,7 +30,7 @@ The product rule is:
 > Oracle understands privately. Se'kret carries safe continuity. The named
 > companion shapes the reply.
 
-Oracle must never be rendered to a teen or parent. Se'kret is not Raylene and is
+Oracle must never be rendered to a teen or parent. Se'kret is not Suhana and is
 not a fifth selectable companion.
 
 ## Layer map
@@ -76,7 +76,7 @@ Oracle reasoning (internal only)
    ↓
 Se'kret continuity and consent-scoped context
    ↓
-Raylene / Rylane / Cloud / Night style selection
+Suhana / Sy / Cloud / Night style selection
    ↓
 Canonical text reply
    ↓

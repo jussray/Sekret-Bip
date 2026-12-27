@@ -45,7 +45,7 @@ export const CANON_COMPANIONS: Record<CanonCompanionId, CanonCompanion> = {
     portrait: { uri: BASE + 'eaf8c0df-00a3-4f9b-83d8-cece750df204.jpg' },
   },
   ja: {
-    id: 'ja', name: 'Ja', role: 'The Oracle',
+    id: 'ja', name: 'Jah', role: 'The Oracle',
     traits: ['Wise', 'Visionary', 'Guides the Journey'], symbol: '✧',
     portrait: { uri: BASE + '5f444b50-4917-441d-8a13-46ed758373f9.jpg' },
   },
