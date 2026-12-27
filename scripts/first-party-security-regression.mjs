@@ -132,7 +132,8 @@ function main(args) {
   mkdirSync(output, { recursive: true });
   const receiptPath = join(output, head + '-' + randomUUID() + '.json');
   writeFileSync(receiptPath, JSON.stringify(receipt, null, 2) + '\n', { flag: 'wx' });
-  console.log('FIRST_PARTY_SECURITY_REGRESSION ' + receipt.state + ' ' + receiptPath);
+  if (receipt.state === 'PASSED_LOCAL_CONTRACTS') console.log('FIRST_PARTY_SECURITY_REGRESSION_PASSED_LOCAL_CONTRACTS');
+  else console.error('FIRST_PARTY_SECURITY_REGRESSION_BLOCKED');
   return receipt.state === 'PASSED_LOCAL_CONTRACTS' ? 0 : 1;
 }
 
