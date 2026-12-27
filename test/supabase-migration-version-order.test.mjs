@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readdir, writeFile, rm, copyFile, mkdir, symlink } from 'node:fs/promises';
+import { mkdtemp, readdir, writeFile, rm, copyFile, mkdir, symlink, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { join } from 'node:path';
@@ -179,4 +179,43 @@ test('canonical fixture refuses symlinked historical SQL even when target bytes 
     assert.equal(report.cleanReplayStatus, 'UNVERIFIED');
     assert.deepEqual(report.knownReplayOrderBlockers, []);
   } finally { await rm(fixture, { recursive: true, force: true }); }
+});
+
+
+test('canonical absolute identity and default literal CLI from the reviewed checkout preserve dependency evidence', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const root = fileURLToPath(new URL('../', import.meta.url));
+  const script = fileURLToPath(new URL('../scripts/audit-supabase-migration-versions.mjs', import.meta.url));
+  const canonical = fileURLToPath(new URL('../supabase/migrations', import.meta.url));
+  const exact = await auditFromFiles({ migrationsDir: canonical });
+  assert.equal(exact.cleanReplayStatus, 'KNOWN_ORDER_BLOCKER');
+  const dir = await mkdtemp(join(tmpdir(), 'supabase-order-cli-'));
+  try {
+    const output = join(dir, 'report.json');
+    const run = spawnSync(process.execPath, [script, '--local-only', '--output', output], { cwd: root, encoding: 'utf8' });
+    assert.equal(run.status, 0);
+    assert.equal(JSON.parse(await readFile(output, 'utf8')).cleanReplayStatus, 'KNOWN_ORDER_BLOCKER');
+    const otherRoot = join(dir, 'other-root');
+    const otherMigrations = join(otherRoot, 'supabase', 'migrations');
+    await mkdir(otherMigrations, { recursive: true });
+    for (const name of ['20260702_control_room_ux.sql', '20260702090000_control_room_release_health.sql']) {
+      await copyFile(new URL('../supabase/migrations/' + name, import.meta.url), join(otherMigrations, name));
+    }
+    const otherOutput = join(dir, 'other-report.json');
+    const other = spawnSync(process.execPath, [script, '--local-only', '--output', otherOutput], { cwd: otherRoot, encoding: 'utf8' });
+    assert.equal(other.status, 0);
+    const report = JSON.parse(await readFile(otherOutput, 'utf8'));
+    assert.equal(report.localCount, 2);
+    assert.equal(report.cleanReplayStatus, 'UNVERIFIED');
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('alias and non-string canonical directory identities never grant diagnostic authority', async () => {
+  const canonical = fileURLToPath(new URL('../supabase/migrations', import.meta.url));
+  for (const alias of [canonical + '/.', canonical + '/', new URL('../supabase/migrations', import.meta.url)]) {
+    const report = await auditFromFiles({ migrationsDir: alias });
+    assert.ok(report.localCount >= 2);
+    assert.equal(report.cleanReplayStatus, 'UNVERIFIED');
+    assert.deepEqual(report.knownReplayOrderBlockers, []);
+  }
 });

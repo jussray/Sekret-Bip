@@ -28,6 +28,7 @@ function gitBlob(bytes) {
 
 // The reviewed dependency belongs to this checkout only. Never expand a
 // caller-selected migration directory into file reads for this diagnostic.
+const CANONICAL_CHECKOUT_ROOT = path.resolve(fileURLToPath(new URL('../', import.meta.url)));
 const CANONICAL_MIGRATIONS_DIR = path.resolve(fileURLToPath(new URL('../supabase/migrations/', import.meta.url)));
 const MAX_REVIEWED_SQL_BYTES = 1024 * 1024;
 async function readReviewedSql(url) {
@@ -51,8 +52,12 @@ async function knownReplayOrderBlockers(migrationsDir, localMigrations) {
   const creator = localMigrations.find(item => item.filename === dependency.creator);
   if (!consumer || !creator || byVersion(consumer.version, creator.version) >= 0) return [];
   try {
-    if (path.resolve(migrationsDir) !== CANONICAL_MIGRATIONS_DIR ||
-        await fs.realpath(CANONICAL_MIGRATIONS_DIR) !== CANONICAL_MIGRATIONS_DIR) return [];
+    // Compare only exact input identities; never normalize a user-selected
+    // path into diagnostic authority. The standard CLI literal is admitted
+    // only while running from this same reviewed checkout root.
+    const exactInput = migrationsDir === CANONICAL_MIGRATIONS_DIR ||
+      (migrationsDir === 'supabase/migrations' && process.cwd() === CANONICAL_CHECKOUT_ROOT);
+    if (!exactInput || await fs.realpath(CANONICAL_MIGRATIONS_DIR) !== CANONICAL_MIGRATIONS_DIR) return [];
   } catch { return []; }
   const [consumerBytes, creatorBytes] = await Promise.all([
     readReviewedSql(new URL('../supabase/migrations/20260702_control_room_ux.sql', import.meta.url)),
