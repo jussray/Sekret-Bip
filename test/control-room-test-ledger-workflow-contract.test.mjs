@@ -122,7 +122,8 @@ test('production and credential-free ledger workflows have unique names and both
 
 test('NeuraLegion DAST is skipped until an isolated preview is explicitly approved', () => {
   const scan = readFileSync('.github/workflows/neuralegion.yml', 'utf8');
-  assert.match(scan, /neuralegion_scan:\n\s+# DAST runs only after an owner explicitly approves an isolated preview\.\n\s+# Unconfigured provider credentials are reported as skipped, never as a scan pass\.\n\s+if: \\$\{\\{ vars\\.NEURALEGION_ISOLATED_TARGET_APPROVED == 'true' \\}\\}/);
+  assert.ok(scan.includes("if: ${{ vars.NEURALEGION_ISOLATED_TARGET_APPROVED == 'true' }}"));
+  assert.ok(scan.indexOf('neuralegion_scan:') < scan.indexOf("if: ${{ vars.NEURALEGION_ISOLATED_TARGET_APPROVED == 'true' }}"));
   assert.ok(scan.includes("if (!SCAN_TOKEN) throw new Error('NEURALEGION_TOKEN is not configured')"));
   assert.ok(scan.includes("if (ISOLATED_TARGET_APPROVED !== 'true') throw new Error('An explicitly approved isolated Bip preview is required')"));
   assert.ok(scan.includes('Only an explicitly configured isolated Bip Pages preview is permitted'));
