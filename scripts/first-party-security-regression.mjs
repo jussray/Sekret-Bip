@@ -4,7 +4,7 @@
  */
 import { createHash, randomUUID } from 'node:crypto';
 import { spawnSync, execFileSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync, lstatSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync, openSync, fstatSync, closeSync, constants } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -108,8 +108,16 @@ function declaredJobIdentity(env) {
 function executeCase(path) {
   const file = join(root, path);
   git('ls-files', '--error-unmatch', '--', path);
-  if (!lstatSync(file).isFile()) throw new Error('TEST_FILE_UNAVAILABLE');
-  const sourceDigest = hash(readFileSync(file));
+  if (!Number.isInteger(constants.O_NOFOLLOW)) throw new Error('TEST_FILE_UNAVAILABLE');
+  let fd;
+  let sourceDigest;
+  try {
+    fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW);
+    if (!fstatSync(fd).isFile()) throw new Error('TEST_FILE_UNAVAILABLE');
+    sourceDigest = hash(readFileSync(fd));
+  } finally {
+    if (fd !== undefined) closeSync(fd);
+  }
   const result = spawnSync(process.execPath, ['--test', '--test-reporter=tap', path], {
     cwd: root, env: { PATH: process.env.PATH ?? '', NODE_ENV: 'test' },
     encoding: 'utf8', timeout: 60_000, maxBuffer: 4 * 1024 * 1024,

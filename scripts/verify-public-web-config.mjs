@@ -35,21 +35,18 @@ function readProductionEnvLayer(root, name) {
   if (!(filename instanceof URL) || fileURLToPath(filename) !== root + path.sep + name) {
     throw new Error('PUBLIC_WEB_LOCAL_AGENT_ENV_UNREADABLE');
   }
-  let observed;
   let fd;
   try {
-    observed = fs.lstatSync(filename);
-    if (!observed.isFile() || observed.isSymbolicLink() || fs.realpathSync(filename) !== fileURLToPath(filename)) {
+    // O_NOFOLLOW plus fstat/read on one descriptor avoids a lstat/open race.
+    if (!Number.isInteger(fs.constants.O_NOFOLLOW)) {
       throw new Error('PUBLIC_WEB_LOCAL_AGENT_ENV_UNREADABLE');
     }
-    fd = fs.openSync(filename, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0) | (fs.constants.O_NONBLOCK ?? 0));
+    fd = fs.openSync(filename, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | (fs.constants.O_NONBLOCK ?? 0));
     const opened = fs.fstatSync(fd);
-    if (!opened.isFile() || opened.dev !== observed.dev || opened.ino !== observed.ino) {
-      throw new Error('PUBLIC_WEB_LOCAL_AGENT_ENV_UNREADABLE');
-    }
+    if (!opened.isFile()) throw new Error('PUBLIC_WEB_LOCAL_AGENT_ENV_UNREADABLE');
     return parseEnv(fs.readFileSync(fd, 'utf8'));
   } catch (error) {
-    if (observed === undefined && fd === undefined && error?.code === 'ENOENT') return {};
+    if (fd === undefined && error?.code === 'ENOENT') return {};
     throw new Error('PUBLIC_WEB_LOCAL_AGENT_ENV_UNREADABLE');
   } finally {
     if (fd !== undefined) {

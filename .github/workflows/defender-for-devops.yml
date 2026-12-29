@@ -26,9 +26,11 @@ on:
   schedule:
     - cron: '23 19 * * 4'
 
+# Least authority needed to read repository contents and publish SARIF.
 permissions:
   contents: read
   security-events: write
+  actions: read
 
 jobs:
   MSDO:
@@ -37,6 +39,8 @@ jobs:
 
     steps:
     - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      with:
+        persist-credentials: false
     - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
       with:
         dotnet-version: |
