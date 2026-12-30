@@ -117,10 +117,40 @@
       main { width: min(calc(100% - 24px), var(--max)); padding-top: 44px; }
       .answer { padding: 20px; border-radius: 18px; }
     }
+
+    /* Lane D Dec 30: standard layout, real tabs, calm cinema scene, dynamic motion */
+    .topbar{position:sticky;top:0;z-index:10;backdrop-filter:blur(14px);background:rgba(13,7,23,.86);border-bottom:1px solid var(--line)}
+    .topbar-inner{width:min(calc(100% - 32px),980px);margin:auto;display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:12px 0}
+    .brand{font-weight:900;letter-spacing:.02em;margin-right:auto;color:var(--text);text-decoration:none}
+    .tab{padding:8px 14px;border:1px solid transparent;border-radius:999px;text-decoration:none;color:var(--muted);transition:all .3s cubic-bezier(.2,.7,.2,1)}
+    .tab:hover,.tab:focus-visible{color:var(--text);border-color:var(--line);background:rgba(185,134,255,.14);transform:translateY(-1px)}
+    .tab[aria-current="page"]{color:#140a24;background:var(--accent);font-weight:800}
+    main{width:min(calc(100% - 32px),980px)}
+    .scene{margin:28px 0 8px;border:1px solid var(--line);border-radius:26px;overflow:hidden;background:#171022;box-shadow:0 30px 80px rgba(0,0,0,.45)}
+    .scene svg{display:block;width:100%;height:auto}
+    .scene figcaption{padding:14px 20px;color:var(--muted);font-size:.95rem;background:rgba(23,16,34,.92)}
+    .moon{animation:breathe 7s ease-in-out infinite;transform-origin:640px 110px}
+    .stars{animation:twinkle 5s ease-in-out infinite alternate}
+    .lamp{animation:breathe 6s ease-in-out infinite;transform-origin:180px 250px}
+    @keyframes breathe{0%,100%{opacity:.82;transform:scale(1)}50%{opacity:1;transform:scale(1.035)}}
+    @keyframes twinkle{from{opacity:.45}to{opacity:1}}
+    @keyframes rise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+    header,.scene,.answer,section{animation:rise .7s cubic-bezier(.2,.7,.2,1) both}
+    .scene{animation-delay:.08s}.answer{animation-delay:.16s}
+    .answer{background:linear-gradient(145deg,rgba(33,20,47,.94),rgba(23,16,34,.96))}
+    @media (prefers-reduced-motion: reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
   </style>
   <link rel="stylesheet" href="/glass-scroll.css" />
 </head>
 <body>
+  <nav class="topbar" aria-label="Se'kret Bip public pages"><div class="topbar-inner">
+    <a class="brand" href="/">Se'kret Bip</a>
+    <a class="tab" href="/what-is-sekret-bip/" aria-current="page">What it is</a>
+    <a class="tab" href="/how-it-works/">How it works</a>
+    <a class="tab" href="/privacy-and-safety/">Privacy &amp; safety</a>
+    <a class="tab" href="/support/">Support</a>
+    <a class="tab" href="/site-map/">Site map</a>
+  </div></nav>
   <main>
     <header>
       <div class="eyebrow">Se'kret Bip · Public product definition</div>
@@ -128,6 +158,24 @@
       <p class="lede">Se'kret Bip is a private, age-aware digital space for young people and families to reflect, express feelings, and communicate.</p>
     </header>
 
+
+    <figure class="scene" aria-label="A calm violet room at night with a moonlit window, a warm lamp, and two chairs facing each other">
+      <svg viewBox="0 0 800 360" role="img" aria-labelledby="scene-title scene-desc" preserveAspectRatio="xMidYMid slice">
+        <title id="scene-title">A calm place to reflect and talk</title>
+        <desc id="scene-desc">Moonlight through a tall window, a warm lamp, and two chairs in a quiet violet room.</desc>
+        <defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#241040"/><stop offset="1" stop-color="#4b256f"/></linearGradient>
+        <radialGradient id="glow"><stop offset="0" stop-color="#ffd98a" stop-opacity=".9"/><stop offset="1" stop-color="#ffd98a" stop-opacity="0"/></radialGradient></defs>
+        <rect width="800" height="360" fill="#171022"/><rect x="520" y="36" width="220" height="260" rx="110" fill="url(#sky)" stroke="#b986ff" stroke-opacity=".45"/>
+        <g class="stars" fill="#fff"><circle cx="575" cy="90" r="2.4"/><circle cx="620" cy="60" r="1.8"/><circle cx="690" cy="120" r="2.2"/><circle cx="655" cy="180" r="1.6"/><circle cx="560" cy="160" r="1.7"/></g>
+        <circle class="moon" cx="650" cy="105" r="34" fill="#ffe9b8"/><circle cx="638" cy="96" r="30" fill="#3a1c5e" opacity=".28"/>
+        <path d="M520 296 L740 296 L800 360 L440 360 Z" fill="#21142f"/>
+        <circle class="lamp" cx="180" cy="235" r="95" fill="url(#glow)"/><path d="M150 205 L210 205 L196 160 L164 160 Z" fill="#ffd98a"/><rect x="176" y="205" width="8" height="95" fill="#8a6a3b"/>
+        <path d="M285 300 q10-62 58-62 q44 0 50 62 l-16 0 q-6-42-34-42 q-30 0-38 42 Z" fill="#5b3a8a"/>
+        <path d="M430 300 q10-62 58-62 q44 0 50 62 l-16 0 q-6-42-34-42 q-30 0-38 42 Z" fill="#7a4fb5" transform="translate(-28 0)"/>
+        <ellipse cx="400" cy="318" rx="230" ry="18" fill="#0d0717" opacity=".55"/>
+      </svg>
+      <figcaption>A calmer room to reflect in — separate teen and family spaces, permissions deciding who reaches what.</figcaption>
+    </figure>
     <div class="answer" aria-label="Direct answer">
       <strong>Direct answer:</strong>
       <p>Se'kret Bip separates teen and family experiences so account setup and permissions determine which parts of the product each person can access. Its purpose is to give young people and families clearer spaces for reflection, expression, and connection without treating private account content as public discovery material.</p>
