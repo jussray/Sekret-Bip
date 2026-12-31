@@ -64,3 +64,16 @@ WRONG: none
 PRESERVED: Existing Worker, Supabase schema, app routes, assets, screens, and Room UI files were left unchanged; paid AI remains opt-in through test env configuration.
 REMAINS: The live contract path still requires Control Room operators to provide safe environment variables and choose fallback, fixture, or paid Worker mode before it will run.
 ---
+
+
+---
+DATE: 2026-12-30
+AGENT: GPT-6
+TRACK: Control Room OS
+ACTION: Re-ran the exact-head "Publish exact-head test ledger" job for PR #1382 after the initial observation window had ended; recorded the repeat failure without changing product or migration source.
+WHY: The first ledger snapshot contained one running workflow-startup observation, so a retry was needed to distinguish a transient pending state from a stable failure.
+WRONG: The retry did not clear the failure; the exact-head artifact identifies a failed "Workflow startup: PR Continuity (pull_request_target)" observation and one still-running Control Room Test Ledger CI startup observation. The ledger remains failed, not green.
+PRESERVED: Existing PR source, UI, Supabase migrations, migration history, provider configuration, and all prior evidence remain unchanged. No credentials, secrets, live database, route, or payment operation was accessed.
+REMAINS: Diagnose the PR Continuity startup failure and observer self-observation; rerun local Supabase reset only in a working checkout. Migration filename inspection found no duplicate numeric prefixes, and hosted migration replay/version-integrity checks passed on this exact head. Local reset was not run because this environment cannot resolve github.com to obtain a checkout.
+ROLLBACK: Revert only this append-only log commit on the PR branch if necessary; preserve the earlier log and all branch history.
+---
