@@ -90,8 +90,8 @@ class ReceiptTests(unittest.TestCase):
 
 
     def test_live_pr_body_file_is_shared_with_preflight_not_stale_event_snapshot(self):
-        body = '\\n\\n'.join(
-            '### ' + label + '\\nSubstantive current PR evidence for ' + label + '.'
+        body = '\n\n'.join(
+            '### ' + label + '\nSubstantive current PR evidence for ' + label + '.'
             for label in ('Scope', 'Verification', 'Evidence', 'Limits', 'Rollback')
         )
         with tempfile.TemporaryDirectory() as directory:
