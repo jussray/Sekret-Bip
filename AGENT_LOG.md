@@ -77,3 +77,12 @@ PRESERVED: Existing PR source, UI, Supabase migrations, migration history, provi
 REMAINS: Diagnose the PR Continuity startup failure and observer self-observation; rerun local Supabase reset only in a working checkout. Migration filename inspection found no duplicate numeric prefixes, and hosted migration replay/version-integrity checks passed on this exact head. Local reset was not run because this environment cannot resolve github.com to obtain a checkout.
 ROLLBACK: Revert only this append-only log commit on the PR branch if necessary; preserve the earlier log and all branch history.
 ---
+
+
+## 2026-12-31
+- Change: add opt-in local healthy-habit suggestion to existing Calm screen, with one routine anchor, place and shorter busy-day version.
+- Why: private general wellbeing support without new providers, tracking, raw health data or remote persistence.
+- Evidence: local engine test RED (missing module), then GREEN 4/4, including 27 supported enum combinations. Full app CI and runtime verification remain pending; no deployment claimed.
+- Rollback: revert this isolated commit after review; no migration or provider changes.
+- Founder feedback + reason: audit-first reversible source implementation authorized; production promotion is not authorized.
+- Approvals needed: exact-head founder release approval after required checks and runtime proof.
