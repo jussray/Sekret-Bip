@@ -42,14 +42,26 @@ def main():
     checkout_error = None
     if event == 'pull_request':
         try:
-            payload = json.loads(Path(env['GITHUB_EVENT_PATH']).read_text(encoding='utf-8'))
-            pull = payload.get('pull_request') if isinstance(payload, dict) else None
-            if not isinstance(pull, dict) or 'body' not in pull or (pull['body'] is not None and not isinstance(pull['body'], str)):
-                raise ValueError('invalid pull request event')
-            missing = missing_sections(pull['body'] or '')
+            # The workflow preflight validates the live PR body, not the immutable
+            # webhook snapshot. Read that same file so the receipt cannot disagree
+            # with a successful preflight after an edited PR description or retry.
+            body_file = env.get('PR_BODY_FILE')
+            if body_file:
+                body = Path(body_file).read_text(encoding='utf-8')
+                body_source = 'live PR body file shared with evidence preflight'
+            else:
+                # Backward-compatible path for direct/local invocations.
+                payload = json.loads(Path(env['GITHUB_EVENT_PATH']).read_text(encoding='utf-8'))
+                pull = payload.get('pull_request') if isinstance(payload, dict) else None
+                if not isinstance(pull, dict) or 'body' not in pull or (pull['body'] is not None and not isinstance(pull['body'], str)):
+                    raise ValueError('invalid pull request event')
+                body = pull['body'] or ''
+                body_source = 'PR event body (compatibility fallback)'
+            missing = missing_sections(body)
         except (OSError, ValueError, KeyError):
-            event_error = 'PR_EVENT_UNAVAILABLE'
+            event_error = 'PR_BODY_UNAVAILABLE'
             preflight = 'failure'
+            body_source = 'unavailable'
     try:
         observed = subprocess.run(['git', 'rev-parse', 'HEAD'], capture_output=True, text=True, check=False, timeout=10)
         head = observed.stdout.strip() if observed.returncode == 0 else None
@@ -62,6 +74,8 @@ def main():
     receipt = build_receipt(repository=env['GITHUB_REPOSITORY'], event=event, expected=env['EXPECTED_HEAD_SHA'], observed=head, run_id=env['GITHUB_RUN_ID'], attempt=env['GITHUB_RUN_ATTEMPT'], missing=missing, preflight=preflight)
     if checkout_error:
         receipt['checks']['checkout']['observationError'] = checkout_error
+    if event == 'pull_request':
+        receipt['checks']['pr_evidence']['source'] = body_source + ' and evidence preflight step outcome'
     if event_error:
         receipt['checks']['pr_evidence']['observationError'] = event_error
         receipt['checks']['pr_claims']['status'] = 'UNKNOWN'
