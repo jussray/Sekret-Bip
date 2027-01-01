@@ -41,11 +41,11 @@ def main():
     event_error = None
     checkout_error = None
     if event == 'pull_request':
+        body_file = env.get('PR_BODY_FILE')
         try:
             # The workflow preflight validates the live PR body, not the immutable
             # webhook snapshot. Read that same file so the receipt cannot disagree
             # with a successful preflight after an edited PR description or retry.
-            body_file = env.get('PR_BODY_FILE')
             if body_file:
                 body = Path(body_file).read_text(encoding='utf-8')
                 body_source = 'live PR body file shared with evidence preflight'
@@ -59,7 +59,7 @@ def main():
                 body_source = 'PR event body (compatibility fallback)'
             missing = missing_sections(body)
         except (OSError, ValueError, KeyError):
-            event_error = 'PR_BODY_UNAVAILABLE'
+            event_error = 'PR_BODY_UNAVAILABLE' if body_file else 'PR_EVENT_UNAVAILABLE'
             preflight = 'failure'
             body_source = 'unavailable'
     try:
