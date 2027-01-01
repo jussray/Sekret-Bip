@@ -2,16 +2,23 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 const out = mkdtempSync(join(tmpdir(), 'habit-test-'));
 try {
   const require = createRequire(import.meta.url);
   let compiler;
   try { compiler = require.resolve('typescript/bin/tsc'); } catch { compiler = null; }
-  const args = ['--strict', '--target', 'ES2020', '--module', 'commonjs', '--outDir', out, fileURLToPath(new URL('../src/features/healthyHabit/habit.ts', import.meta.url))];
+  const source = fileURLToPath(new URL('../src/features/healthyHabit/habit.ts', import.meta.url));
+  const config = join(out, 'tsconfig.json');
+  // A dedicated project avoids TypeScript 6 rejecting file arguments when the app tsconfig exists.
+  writeFileSync(config, JSON.stringify({
+    compilerOptions: { strict: true, target: 'ES2020', module: 'commonjs', rootDir: dirname(source), outDir: out, types: [] },
+    files: [source],
+  }));
+  const args = ['--project', config];
   execFileSync(compiler ? process.execPath : 'tsc', compiler ? [compiler, ...args] : args, { stdio: 'inherit' });
   const { suggestHabit } = createRequire(import.meta.url)(join(out, 'habit.js'));
   const input = { consent: true, source: 'self_report', need: 'rest', anchor: 'before_bed', place: 'quiet_space' };
