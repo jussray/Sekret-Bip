@@ -569,6 +569,13 @@ function compareWorkflowAttempts(left, right) {
   return leftId > rightId ? 1 : leftId < rightId ? -1 : 0;
 }
 
+function compareWorkflowCompletion(left, right) {
+  const leftTime = timestamp(left.updated_at ?? left.completed_at);
+  const rightTime = timestamp(right.updated_at ?? right.completed_at);
+  if (leftTime && rightTime && leftTime !== rightTime) return leftTime - rightTime;
+  return compareWorkflowAttempts(left, right);
+}
+
 // Founder ruling 2026-12-15: a startup_failure is also superseded when the
 // same workflow, branch and exact head succeeds under the twin pull-request
 // event (pull_request <-> pull_request_target). A real failure conclusion in
@@ -582,7 +589,9 @@ export function workflowStartupFailureChecks(runs, sha, repository) {
   const realFailureLanes = new Set();
   for (const run of runs) {
     if (run?.head_sha !== sha) continue;
-    if (String(run.path ?? '').split('@')[0] === '.github/workflows/control-room-test-ledger.yml') continue;
+    const workflowPath = String(run.path ?? '').split('@')[0];
+    if (workflowPath === '.github/workflows/control-room-test-ledger.yml' ||
+        workflowPath === '.github/workflows/control-room-test-ledger-ci.yml') continue;
     if (!/^\d+$/.test(String(run.id ?? '')) || !/^\d+$/.test(String(run.workflow_id ?? '')) ||
         !run.event || !run.name || !run.head_branch) {
       throw new Error('Invalid exact-head workflow-run identity.');
@@ -619,7 +628,7 @@ export function workflowStartupFailureChecks(runs, sha, repository) {
       const twin = latest.get(JSON.stringify(
         [String(run.workflow_id), twinEvent[run.event], run.head_branch]));
       if (twin?.status === 'completed' && twin.conclusion === 'success' &&
-          compareWorkflowAttempts(twin, run) > 0) return [];
+          compareWorkflowCompletion(twin, run) > 0) return [];
     }
     return [{
       id: String(run.id),

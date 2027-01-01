@@ -49,17 +49,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_BODY_FILE: ${{ runner.temp }}/pr-body.md
         run: |
           python3 -m unittest scripts.test_pr_evidence_preflight
-          # Re-read the live PR body so manual retries validate current metadata,
-          # not the immutable body snapshot captured by the original webhook event.
-          gh api "/repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}" --jq '.body // ""' > "$RUNNER_TEMP/pr-body.md"
-          python3 -m scripts.pr_evidence_preflight "$RUNNER_TEMP/pr-body.md"
+          # Fetch once, then use the same live PR body for both validation and receipt.
+          gh api "/repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}" --jq '.body // ""' > "$PR_BODY_FILE"
+          python3 -m scripts.pr_evidence_preflight "$PR_BODY_FILE"
 
       - name: Produce scoped Repo Reality receipt
         if: always()
         env:
           EVIDENCE_PREFLIGHT_OUTCOME: ${{ steps.evidence_preflight.outcome }}
+          PR_BODY_FILE: ${{ runner.temp }}/pr-body.md
         run: python3 -m scripts.repo_reality_receipt
       - name: Preserve scoped Repo Reality receipt
         if: always()

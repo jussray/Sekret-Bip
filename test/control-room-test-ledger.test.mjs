@@ -907,6 +907,22 @@ test('a twin-event success at exact head supersedes a jobless workflow startup f
     SHA, 'jussray/Sekret-Bip'), []);
   assert.deepEqual(workflowStartupFailureChecks([{...startup, path: '.github/workflows/control-room-test-ledger.yml'}],
     SHA, 'jussray/Sekret-Bip'), []);
+  assert.deepEqual(workflowStartupFailureChecks([{...startup, id: 104, workflow_id: 30,
+    name: 'Control Room Test Ledger CI', event: 'pull_request',
+    path: '.github/workflows/control-room-test-ledger-ci.yml',
+    status: 'in_progress', conclusion: null, run_attempt: 2}],
+    SHA, 'jussray/Sekret-Bip'), []);
+});
+
+test('a later-completed twin success supersedes startup failure even when the failed run has a higher id', () => {
+  const startup = {id: 900, workflow_id: 10, name: 'PR Continuity', event: 'pull_request_target',
+    path: '.github/workflows/pr-continuity.yml', head_branch: 'fix/ledger', head_sha: SHA,
+    status: 'completed', conclusion: 'startup_failure', run_attempt: 1,
+    run_started_at: '2027-01-01T01:45:44Z', created_at: '2027-01-01T01:45:44Z',
+    updated_at: '2027-01-01T01:45:44Z'};
+  const green = {...startup, id: 899, event: 'pull_request', conclusion: 'success',
+    updated_at: '2027-01-01T01:46:27Z'};
+  assert.deepEqual(workflowStartupFailureChecks([startup, green], SHA, 'jussray/Sekret-Bip'), []);
 });
 
 test('a startup failure with no twin success remains preserved', () => {

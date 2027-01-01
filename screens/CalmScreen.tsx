@@ -17,6 +17,7 @@
 // Previous fixes preserved: A1/A2/A3, B1/B2/B3/B4/B5, C1/C2/C3, D1/D2
 
 import React, { useState, useEffect, useRef } from 'react';
+import { HealthyHabitCard } from '../src/features/healthyHabit/HealthyHabitCard';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useReducedMotion } from '../hooks/useReducedMotion';
@@ -437,6 +438,8 @@ export function CalmScreen({
             })}
           </View>
         </Animated.View>
+
+        <HealthyHabitCard />
 
         {/* ── Calm Tools grid ── */}
         <Animated.View style={cardAnim(2)}>
