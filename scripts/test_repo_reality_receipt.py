@@ -42,7 +42,7 @@ class ReceiptTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             build_receipt(repository='x', event='push', expected='abc', observed='abc', run_id='123', attempt='1', missing=(), preflight='success')
 
-    def failed_observation(self, payload, git_result):
+    def observe_receipt(self, payload, git_result, *, live_body=None, expect_failure=True):
         with tempfile.TemporaryDirectory() as directory:
             previous = Path.cwd()
             try:
@@ -55,14 +55,20 @@ class ReceiptTests(unittest.TestCase):
                     'EXPECTED_HEAD_SHA': HEAD, 'GITHUB_RUN_ID': '123',
                     'GITHUB_RUN_ATTEMPT': '2', 'EVIDENCE_PREFLIGHT_OUTCOME': 'success',
                 }
+                if live_body is not None:
+                    Path('live-pr-body.md').write_text(live_body, encoding='utf-8')
+                    env.update({'PR_BODY_FILE': 'live-pr-body.md', 'GITHUB_RUN_ID': '124', 'GITHUB_RUN_ATTEMPT': '1'})
                 with patch.dict(os.environ, env, clear=True), patch(
                     'scripts.repo_reality_receipt.subprocess.run',
                     side_effect=git_result if isinstance(git_result, Exception) else None,
                     return_value=git_result,
                 ):
-                    with self.assertRaises(SystemExit) as caught:
+                    if expect_failure:
+                        with self.assertRaises(SystemExit) as caught:
+                            main()
+                        self.assertEqual(caught.exception.code, 1)
+                    else:
                         main()
-                    self.assertEqual(caught.exception.code, 1)
                 receipt = json.loads(Path('artifacts/repo-reality-receipt.json').read_text())
                 self.assertFalse(receipt['authorizesMerge'])
                 self.assertFalse(receipt['authorizesDeployment'])
@@ -73,7 +79,7 @@ class ReceiptTests(unittest.TestCase):
     def test_malformed_event_preserves_failed_receipt(self):
         for payload in ('{', '[]', '{"pull_request": null}', '{"pull_request": {"body": 42}}'):
             with self.subTest(payload=payload):
-                result = self.failed_observation(payload, subprocess.CompletedProcess([], 0, HEAD, ''))
+                result = self.observe_receipt(payload, subprocess.CompletedProcess([], 0, HEAD, ''))
                 self.assertEqual(result['checks']['checkout']['status'], 'VERIFIED')
                 self.assertEqual(result['checks']['pr_evidence']['status'], 'FAILED')
                 self.assertEqual(result['checks']['pr_evidence']['observationError'], 'PR_EVENT_UNAVAILABLE')
@@ -83,7 +89,7 @@ class ReceiptTests(unittest.TestCase):
         body = '\n\n'.join('### ' + label + '\nSubstantive scoped explanation.' for label in ('Scope', 'Verification', 'Evidence', 'Limits', 'Rollback'))
         for error in (FileNotFoundError('git'), subprocess.TimeoutExpired('git', 10)):
             with self.subTest(error=type(error).__name__):
-                result = self.failed_observation(json.dumps({'pull_request': {'body': body}}), error)
+                result = self.observe_receipt(json.dumps({'pull_request': {'body': body}}), error)
                 self.assertEqual(result['checks']['checkout']['status'], 'UNKNOWN')
                 self.assertEqual(result['checks']['checkout']['observationError'], 'CHECKOUT_OBSERVATION_UNAVAILABLE')
                 self.assertEqual(result['checks']['pr_evidence']['status'], 'UNKNOWN')
@@ -94,34 +100,20 @@ class ReceiptTests(unittest.TestCase):
             '### ' + label + '\nSubstantive current PR evidence for ' + label + '.'
             for label in ('Scope', 'Verification', 'Evidence', 'Limits', 'Rollback')
         )
-        with tempfile.TemporaryDirectory() as directory:
-            previous = Path.cwd()
-            try:
-                os.chdir(directory)
-                Path('event.json').write_text(json.dumps({'pull_request': {'body': 'old stale body'}}), encoding='utf-8')
-                Path('live-pr-body.md').write_text(body, encoding='utf-8')
-                env = {
-                    'GITHUB_EVENT_NAME': 'pull_request',
-                    'GITHUB_EVENT_PATH': 'event.json',
-                    'PR_BODY_FILE': 'live-pr-body.md',
-                    'GITHUB_REPOSITORY': 'jussray/Sekret-Bip',
-                    'EXPECTED_HEAD_SHA': HEAD, 'GITHUB_RUN_ID': '124',
-                    'GITHUB_RUN_ATTEMPT': '1', 'EVIDENCE_PREFLIGHT_OUTCOME': 'success',
-                }
-                with patch.dict(os.environ, env, clear=True), patch(
-                    'scripts.repo_reality_receipt.subprocess.run',
-                    return_value=subprocess.CompletedProcess([], 0, HEAD, ''),
-                ):
-                    main()
-                receipt = json.loads(Path('artifacts/repo-reality-receipt.json').read_text())
-                self.assertEqual(receipt['checks']['checkout']['status'], 'VERIFIED')
-                self.assertEqual(receipt['checks']['pr_evidence']['status'], 'VERIFIED')
-                self.assertEqual(receipt['checks']['pr_evidence']['missingSections'], [])
-                self.assertIn('live PR body file shared with evidence preflight', receipt['checks']['pr_evidence']['source'])
-                self.assertFalse(receipt['authorizesMerge'])
-                self.assertFalse(receipt['authorizesDeployment'])
-            finally:
-                os.chdir(previous)
+        receipt = self.observe_receipt(
+            json.dumps({'pull_request': {'body': 'old stale body'}}),
+            subprocess.CompletedProcess([], 0, HEAD, ''),
+            live_body=body,
+            expect_failure=False,
+        )
+        self.assertEqual(receipt['runId'], 124)
+        self.assertEqual(receipt['runAttempt'], 1)
+        self.assertEqual(receipt['checks']['checkout']['status'], 'VERIFIED')
+        self.assertEqual(receipt['checks']['pr_evidence']['status'], 'VERIFIED')
+        self.assertEqual(receipt['checks']['pr_evidence']['missingSections'], [])
+        self.assertIn('live PR body file shared with evidence preflight', receipt['checks']['pr_evidence']['source'])
+        self.assertFalse(receipt['authorizesMerge'])
+        self.assertFalse(receipt['authorizesDeployment'])
 
 
 if __name__ == '__main__':
