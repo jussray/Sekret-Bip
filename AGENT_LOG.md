@@ -86,3 +86,11 @@ ROLLBACK: Revert only this append-only log commit on the PR branch if necessary;
 - Rollback: revert this isolated commit after review; no migration or provider changes.
 - Founder feedback + reason: audit-first reversible source implementation authorized; production promotion is not authorized.
 - Approvals needed: exact-head founder release approval after required checks and runtime proof.
+
+## 2027-01-01
+- Change: share the existing no-network receipt-test environment helper between failure and live-body-success tests; retain both fixture run identities and all authorization assertions.
+- Why: exact DevSkim alert #904 (DS440010) falsely identifies a duplicated receipt-environment name as an OpenSSL constant. The shared fixture removes duplication without touching TLS, application source, scanner, exclusions or gates.
+- Evidence: original native head 1f0849fb4d36883d2d53d1e180615928e3a345a7; native check 164363421632; existing local suite 9/9 and candidate local suite 9/9; exact pinned rule regex finds two environment literals before and one pre-existing unchanged literal after; signed source commit af19e32678d7b4de888e33e68b8f3b6afaaf7687; no hosted scanner or runtime claim.
+- Rollback: authorized protected revert of isolated test/log commits; preserve prior branch history.
+- Founder feedback + reason: smallest reversible repair, preserve evidence behavior and fail-closed release.
+- Approvals needed: exact successor native CI and independent release authority; no merge or release executed.
