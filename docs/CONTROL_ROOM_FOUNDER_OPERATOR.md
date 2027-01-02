@@ -2,14 +2,7 @@
 
 ## Purpose
 
-Founder Operator turns one founder mission into an evidence-backed program of work. It combines six distinct operating modes:
-
-- **ULTRATHINK:** inspect the real system, dependencies, lifecycle, privacy boundary, and hidden failure modes before activity begins;
-- **SUPERTHINK:** compare strategic options, challenge assumptions, and select the strongest evidence-backed direction;
-- **SUPERSPEED:** compress execution around one verified cause, a bounded reversible patch, and exact-head proof;
-- **MAKEOVER:** improve the existing product's experience using its own screens, assets, routes, and design language;
-- **Bill Gates Artifacts:** create durable contracts, ownership, acceptance criteria, evidence paths, rollback notes, and phase summaries that compound instead of disappearing into chat;
-- **Elon Musk Execution:** identify the highest-leverage bottleneck, remove it with the smallest reversible slice, and verify the real path before claiming completion.
+Founder Operator turns one founder mission into an evidence-backed program of work. Founder Operator includes founder-only modes such as ULTRATHINK, SUPERTHINK, SUPERSPEED, and MAKEOVER. Public documentation describes only their high-level purpose. Detailed tiers, command grammar, prompt packs, proprietary methods, and founder-only profiles remain in the private founder-controlled workspace. No mode grants execution authority.
 
 It is a founder-only coordination surface. It is not a teen or parent feature, a second application, a general shell, or an autonomous authority layer.
 
