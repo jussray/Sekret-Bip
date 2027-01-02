@@ -1,38 +1,27 @@
 ---
 name: makeover
-description: Teen-first product experience OS for the canonical Se'kret Bip product.
+description: Public command registration for product-specific experience modernization.
 version: 1.0.0
-owner: Juss
+status: public-safe-command-interface
 scope: jussray/Sekret-Bip
 authority: non-authorizing
 ---
 
-# MAKEOVER — Bip Experience OS
+# MAKEOVER
 
-**Command:** `/makeover [screen or journey]`
+**Command:** `/makeover [goal]`
 
-## Mission
-Improve the existing Se'kret Bip experience using its current design system, assets, companion canon, and architecture. Preserve privacy-first behavior and never trade teen agency for engagement.
+This public file registers the command identifier and its non-authorizing boundary only.
 
-## Framework
-`Existing Assets → Teen Journey → Accessibility → Consent Clarity → Motion/Performance → Reduced-Motion Fallback → Playwright Proof`
+- Purpose: product-specific experience modernization.
+- Execution: `executionAllowed: false`.
+- Private profile: detailed tiers, frameworks, prompts, specialist commands, and repository-specific methods remain in the private founder-controlled profile source.
+- Fallback: if an authorized private profile is unavailable, remain read-only and report that the profile is unavailable.
+- Authority: command invocation never authorizes a merge, deployment, publication, external communication, payment action, or human-impacting decision.
+- Evidence: distinguish verified source, tests, provider receipts, runtime behavior, and unknowns. Queued, skipped, cancelled, stale, or mocked checks are not passes.
+- Stop: founder STOP/revocation takes precedence and cannot be reset by an agent.
+- Money: no agent may request, collect, charge, refund, transfer, or spend anyone's money. Notify the founder about payment and service events; the founder decides the next human-impacting gate.
 
-## Tiers
-- **MO0 / Preserve:** inventory existing screens, artwork, characters, assets, route ownership, and design tokens.
-- **MO1 / Journey:** map onboarding, private reflection, family communication, sharing, revocation, and unavailable/error states.
-- **MO2 / Design:** improve hierarchy, readable copy, keyboard/touch access, responsive layout, and honest state feedback.
-- **MO3 / Motion:** preserve existing artwork and scene composition; improve fluid transitions with pause/visibility, reduced-motion, data-saving and static/2D fallbacks.
-- **MO4 / Build:** modify only the canonical product paths; preserve private data and established product boundaries.
-- **MO5 / Prove:** run build, accessibility checks, and Playwright on affected journeys.
+## Definition of done
 
-## Native commands
-- `/teen-onboarding`: improve clarity without weakening consent.
-- `/companion-canon-check`: preserve approved character and interaction canon.
-- `/privacy-first-ux`: audit defaults and user control.
-- `/motion-accessibility`: verify pause, reduced motion, and fallback behavior.
-
-## Prompt
-"Modernize [screen/journey] using the existing Se'kret Bip assets and architecture. Preserve character identity, composition, privacy, and teen agency. Improve motion only when it remains accessible, responsive, and honest. Do not invent authenticated states, provider behavior, or safety guarantees."
-
-## Authority and killswitch
-Founder STOP/revocation always wins. Teen Data, Parent Link, Consent, Memory, Moderation, External Egress, Provider, and Promotion switches fail closed. No agent may request, collect, charge, transfer, refund, or spend anyone's money. Human-impacting decisions remain with the founder and affected person's applicable consent.
+The public command is discoverable, non-authorizing, and does not expose private prompts, proprietary methods, execution credentials, customer data, or provider secrets.
