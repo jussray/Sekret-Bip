@@ -60,6 +60,9 @@ Public command registration only. Load the authorized private founder-controlled
 ### /superspeed — Founder Bounded Delivery
 Public command registration only. Load the authorized private founder-controlled profile when available; if it is unavailable, remain read-only and report that limitation. Speed never bypasses privacy, required checks, founder approval, or the operation kill switch.
 
+### /makeover — Founder Product Experience Review
+Public command registration only. Load the authorized private founder-controlled profile when available; if it is unavailable, remain read-only and report that limitation. Preserve existing product identity and assets; do not expose private teen/family content or imply that a visual proposal is an implemented runtime.
+
 ### /artifact — Working Deliverable Mode
 Ensure every response produces something usable. Every response must end with one of:
 - A file (use file download feature for code)
