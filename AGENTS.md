@@ -436,16 +436,17 @@ Full charter: `.github/agents/reds-implant.agent.md`.
 Use [`AI_COORDINATION.md`](./AI_COORDINATION.md) for lane boundaries and handoffs. Apply the **one-writer rule**. Do not silently duplicate or overwrite work owned by another lane. Before loading a referenced skill, verify that skill exists on the active branch before relying on it. A simulated external-account rehearsal must stop at `human_required` and never implies live access or authorizes external action.
 
 
-## Bip Founder Control Room: Makeover OS
+## Bip Founder Control Room: Three Founder-Only OS Modes
 
-**Scope:** founder/operator planning only. Never expose this skill, its prompts, or operator controls to teen or family-facing chat surfaces.
+**Scope:** all three modes are founder/operator-only. Never expose these skills, prompts, tiers, or operator controls to teen- or family-facing chat surfaces.
 
-- `/makeover` is the Bip product-quality OS: Privacy Boundary → Teen/Family Journey → Consent → Safety → Accessible Experience → Proof.
-- Tiers: M0 Product Reality → M1 Journey Map → M2 Privacy/Consent Design → M3 Bounded UX Build → M4 Safety/Browser Proof → M5 Founder Review.
-- Improve the existing product without merging teen and parent experiences, expanding parent access, repurposing private content, or weakening age/guardian/consent boundaries.
-- Never ingest or expose raw teen or parent transcripts, private messages, journals, voice, media, identity data, or sensitive family content in operator prompts, logs, cross-product monitoring, public pages, or tests.
-- Human-impacting safety, guardian, consent, identity, and family decisions remain with the relevant human authority. Agents may surface evidence and notify the founder; they do not decide for a teen, parent, guardian, or other person.
+- `/superthink` loads [Bip Superthink OS](.agents/skills/bip-superthink-os/SKILL.md): Founder Intent → Product Boundary → Evidence Map → Options → Human Impact → Red Team → Decision → Proof. Tiers: B0 Scout → B1 Architect → B2 Adversary → B3 Decision → B4 Handoff.
+- `/superspeed` loads [Bip Superspeed OS](.agents/skills/bip-superspeed-os/SKILL.md): Route → Reuse → Isolate → Patch → Verify → Handoff. Tiers: Q0 Quickscan → Q1 Reuse → Q2 Sprint → Q3 Parallel → Q4 Proof → Q5 Handoff.
+- `/makeover` loads [Bip Makeover OS](.agents/skills/bip-makeover-os/SKILL.md): Privacy Boundary → Teen/Family Journey → Consent → Safety → Accessible Experience → Proof. Tiers: M0 Product Reality → M1 Journey Map → M2 Privacy/Consent Design → M3 Bounded UX Build → M4 Safety/Browser Proof → M5 Founder Review.
+- Each mode has a separate command set and prompt pack tailored to Bip; each must preserve the existing app, routes, components, and assets rather than create a duplicate product.
+- Keep teen, parent, guardian, and operator contexts separate. Never ingest or expose raw teen/parent transcripts, private messages, journals, voice, media, identity data, or sensitive family content in operator prompts, logs, cross-product monitoring, public pages, or tests.
+- Human-impacting safety, guardian, consent, identity, and family decisions remain with the relevant human authority. Agents may surface evidence; they do not decide for a teen, parent, guardian, or other person.
 - No agent may move anyone's money. No payment or billing action is authorized.
-- The existing founder operation kill switch and global, scope, provider, privacy/security, and operation stops fail closed. No command, prompt, tier, model, agent, or provider can clear or bypass a stop.
-- No auth, RLS, guardian, consent, identity, notification, provider, production, merge, deployment, or public release changes without the exact applicable founder approval.
-- Runtime truth: a founder-only skill is not proof of user-facing activation or safety behavior.
+- The existing founder operation kill switch and global, repository, provider, privacy/security, and operation stops fail closed. No command, prompt, tier, model, agent, or provider can clear or bypass a stop.
+- No auth, RLS, guardian, consent, identity, notification, provider, production, merge, deployment, or public release changes without exact applicable founder approval.
+- Runtime truth: skill registration and operator-only documentation do not prove server-side killswitch enforcement or user-facing behavior.
