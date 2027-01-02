@@ -13,8 +13,8 @@
 | `/confess` | Honest Limitations | State what you can't do, label guesses, admit unknowns | Low |
 | `/truth` | Truth Mode | No hedging, direct, no false agreement | Low |
 | `/ultrathink` | Deep Reasoning | Maximum reasoning depth, systematic analysis | High |
-| `/superthink` | Strategic Decision OS | Scout → Architect → Adversary → Decision; compare options and produce evidence-backed founder decisions | High |
-| `/superspeed` | Verified Delivery OS | Quickscan → Sprint → Parallel → Proof; compress work without skipping evidence or approval gates | Medium |
+| `/superthink` | Founder Strategic Review | Founder-only, non-authorizing registration; detailed profile remains private | High |
+| `/superspeed` | Founder Bounded Delivery | Founder-only, non-authorizing registration; detailed profile remains private | Medium |
 | `/artifact` | Working Deliverable | Must produce runnable code/file/test/command, not just text | Medium |
 | `/gaps` | Evidence Gap Audit | Read current authority and identify the smallest verified blocker | Medium |
 | `/blueprint` | Safe Work Order | Define REALITY/GAP/FIX/PROOF/RISK/ROLLBACK/NEXT GATE | Medium |
