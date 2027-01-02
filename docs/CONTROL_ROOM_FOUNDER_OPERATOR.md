@@ -126,3 +126,14 @@ npm test
 ```
 
 Use Playwright to verify the founder-only route, mission generation, history selection, status changes, agent-offline state, plan persistence, and narrow-screen switcher when browser execution is available.
+
+## Superthink and Superspeed OS modes
+
+The founder-only Operator plan now declares two additional product-native modes:
+
+- **Superthink:** Scout → Architect → Adversary → Decision. Strategic option comparison, premise challenge, implementation red-team, and a durable founder decision record.
+- **Superspeed:** Quickscan → Sprint → Parallel → Proof. Narrow inspection, smallest reversible repair, parallel independent reads, and exact-head verification.
+
+These are planning/workflow modes, not additional executor privileges. The existing allowlisted local mission set remains unchanged. The existing `FOUNDER_OPERATION_KILL_SWITCH` remains authoritative and fail-closed; active global, scoped, or operation-specific stops block guarded work. Neither mode can clear or override it.
+
+This Control Room is founder-only. These modes are not exposed as commands to teen product users and must never ingest raw teen or parent content. FCR retains consequential approval and release authority.
