@@ -35,7 +35,7 @@ test('Bip exposes only public-safe registrations for its three founder OS modes'
   assert.match(agents, /Detailed tiers, frameworks, prompt packs, and proprietary methods are intentionally not stored/);
   assert.match(gptRouter, /Public command registration only/);
   assert.match(gptRouter, /authorized private founder-controlled profile/);
-  assert.doesNotMatch(gptRouter, /Use four tiers: \\*\\*Scout\\*\\*/);
+  assert.doesNotMatch(gptRouter, /Use four tiers:/);
   assert.match(commandCatalog, /detailed profile remains private/);
   assert.doesNotMatch(commandCatalog, /Scout → Architect → Adversary → Decision/);
 });
