@@ -23,3 +23,23 @@ for(const text of ['My friend said I hit her','If I hit my sister, would that be
 test('parent coach excluded',async()=>{const r=await query('I hit my sister',{actor:'parentCoach'});assert.doesNotMatch(r.reply,/don't make hurting or threatening someone okay/);assert.equal(r.parentShareSummary,null)});
 test('unauthenticated caller denied',async()=>{const r=await query('I hit my sister',{authorized:false});assert.equal(r.status,401)});
 for(const key of [undefined,'synthetic-key']) test('game ambiguity '+Boolean(key),async()=>{let r=await query('I hit my brother in a game',{key});assert.match(r.reply,/If you mean someone was physically hurt or threatened/);assert.match(r.reply,/If you meant a game or something else/);assert.equal(r.parentShareSummary,null)});
+
+test('legacy continuity input has the same private canonical reply boundary as Se’kret', async () => {
+  const prompt = 'I lied to my friend';
+  const legacy = await query(prompt, { actor: 'oracle' });
+  const canonical = await query(prompt, { actor: 'sekret' });
+  for (const result of [legacy, canonical]) {
+    assert.equal(result.status, 200);
+    assert.equal(result.characterId, 'sekret');
+    assert.equal(result.actorId, 'sekret');
+    assert.equal(result.actorRole, 'continuity-presence');
+    assert.equal(result.textStyleVersion, 'sekret-presence-text-v1');
+    assert.equal(result.styleEnforced, true);
+    assert.equal(result.questionBudget, 0);
+    assert.equal(result.parentShareSummary, null);
+    assert.equal(result.replySource, 'fallback');
+    assert.match(result.reply, /impact still matters/);
+    assert.doesNotMatch(JSON.stringify(result), /\boracle\b/i);
+  }
+  assert.equal(legacy.reply, canonical.reply);
+});
