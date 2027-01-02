@@ -434,3 +434,12 @@ Full charter: `.github/agents/reds-implant.agent.md`.
 ## Coordinated multi-AI contract
 
 Use [`AI_COORDINATION.md`](./AI_COORDINATION.md) for lane boundaries and handoffs. Apply the **one-writer rule**. Do not silently duplicate or overwrite work owned by another lane. Before loading a referenced skill, verify that skill exists on the active branch before relying on it. A simulated external-account rehearsal must stop at `human_required` and never implies live access or authorizes external action.
+
+
+## Public founder OS command identifiers
+
+- `/superthink`: request a strategic review.
+- `/superspeed`: request bounded execution planning and proof review.
+- `/makeover`: request a product-experience review.
+
+These are public command identifiers only. Detailed tiers, frameworks, prompts, and repository-specific methods remain in the private founder-controlled profile source. If that profile is unavailable, remain read-only. Commands grant no merge, deployment, publication, payment, external communication, or human-impacting authority. Founder STOP/revocation takes precedence.
