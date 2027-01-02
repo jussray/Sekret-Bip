@@ -33,7 +33,7 @@ test('the planning engine binds ULTRATHINK, durable artifacts, and first-princip
   for (const artifactId of ['mission-brief', 'system-map', 'red-team-register', 'artifact-ledger', 'bottleneck-map', 'verification-report', 'founder-decision-pack']) {
     assert.match(engine, new RegExp(`'${artifactId}'`));
   }
-  assert.match(engine, /ten years later/);
+  assert.match(engine, /FOUNDER_OPERATOR_MODES = \\[\\s\\S]*'makeover'/);\n  assert.match(server, /const founderOperatorModes = \\[\\s\\S]*?'makeover'/);\n  assert.match(engine, /ten years later/);
   assert.match(engine, /smallest reversible slice/);
 });
 
