@@ -77,7 +77,7 @@
     "control-room:mission:verify-local": "node scripts/control-room-agent.mjs verify-local",
     "control-room:mission:verify-frontend": "node scripts/control-room-agent.mjs verify-frontend",
     "test:contract:supabase-worker": "node --test test/supabase-worker-ai-reply-contract.test.mjs",
-    "test:founder-operator": "node --test test/control-room-founder-operator-contract.test.mjs test/control-room-founder-operator-server.test.mjs test/control-room-founder-operator.test.mjs",
+    "test:founder-operator": "node --test test/control-room-founder-operator-contract.test.mjs test/control-room-founder-operator-server.test.mjs test/control-room-founder-operator.test.mjs test/bip-makeover-os-contract.test.mjs",
     "control-room:github-failures:scan": "node scripts/control-room-ingest-github-failures.mjs",
     "control-room:github-failures:ingest": "CONTROL_ROOM_GITHUB_INGEST=1 node scripts/control-room-ingest-github-failures.mjs",
     "test:github-failure-routing": "node --test test/control-room-github-failure-routing.test.mjs",
