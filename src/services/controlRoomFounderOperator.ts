@@ -13,6 +13,8 @@ export const FOUNDER_OPERATOR_HISTORY_KEY = 'control-room:founder-operator:plans
 
 export const FOUNDER_OPERATOR_MODES = [
   'ultrathink',
+  'superthink',
+  'superspeed',
   'billgates-artifacts',
   'elonmusk-execution',
 ] as const;
