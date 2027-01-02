@@ -1,0 +1,16 @@
+name: local_makeover
+title: Bip Safe Experience Makeover OS
+description: 'Modernize Se’kret Bip''s actual screens and journeys around teen agency, clarity, accessibility, consent, privacy, and trustworthy wellbeing support.'
+include_in_prompt: true
+availability:
+  confidential_vm: true
+  needs_speech: false
+operating_mode: product-modernization
+authority: non_authorizing
+kill_switches:
+  - global-founder-stop
+  - repository-stop
+  - project-stop
+  - provider-stop
+  - privacy-security-stop
+  - operation-stop
