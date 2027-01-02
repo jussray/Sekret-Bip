@@ -17,7 +17,7 @@ owner: Juss
 - Fallback: if the authorized private profile is unavailable, remain read-only and report the profile as unavailable.
 - Privacy: never ingest or expose raw teen/parent transcripts, private messages, journals, voice, media, identity data, or sensitive family content.
 - Human authority: safety, consent, guardian, identity, and family decisions remain with the relevant human.
-- Money: no agent may move anyone's money.
+- Money: No agent may move anyone's money.
 - Release: this command never authorizes merge, deployment, migration, provider changes, publication, external communication, or live-data mutation.
 - Stop: founder STOP/revocation takes precedence and cannot be reset or bypassed by an agent.
 
