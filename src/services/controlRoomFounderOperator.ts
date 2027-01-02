@@ -15,6 +15,7 @@ export const FOUNDER_OPERATOR_MODES = [
   'ultrathink',
   'superthink',
   'superspeed',
+  'makeover',
   'billgates-artifacts',
   'elonmusk-execution',
 ] as const;
