@@ -15,6 +15,7 @@
 | `/ultrathink` | Deep Reasoning | Maximum reasoning depth, systematic analysis | High |
 | `/superthink` | Founder Strategic Review | Founder-only, non-authorizing registration; detailed profile remains private | High |
 | `/superspeed` | Founder Bounded Delivery | Founder-only, non-authorizing registration; detailed profile remains private | Medium |
+| `/makeover` | Founder Product Experience Review | Founder-only, non-authorizing registration; detailed profile remains private | Medium |
 | `/artifact` | Working Deliverable | Must produce runnable code/file/test/command, not just text | Medium |
 | `/gaps` | Evidence Gap Audit | Read current authority and identify the smallest verified blocker | Medium |
 | `/blueprint` | Safe Work Order | Define REALITY/GAP/FIX/PROOF/RISK/ROLLBACK/NEXT GATE | Medium |
