@@ -224,3 +224,10 @@ When using all three tools together:
 
 Use `muse.connector_search` to find the current connector docs before following
 recovered instructions.
+
+
+## Superthink and Superspeed
+
+- `/superthink` is the high-depth decision mode. Its tiers are Signal → Design → Safety Redteam → Decision Record. Use `/superthink privacy`, `/superthink consent`, `/superthink bridge`, or `/superthink teen-safety` to focus the analysis.
+- `/superspeed` is the bounded execution workflow. Its tiers are Quickscan → Bounded Sprint → Independent Lanes → Proof. Use `/superspeed quickscan`, `/superspeed sprint`, `/superspeed parallel`, or `/superspeed proof`.
+- These modes never weaken Bip's teen-safety, consent, privacy, RLS, account-separation, deletion, or guardian-boundary requirements. Neither mode can authorize a migration, deploy, external publication, or live data change.
