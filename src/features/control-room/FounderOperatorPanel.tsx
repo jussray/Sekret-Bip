@@ -33,6 +33,7 @@ const MODE_LABELS = {
   ultrathink: 'ULTRATHINK',
   superthink: 'SUPERTHINK · STRATEGY',
   superspeed: 'SUPERSPEED · PROOF',
+  makeover: 'MAKEOVER · PRODUCT EXPERIENCE',
   'billgates-artifacts': 'BILL GATES ARTIFACTS',
   'elonmusk-execution': 'ELON MUSK EXECUTION',
 } as const;
