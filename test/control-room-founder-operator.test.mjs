@@ -22,11 +22,12 @@ test('Founder Operator is a first-class founder-only Control Room surface', () =
   assert.match(panel, /Founder Operator/);
   assert.match(panel, /SUPERTHINK · STRATEGY/);
   assert.match(panel, /SUPERSPEED · PROOF/);
+  assert.match(panel, /MAKEOVER · PRODUCT EXPERIENCE/);
 });
 
 
 test('the planning engine binds ULTRATHINK, durable artifacts, and first-principles execution', () => {
-  for (const mode of ['ultrathink', 'superthink', 'superspeed', 'billgates-artifacts', 'elonmusk-execution']) {
+  for (const mode of ['ultrathink', 'superthink', 'superspeed', 'makeover', 'billgates-artifacts', 'elonmusk-execution']) {
     assert.match(engine, new RegExp(`'${mode}'`));
   }
   for (const artifactId of ['mission-brief', 'system-map', 'red-team-register', 'artifact-ledger', 'bottleneck-map', 'verification-report', 'founder-decision-pack']) {
@@ -54,6 +55,7 @@ test('history and reports preserve evidence without exposing a delete path', () 
   assert.doesNotMatch(panel, /AsyncStorage\.removeItem/);
   assert.doesNotMatch(panel, />Delete</);
   assert.match(server, /founderOperatorReportDir/);
+  assert.match(server, /'makeover'/);
   assert.match(server, /founder-operator\/plans/);
   assert.match(server, /for \(let version = 1; version <= 10_000; version \+= 1\)/);
   assert.match(server, /fs\.writeFileSync\(candidate, content, \{ flag: 'wx', mode: 0o600 \}\)/);
