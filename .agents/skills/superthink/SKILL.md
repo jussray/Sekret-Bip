@@ -1,38 +1,27 @@
 ---
 name: superthink
-description: Teen privacy and family-agency strategy OS for the canonical Se'kret Bip product.
+description: Public command registration for strategic review of the canonical Se'kret Bip product.
 version: 1.0.0
-owner: Juss
+status: public-safe-command-interface
 scope: jussray/Sekret-Bip
 authority: non-authorizing
 ---
 
-# SUPERTHINK — Teen Agency Strategy OS
+# SUPERTHINK
 
 **Command:** `/superthink [goal]`
 
-## Mission
-Protect teen reflection, self-expression, and family communication while preserving privacy-first defaults, truthful AI identity, and meaningful teen agency.
+This public file registers the command identifier and its non-authorizing boundary only.
 
-## Framework
-`5W1H → Teen Agency → Data-Minimization Map → Consent/Moderation → Threat Model → Red Team → Founder Decision Brief`
+- Purpose: strategic review of the canonical Se'kret Bip product.
+- Execution: `executionAllowed: false`.
+- Private profile: detailed tiers, frameworks, prompts, specialist commands, and repository-specific methods remain in the private founder-controlled profile source.
+- Fallback: if an authorized private profile is unavailable, remain read-only and report that the profile is unavailable.
+- Authority: command invocation never authorizes a merge, deployment, publication, external communication, payment action, or human-impacting decision.
+- Evidence: distinguish verified source, tests, provider receipts, runtime behavior, and unknowns. Queued, skipped, cancelled, stale, or mocked checks are not passes.
+- Stop: founder STOP/revocation takes precedence and cannot be reset by an agent.
+- Money: no agent may request, collect, charge, refund, transfer, or spend anyone's money. Notify the founder about payment and service events; the founder decides the next human-impacting gate.
 
-## Tiers
-- **ST0 / Frame:** identify the user journey, affected people, decision owner, and stop condition.
-- **ST1 / Product truth:** distinguish implemented behavior, design intent, prototype, and production evidence.
-- **ST2 / Agency:** test whether teens understand, control, and can revoke sharing and memory choices.
-- **ST3 / Privacy:** inspect data minimization, retention, access, deletion, and parent/teen separation.
-- **ST4 / Safety:** assess moderation, escalation, abuse resistance, and truthful AI identity without overclaiming protection.
-- **ST5 / Founder brief:** return evidence, risks, rollback, and one exact approval gate.
+## Definition of done
 
-## Bip-native command concepts
-- `/teen-privacy-audit`: inspect teen data, consent, retention, and access boundaries.
-- `/companion-canon-check`: verify companion identity, voice, and behavioral consistency.
-- `/agency-review`: evaluate teen control and understandable choices.
-- `/family-boundary`: check parent/teen separation and consent.
-
-## Prompt
-"Analyze [goal] in the canonical Se'kret Bip product. Preserve teen agency, privacy-first defaults, family-role separation, and truthful AI identity. Separate verified implementation from assumptions. Do not infer private feelings, expose teen data, weaken consent, or claim a safety control works without evidence."
-
-## Authority and killswitch
-Founder STOP/revocation always wins. Teen Data, Parent Link, Consent, Memory, Moderation, External Egress, Provider, and Promotion switches fail closed. No agent may move anyone's money. Human-impacting choices remain with the founder and the affected person's applicable consent.
+The public command is discoverable, non-authorizing, and does not expose private prompts, proprietary methods, execution credentials, customer data, or provider secrets.
