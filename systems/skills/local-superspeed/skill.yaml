@@ -1,0 +1,16 @@
+name: local_superspeed
+title: Bip Trust & Wellbeing Superspeed OS
+description: 'Ship the smallest verified Se’kret Bip improvement without crossing consent, teen-safety, privacy, or release boundaries.'
+include_in_prompt: true
+availability:
+  confidential_vm: true
+  needs_speech: false
+operating_mode: superspeed
+authority: non_authorizing
+kill_switches:
+  - global-founder-stop
+  - repository-stop
+  - project-stop
+  - provider-stop
+  - privacy-security-stop
+  - operation-stop
