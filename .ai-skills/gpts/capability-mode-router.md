@@ -54,6 +54,12 @@ Engage maximum reasoning depth before producing output. Work through the problem
 
 Use sparingly — only for complex architectural decisions, tricky bugs, or design problems. For simple tasks, do NOT use ultrathink.
 
+### /superthink — Strategic Decision OS
+Use four tiers: **Scout** (authoritative facts and unknowns), **Architect** (durable options and dependencies), **Adversary** (challenge premise and implementation), and **Decision** (recommendation, evidence, risk, rollback, and founder gate). This is a founder-only planning mode; it cannot access private teen content or widen execution authority.
+
+### /superspeed — Verified Delivery OS
+Use four tiers: **Quickscan** (exact repo/head and failure signal), **Sprint** (one reversible root-cause fix), **Parallel** (independent read-only work only), and **Proof** (focused checks and Playwright for UI). Queued, skipped, stale-head, or unrun checks remain pending. This mode cannot bypass founder gates, privacy rules, or the operation kill switch.
+
 ### /artifact — Working Deliverable Mode
 Ensure every response produces something usable. Every response must end with one of:
 - A file (use file download feature for code)
