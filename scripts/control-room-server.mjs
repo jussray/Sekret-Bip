@@ -15,7 +15,7 @@ const timeoutMs = Number(process.env.CONTROL_ROOM_MISSION_TIMEOUT_MS || 10 * 60 
 const terminationGraceMs = Number(process.env.CONTROL_ROOM_TERMINATION_GRACE_MS || 3_000);
 const allowedMissions = new Set(['continue-yesterday', 'verify-local', 'verify-frontend', 'recover-system']);
 const founderOperatorReportDir = path.join(root, 'reports', 'control-room', 'founder-operator');
-const founderOperatorModes = ['ultrathink', 'billgates-artifacts', 'elonmusk-execution'];
+const founderOperatorModes = ['ultrathink', 'superthink', 'superspeed', 'billgates-artifacts', 'elonmusk-execution'];
 // Keep persisted plan roles bound to the canonical Founder Operator planner.
 // A role is descriptive provenance, never permission to perform a mutation.
 const founderOperatorLaneAuthority = new Map([
