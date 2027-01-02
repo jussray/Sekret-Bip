@@ -7,6 +7,8 @@ const read = (path) => readFileSync(new URL(path, root), 'utf8');
 
 test('Bip exposes only public-safe registrations for its three founder OS modes', () => {
   const agents = read('AGENTS.md');
+  const gptRouter = read('.ai-skills/gpts/capability-mode-router.md');
+  const commandCatalog = read('.ai-skills/universal-commands.md');
   const skills = [
     read('.agents/skills/bip-superthink-os/SKILL.md'),
     read('.agents/skills/bip-superspeed-os/SKILL.md'),
@@ -31,6 +33,11 @@ test('Bip exposes only public-safe registrations for its three founder OS modes'
   }
 
   assert.match(agents, /Detailed tiers, frameworks, prompt packs, and proprietary methods are intentionally not stored/);
+  assert.match(gptRouter, /Public command registration only/);
+  assert.match(gptRouter, /authorized private founder-controlled profile/);
+  assert.doesNotMatch(gptRouter, /Use four tiers: \\*\\*Scout\\*\\*/);
+  assert.match(commandCatalog, /detailed profile remains private/);
+  assert.doesNotMatch(commandCatalog, /Scout → Architect → Adversary → Decision/);
 });
 
 test('Bip command names are registered in the founder operator planner and server allowlist', () => {
