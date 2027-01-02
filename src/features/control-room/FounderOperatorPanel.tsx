@@ -31,6 +31,8 @@ import type {
 
 const MODE_LABELS = {
   ultrathink: 'ULTRATHINK',
+  superthink: 'SUPERTHINK · STRATEGY',
+  superspeed: 'SUPERSPEED · PROOF',
   'billgates-artifacts': 'BILL GATES ARTIFACTS',
   'elonmusk-execution': 'ELON MUSK EXECUTION',
 } as const;
