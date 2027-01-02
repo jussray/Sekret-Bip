@@ -20,11 +20,13 @@ test('Founder Operator is a first-class founder-only Control Room surface', () =
   assert.match(screen, /Developer tools locked/);
   assert.match(panel, /FOUNDER CONTROL ROOM/);
   assert.match(panel, /Founder Operator/);
+  assert.match(panel, /SUPERTHINK · STRATEGY/);
+  assert.match(panel, /SUPERSPEED · PROOF/);
 });
 
 
 test('the planning engine binds ULTRATHINK, durable artifacts, and first-principles execution', () => {
-  for (const mode of ['ultrathink', 'billgates-artifacts', 'elonmusk-execution']) {
+  for (const mode of ['ultrathink', 'superthink', 'superspeed', 'billgates-artifacts', 'elonmusk-execution']) {
     assert.match(engine, new RegExp(`'${mode}'`));
   }
   for (const artifactId of ['mission-brief', 'system-map', 'red-team-register', 'artifact-ledger', 'bottleneck-map', 'verification-report', 'founder-decision-pack']) {
