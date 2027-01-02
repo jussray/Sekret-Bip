@@ -1,4 +1,4 @@
-export type FounderOperatorMode = 'ultrathink' | 'superthink' | 'superspeed' | 'billgates-artifacts' | 'elonmusk-execution';
+export type FounderOperatorMode = 'ultrathink' | 'superthink' | 'superspeed' | 'makeover' | 'billgates-artifacts' | 'elonmusk-execution';
 
 export type FounderOperatorLaneId =
   | 'founder'
